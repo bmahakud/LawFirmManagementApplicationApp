@@ -1,24 +1,35 @@
 'use client';
 
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useId } from 'react';
 import { customFetch } from '@/lib/fetch';
 import { API, API_BASE_URL } from '@/lib/api';
 import {
   FileText, Plus, Search, X, Save, Loader2, Eye,
   Download, Share2, CheckCircle, Edit, ArrowLeft, RefreshCw,
   GripVertical, Upload, Trash2, PenTool, AlertTriangle,
-  Check, Bookmark, Clock, ChevronLeft, ChevronRight, FileSpreadsheet,
-  Edit2, Tag
+  Check, Bookmark, FileSpreadsheet,
+  Edit2, Tag, LocateFixed, PanelRightOpen
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { motion } from 'framer-motion';
 import SignaturePad from './SignaturePad';
 import { DEFAULT_COURT_FORM_TEMPLATES } from '@/lib/courtFormTemplates';
 import CustomPDFViewer from './CustomPDFViewer';
+import CaseDocumentTable from './CaseDocumentTable';
+import { useCaseNavigationGuard } from './CaseNavigationGuard';
 
 // A4 dimensions in pixels at 96 DPI
 const A4_WIDTH = 794; // 210mm
 const A4_HEIGHT = 1123; // 297mm
+
+type CourtFormField = {
+  name: string;
+  label: string;
+  type: 'text' | 'textarea' | 'radio' | 'checkbox';
+  page: number;
+  onForm: boolean;
+  options: { value: string; label: string }[];
+};
 
 type CourtFormTemplate = {
   id: string;
@@ -56,6 +67,7 @@ type FilledCourtForm = {
   advocate_signature_date?: string;
   client_signature_date?: string;
   created_at: string;
+  updated_at?: string;
   created_by_name?: string;
   annexure?: string;
 };
@@ -287,6 +299,7 @@ function getTemplateDimensions(templateName?: string | null): { width: number; h
 
 export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#4a1c40', categoryFilter, initialFormId, newBlank }: Props) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<'list' | 'templates' | 'edit' | 'preview'>(() => {
     if (typeof window !== 'undefined') {
       const mode = new URL(window.location.href).searchParams.get('mode');
@@ -300,6 +313,26 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
   const [selectedTemplate, setSelectedTemplate] = useState<CourtFormTemplate | null>(null);
   const [selectedForm, setSelectedForm] = useState<FilledCourtForm | null>(null);
   const [loading, setLoading] = useState(true);
+
+  useLayoutEffect(() => {
+    const preview = previewRef.current;
+    if (!preview) return;
+
+    const viewport = window.visualViewport;
+    const fitPreviewHeight = () => {
+      const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+      const top = Math.max(0, preview.getBoundingClientRect().top);
+      preview.style.setProperty('--preview-height', `${bottom - top - 16}px`);
+    };
+
+    fitPreviewHeight();
+    window.addEventListener('resize', fitPreviewHeight);
+    viewport?.addEventListener('resize', fitPreviewHeight);
+    return () => {
+      window.removeEventListener('resize', fitPreviewHeight);
+      viewport?.removeEventListener('resize', fitPreviewHeight);
+    };
+  }, [view, loading, selectedTemplate?.id, selectedForm?.id]);
   const [saving, setSaving] = useState(false);
   const [finalizingId, setFinalizingId] = useState<string | null>(null);
   const [formSearchQuery, setFormSearchQuery] = useState('');
@@ -528,6 +561,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  useCaseNavigationGuard(view === 'edit', () => hasUnsavedChanges || saving);
 
   // Field values for the form
   const [fieldValues, setFieldValues] = useState<Record<string, any>>({});
@@ -537,11 +571,88 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     fieldValuesRef.current = fieldValues;
   }, [fieldValues]);
 
+  const [formFields, setFormFields] = useState<CourtFormField[]>([]);
+  const [fieldSearch, setFieldSearch] = useState('');
+  const [formDetailsOpen, setFormDetailsOpen] = useState(true);
+  const showDetails = formDetailsOpen && formFields.length > 0;
+  const [formCanvasWidth, setFormCanvasWidth] = useState(0);
+  const formCanvasRef = useRef<HTMLDivElement>(null);
+  const formDetailsButtonRef = useRef<HTMLButtonElement>(null);
+  const formDetailsId = useId();
+
+  useLayoutEffect(() => {
+    const canvas = formCanvasRef.current;
+    if (!showDetails || !canvas) return;
+
+    const measureWidth = () => {
+      const { paddingLeft, paddingRight } = getComputedStyle(canvas);
+      setFormCanvasWidth(canvas.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight));
+    };
+    measureWidth();
+    const observer = new ResizeObserver(measureWidth);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [showDetails, loading, view, selectedTemplate?.id]);
+  const snapshotSequenceRef = useRef(0);
+  const snapshotRef = useRef<{
+    id: number;
+    resolve: (values: Record<string, unknown>) => void;
+  } | null>(null);
+
+  const sendToForm = (message: object) => {
+    const iframe = iframeRef.current;
+    iframe?.contentWindow?.postMessage(message, new URL(iframe.src).origin);
+  };
+
+  const readFormValues = async () => {
+    if (!iframeRef.current?.contentWindow) return fieldValuesRef.current;
+    const id = ++snapshotSequenceRef.current;
+    return new Promise<Record<string, unknown>>((resolve, reject) => {
+      const timeout = window.setTimeout(() => {
+        if (snapshotRef.current?.id === id) snapshotRef.current = null;
+        reject(new Error('The form is still loading. Try saving again once the fields are visible.'));
+      }, 4000);
+      snapshotRef.current = {
+        id,
+        resolve: values => {
+          window.clearTimeout(timeout);
+          resolve({ ...fieldValuesRef.current, ...values });
+        }
+      };
+      sendToForm({ type: 'GET_COURT_FORM_VALUES', requestId: id });
+    });
+  };
+
+  const updateFormDetail = (name: string, value: string) => {
+    fieldValuesRef.current = { ...fieldValuesRef.current, [name]: value };
+    setFieldValues(current => ({ ...current, [name]: value }));
+    setHasUnsavedChanges(true);
+    sendToForm({ type: 'SET_COURT_FORM_FIELD_VALUES', values: { [name]: value } });
+  };
+
+  useEffect(() => {
+    setFormFields([]);
+    setFieldSearch('');
+    setFormDetailsOpen(true);
+  }, [selectedForm?.id, view]);
+
   // Listen for real-time field inputs, signature events, and page dimensions from the court form iframe
   useEffect(() => {
     const handleWindowMessage = (event: MessageEvent) => {
-      if (event.data && event.data.type === 'COURT_FORM_VALUES') {
+      const iframe = iframeRef.current;
+      if (!iframe || event.source !== iframe.contentWindow || event.origin !== new URL(iframe.src).origin) return;
+      if (event.data?.type === 'COURT_FORM_FIELDS') {
+        setFormFields(event.data.fields);
         const incoming = event.data.values || {};
+        fieldValuesRef.current = { ...fieldValuesRef.current, ...incoming };
+        setFieldValues(previous => ({ ...previous, ...incoming }));
+      } else if (event.data?.type === 'COURT_FORM_VALUES') {
+        const incoming = event.data.values || {};
+        const snapshot = snapshotRef.current;
+        if (snapshot && event.data.requestId === snapshot.id) {
+          snapshotRef.current = null;
+          snapshot.resolve(incoming);
+        }
         fieldValuesRef.current = { ...fieldValuesRef.current, ...incoming };
         setFieldValues((prev) => ({ ...prev, ...incoming }));
       } else if (event.data && event.data.type === 'COURT_FORM_FIELD_UPDATE') {
@@ -983,10 +1094,24 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
   const isAdvocateRole = role === 'advocate' || role === 'super-admin' || role === 'firm-admin';
   const isClientRole = role === 'client';
 
+  const loadedCaseRef = useRef<string | null>(null);
   useEffect(() => {
-    fetchData();
-    fetchCaseSignatures();
-  }, [caseId, initialFormId]);
+    const sameCase = loadedCaseRef.current === caseId;
+    loadedCaseRef.current = caseId;
+
+    // The editor writes its own form ID into the URL when a form is opened.
+    if (sameCase && initialFormId && initialFormId === selectedForm?.id) return;
+    if (sameCase && !initialFormId && !newBlank) {
+      if (selectedForm) performClose(false);
+      return;
+    }
+
+    void fetchData();
+  }, [caseId, initialFormId, newBlank]);
+
+  useEffect(() => {
+    void fetchCaseSignatures();
+  }, [caseId]);
 
   const formatSignatureUrl = (url: string) => {
     if (!url) return '';
@@ -994,9 +1119,9 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     return `${API_BASE_URL}${url.startsWith('/') ? url : '/' + url}`;
   };
 
-  const fetchData = async () => {
+  const fetchData = async (keepEditorOpen = false) => {
     try {
-      setLoading(true);
+      if (!keepEditorOpen) setLoading(true);
 
       // Start with frontend native court form templates
       let availableTemplates: CourtFormTemplate[] = [...DEFAULT_COURT_FORM_TEMPLATES];
@@ -1033,6 +1158,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
         const data = await formsRes.json();
         const fetchedForms = Array.isArray(data) ? data : data.results || [];
         setFilledForms(fetchedForms);
+        if (keepEditorOpen) return;
 
         // Auto-open form if initialFormId is provided
         if (initialFormId) {
@@ -1111,7 +1237,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     }
   };
 
-  const performClose = () => {
+  const performClose = (updateUrl = true) => {
     isNewCreationRef.current = false;
     setView('list');
     setSelectedTemplate(null);
@@ -1121,7 +1247,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     setIsNewCreation(false);
     setIsSaved(false);
     setShowUnsavedModal(false);
-    if (typeof window !== 'undefined') {
+    if (updateUrl) {
       const url = new URL(window.location.href);
       url.searchParams.delete('formId');
       url.searchParams.delete('mode');
@@ -1170,17 +1296,12 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     toast('Changes discarded (not saved in draft)', { icon: 'ℹ️' });
   };
 
-  const handleSaveDraft = async (andClose: boolean = false): Promise<boolean> => {
+  const handleSaveDraft = async (andClose = false, preserveStatus = false): Promise<boolean> => {
     if (!selectedTemplate) return false;
 
     setSaving(true);
     try {
-      if (iframeRef.current?.contentWindow) {
-        iframeRef.current.contentWindow.postMessage({ type: 'GET_COURT_FORM_VALUES' }, '*');
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      const valuesToSave = { ...fieldValues, ...fieldValuesRef.current };
+      const valuesToSave = await readFormValues();
 
       let currentFormId = selectedForm?.id;
 
@@ -1203,7 +1324,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           field_values: valuesToSave,
-          status: 'draft'
+          status: preserveStatus ? selectedForm?.status ?? 'draft' : 'draft'
         })
       });
 
@@ -1216,8 +1337,8 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
       isNewCreationRef.current = false;
       setIsNewCreation(false);
       setIsSaved(true);
-      toast.success('Form saved as draft successfully!');
-      await fetchData();
+      if (!preserveStatus) toast.success('Form saved as draft successfully!');
+      await fetchData(true);
 
       if (andClose) {
         performClose();
@@ -1251,25 +1372,17 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     }
   };
 
-  const handleSwitchToEdit = () => {
-    setView('edit');
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.set('mode', 'edit');
-      window.history.replaceState({}, '', url.toString());
-    }
+  const switchFormMode = (mode: 'edit' | 'preview') => {
+    setView(mode);
+    const url = new URL(window.location.href);
+    url.searchParams.set('mode', mode);
+    window.history.replaceState({}, '', url.toString());
   };
 
   const handleSwitchToPreview = async () => {
-    if (hasUnsavedChanges) {
-      await handleSaveDraft(false);
-    }
-    setView('preview');
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.set('mode', 'preview');
-      window.history.replaceState({}, '', url.toString());
-    }
+    if (saving || !selectedForm) return;
+    if (!(await handleSaveDraft(false, true))) return;
+    switchFormMode('preview');
   };
 
   const handleSelectTemplate = async (template: CourtFormTemplate) => {
@@ -1318,15 +1431,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
 
     setSaving(true);
     try {
-      // 1. Request latest values from the iframe via postMessage
-      if (iframeRef.current?.contentWindow) {
-        iframeRef.current.contentWindow.postMessage({ type: 'GET_COURT_FORM_VALUES' }, '*');
-      }
-
-      // Allow a brief moment for any pending postMessage events to populate
-      await new Promise((resolve) => setTimeout(resolve, 150));
-
-      const valuesToSave = { ...fieldValues, ...fieldValuesRef.current };
+      const valuesToSave = await readFormValues();
 
       let currentFormId = selectedForm?.id;
 
@@ -1358,24 +1463,23 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
       if (!updateResponse.ok) throw new Error('Failed to save form data');
       const updatedForm = await updateResponse.json();
 
-      // Trigger server-side PDF compilation
-      await customFetch(`/api/documents/filled-court-forms/${currentFormId}/generate_pdf/`, {
-        method: 'POST'
-      });
-
       setSelectedForm(updatedForm);
       setFieldValues(valuesToSave);
       setHasUnsavedChanges(false);
       isNewCreationRef.current = false;
       setIsNewCreation(false);
       setIsSaved(true);
+      const generated = await customFetch(`/api/documents/filled-court-forms/${currentFormId}/generate_pdf/`, {
+        method: 'POST'
+      });
+      if (!generated.ok) throw new Error('The form was saved but its PDF could not be generated.');
       toast.success('Form saved and PDF generated successfully!');
-      await fetchData();
+      await fetchData(true);
 
       if (andClose) {
         performClose();
       } else {
-        setView('preview');
+        switchFormMode('preview');
       }
       return true;
     } catch (err: any) {
@@ -1513,12 +1617,13 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
       if (!patchRes.ok) throw new Error('Failed to finalize form');
 
       // Trigger PDF generation so server-side PDF is generated and Master Pack recompiles
-      await customFetch(`/api/documents/filled-court-forms/${formId}/generate_pdf/`, {
+      const generated = await customFetch(`/api/documents/filled-court-forms/${formId}/generate_pdf/`, {
         method: 'POST'
       });
+      if (!generated.ok) throw new Error('The form was saved but its PDF could not be generated.');
 
       toast.success('Form finalized and added to Case Filing Pack!');
-      await fetchData();
+      await fetchData(true);
     } catch (err: any) {
       toast.error(err.message || 'Failed to finalize form');
     } finally {
@@ -1977,6 +2082,95 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     });
   };
 
+  const renderAnnexure = (form: FilledCourtForm) => editingAnnexureId === form.id ? (
+    <div
+      className="annexure-inline-edit flex items-center gap-1 bg-white p-1 rounded-lg border border-amber-400 shadow-md z-20 relative animate-in fade-in zoom-in-95"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <input
+        type="text"
+        aria-label="Annexure"
+        autoFocus
+        value={annexureInputVal}
+        onChange={(e) => setAnnexureInputVal(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            handleSaveAnnexure(form, annexureInputVal);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            setEditingAnnexureId(null);
+          }
+        }}
+        placeholder="e.g. 1 or B"
+        className="w-full min-w-0 px-1 py-0.5 text-xs font-bold text-gray-900 bg-amber-50/60 border border-amber-300 rounded outline-none focus:border-amber-600 focus:bg-white"
+      />
+      <button
+        type="button"
+        title="Save Annexure (Enter)"
+        disabled={savingAnnexureId === form.id}
+        onClick={(e) => {
+          e.stopPropagation();
+          handleSaveAnnexure(form, annexureInputVal);
+        }}
+        className="shrink-0 p-1 rounded bg-amber-500 hover:bg-amber-600 text-white transition-colors disabled:opacity-50 cursor-pointer"
+      >
+        {savingAnnexureId === form.id ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        ) : (
+          <Check className="w-3.5 h-3.5" />
+        )}
+      </button>
+      <button
+        type="button"
+        title="Cancel (Esc)"
+        disabled={savingAnnexureId === form.id}
+        onClick={(e) => {
+          e.stopPropagation();
+          setEditingAnnexureId(null);
+        }}
+        className="shrink-0 p-1 rounded text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  ) : (
+    <div className="group/annex relative inline-flex items-center">
+      {form.annexure ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setEditingAnnexureId(form.id);
+            setAnnexureInputVal(form.annexure || '');
+          }}
+          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 uppercase tracking-wider shadow-2xs hover:bg-amber-200/90 hover:border-amber-400 transition-all cursor-pointer text-left"
+          title="Click to edit Annexure"
+        >
+          <span>{form.annexure.trim().toLowerCase().startsWith('annexure') ? form.annexure.trim() : `Annexure ${form.annexure.trim()}`}</span>
+          <Edit2 className="w-2.5 h-2.5 text-amber-700 opacity-60 group-hover:opacity-100 transition-opacity" />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setEditingAnnexureId(form.id);
+            setAnnexureInputVal('');
+          }}
+          className="inline-flex items-center gap-1 py-0.5 px-2 rounded-md text-gray-400 hover:text-amber-800 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition-all cursor-pointer"
+          title="Click to add Annexure"
+        >
+          <span className="text-gray-300 font-medium group-hover/annex:hidden">—</span>
+          <span className="hidden group-hover/annex:inline-flex items-center gap-1 text-[11px] font-bold text-amber-700">
+            <Tag className="w-3 h-3 text-amber-600" />
+            + Add
+          </span>
+        </button>
+      )}
+    </div>
+  );
+
   const renderActiveView = () => {
     if (loading) {
       return (
@@ -1994,7 +2188,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
       );
 
       return (
-        <div className="space-y-6">
+        <div className="workspace-stack">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-lg font-bold text-gray-900">Select Court Form Template</h3>
@@ -2056,14 +2250,14 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
       const margins = content_structure.margins || { top: 72, right: 72, bottom: 72, left: 72 };
 
       return (
-        <div className="space-y-6">
+        <div className="workspace-stack">
           <div className="flex items-center justify-between flex-wrap gap-4">
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h3 className="text-lg font-bold text-gray-900">{selectedTemplate.name}</h3>
                 {selectedForm && (
                   <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${selectedForm.status === 'draft' ? 'bg-gray-100 text-gray-700 border border-gray-200' :
-                      selectedForm.status === 'completed' ? 'bg-blue-100 text-blue-700 border border-blue-200' :
+                      selectedForm.status === 'completed' ? 'bg-blue-100 text-blue-700 border border-blue-200 advocate:bg-advocate-success-surface advocate:text-advocate-success-ink advocate:border-advocate-success-border' :
                         selectedForm.status === 'signed' ? 'bg-green-100 text-green-700 border border-green-200' :
                           'bg-purple-100 text-purple-700 border border-purple-200'
                     }`}>
@@ -2071,7 +2265,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                   </span>
                 )}
                 {selectedForm?.advocate_signed && (
-                  <span className="text-xs text-blue-600 font-semibold flex items-center gap-1 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
+                  <span className="text-xs text-blue-600 font-semibold flex items-center gap-1 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200 advocate:bg-advocate-success-surface advocate:text-advocate-success-ink advocate:border-advocate-success-border">
                     <CheckCircle className="w-3.5 h-3.5" />
                     Advocate Signed
                   </span>
@@ -2089,7 +2283,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
               {isAdvocateRole && (
                 <>
                   <button
-                    onClick={handleSwitchToEdit}
+                    onClick={() => switchFormMode('edit')}
                     className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-semibold text-gray-900 hover:bg-gray-50 flex items-center gap-2 transition-all active:scale-95"
                   >
                     <Edit className="w-4 h-4" />
@@ -2099,7 +2293,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                     <button
                       type="button"
                       onClick={() => confirmShare(selectedForm.id)}
-                      className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 flex items-center gap-2 transition-all active:scale-95 shadow-xs"
+                      className="px-4 py-2 rounded-lg bg-blue-600 advocate:advocate-action text-white text-sm font-bold hover:bg-blue-700 flex items-center gap-2 transition-all active:scale-95 shadow-xs"
                     >
                       <Share2 className="w-4 h-4" />
                       Share
@@ -2142,18 +2336,25 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
           )}
 
           {/* Document Container - Read Only */}
-          <div className="w-full flex justify-center bg-gray-100 p-4 sm:p-8 rounded-lg overflow-x-auto">
+          <div className="w-full min-w-0 rounded-lg bg-gray-100 p-2 sm:p-3">
             {selectedForm ? (
-              <div className="w-full max-w-5xl h-[calc(100vh-250px)] min-h-[600px] rounded-2xl shadow-xl overflow-hidden border border-slate-200">
+              <div
+                ref={previewRef}
+                className="w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200 shadow-sm"
+                style={{ height: 'var(--preview-height, 80dvh)', minHeight: 'min(24rem, 65dvh)' }}
+              >
                 <CustomPDFViewer
                   key={`custom-pdf-${selectedForm.id}`}
-                  url={`${API_BASE_URL}/api/documents/filled-court-forms/${selectedForm.id}/pdf/`}
+                  url={`${API_BASE_URL}/api/documents/filled-court-forms/${selectedForm.id}/pdf/?revision=${encodeURIComponent(selectedForm.updated_at || '')}`}
                   title={`${selectedTemplate?.name || selectedForm?.template_name || 'Court Form'} Preview`}
+                  initialZoomMode="fit-page"
+                  initialSidebarOpen={typeof window !== 'undefined' && window.innerWidth >= 1024}
                 />
               </div>
             ) : (
               <div
                 id="a4-document-container-preview"
+                data-document-paper
                 className="relative bg-white shadow-2xl overflow-hidden"
                 style={{
                   width: `${A4_WIDTH}px`,
@@ -2222,16 +2423,23 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     if (view === 'edit' && selectedTemplate) {
       const { content_structure } = selectedTemplate;
       const margins = content_structure.margins || { top: 72, right: 72, bottom: 72, left: 72 };
+      const pageDimensions = dynamicDimensions || getTemplateDimensions(selectedTemplate.name);
+      const paperZoom = showDetails && formCanvasWidth > 0
+        ? Math.min(1, Math.max(0.72, formCanvasWidth / pageDimensions.width))
+        : 1;
+      const search = fieldSearch.trim().toLowerCase();
+      const matchingFields = formFields.filter(field => field.label.toLowerCase().includes(search));
+      const multiPageForm = formFields.some(field => field.page > 0);
 
       return (
-        <div className="space-y-6">
+        <div className="@container workspace-stack">
           <div className="flex items-center justify-between flex-wrap gap-4">
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h3 className="text-lg font-bold text-gray-900">{selectedTemplate.name}</h3>
                 {selectedForm && (
                   <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${selectedForm.status === 'draft' ? 'bg-gray-100 text-gray-700 border border-gray-200' :
-                      selectedForm.status === 'completed' ? 'bg-blue-100 text-blue-700 border border-blue-200' :
+                      selectedForm.status === 'completed' ? 'bg-blue-100 text-blue-700 border border-blue-200 advocate:bg-advocate-success-surface advocate:text-advocate-success-ink advocate:border-advocate-success-border' :
                         selectedForm.status === 'signed' ? 'bg-green-100 text-green-700 border border-green-200' :
                           'bg-purple-100 text-purple-700 border border-purple-200'
                     }`}>
@@ -2239,7 +2447,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                   </span>
                 )}
                 {selectedForm?.advocate_signed && (
-                  <span className="text-xs text-blue-600 font-semibold flex items-center gap-1 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
+                  <span className="text-xs text-blue-600 font-semibold flex items-center gap-1 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200 advocate:bg-advocate-success-surface advocate:text-advocate-success-ink advocate:border-advocate-success-border">
                     <CheckCircle className="w-3.5 h-3.5" />
                     Advocate Signed
                   </span>
@@ -2258,10 +2466,10 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                 type="button"
                 onClick={() => handleSaveDraft(false)}
                 disabled={saving}
-                className="px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-sm font-semibold disabled:opacity-50 flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs"
+                className="px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 advocate:advocate-action-secondary text-sm font-semibold disabled:opacity-50 flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs"
                 title="Saves as draft (will not appear in Case Filing Pack until finalized)"
               >
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4 text-amber-600" />}
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4 text-amber-600 advocate:text-advocate-brand" />}
                 Save as Draft
               </button>
               <button
@@ -2286,14 +2494,30 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                 <button
                   type="button"
                   onClick={() => confirmShare(selectedForm.id)}
-                  className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 flex items-center gap-2 transition-all active:scale-95 shadow-xs"
+                  className="px-4 py-2 rounded-lg bg-blue-600 advocate:advocate-action text-white text-sm font-bold hover:bg-blue-700 flex items-center gap-2 transition-all active:scale-95 shadow-xs"
                 >
                   <Share2 className="w-4 h-4" />
                   Share
                 </button>
               )}
+              {formFields.length > 0 && (
+                <button
+                  ref={formDetailsButtonRef}
+                  type="button"
+                  onClick={() => setFormDetailsOpen(open => !open)}
+                  aria-controls={formDetailsId}
+                  aria-expanded={showDetails}
+                  className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${showDetails
+                    ? 'border-[#311042]/25 advocate:border-advocate-brand/25 bg-[#311042]/5 advocate:bg-advocate-brand/5 text-[#311042] advocate:text-advocate-brand'
+                    : 'border-gray-300 text-gray-900 hover:bg-gray-50'}`}
+                >
+                  <PanelRightOpen className="size-4" />
+                  Form Details
+                </button>
+              )}
               <button
                 onClick={handleSwitchToPreview}
+                disabled={saving || !selectedForm}
                 className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-semibold text-gray-900 hover:bg-gray-50 flex items-center gap-2 transition-all active:scale-95"
               >
                 <Eye className="w-4 h-4" />
@@ -2308,7 +2532,9 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                       });
                       if (response.ok) {
                         const updatedForm = await response.json();
+                        fieldValuesRef.current = updatedForm.field_values;
                         setFieldValues(updatedForm.field_values);
+                        sendToForm({ type: 'SET_COURT_FORM_FIELD_VALUES', values: updatedForm.field_values });
                         toast.success('Index refreshed with case documents');
                       }
                     } catch (err) {
@@ -2331,84 +2557,170 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
             </div>
           </div>
 
-          {/* Document Container */}
-          <div className="w-full flex justify-center bg-gray-100 p-4 sm:p-8 rounded-lg overflow-x-auto">
-            {selectedForm ? (
-              <iframe
-                ref={iframeRef}
-                key={`iframe-edit-${selectedForm.id}`}
-                src={`${API_BASE_URL}/api/documents/filled-court-forms/${selectedForm.id}/docx_html/`}
-                className="border-0 rounded-lg shadow-2xl bg-white transition-all duration-200"
-                style={{
-                  width: `${(dynamicDimensions || getTemplateDimensions(selectedTemplate?.name || selectedForm?.template_name)).width}px`,
-                  minHeight: `${(dynamicDimensions || getTemplateDimensions(selectedTemplate?.name || selectedForm?.template_name)).height}px`,
-                  height: `${(dynamicDimensions || getTemplateDimensions(selectedTemplate?.name || selectedForm?.template_name)).height}px`,
-                  maxWidth: 'none'
-                }}
-                title={selectedTemplate.name}
-              />
-            ) : (
-              <div
-                id="a4-document-container-edit"
-                className="relative bg-white shadow-2xl overflow-hidden"
-                style={{
-                  width: `${A4_WIDTH}px`,
-                  minHeight: `${A4_HEIGHT}px`,
-                  padding: `${margins.top}px ${margins.right}px ${margins.bottom}px ${margins.left}px`,
-                  boxSizing: 'border-box'
-                }}
+          <div className={showDetails ? 'grid min-w-0 gap-4 @5xl:h-[68dvh] @5xl:grid-cols-[minmax(0,1fr)_22rem]' : 'min-w-0'}>
+            {showDetails && (
+              <aside
+                id={formDetailsId}
+                aria-label="Form details"
+                className="flex max-h-[45dvh] min-h-0 min-w-0 flex-col rounded-xl border border-slate-200 bg-white @5xl:order-last @5xl:max-h-full"
               >
-                <div className="space-y-4">
-                  {content_structure.sections?.map((section, index) => renderSection(section, index))}
-                </div>
-
-                {/* Free-Floating Movable Signatures Overlay */}
-                {placedSignatures.map((sig) => (
-                  <motion.div
-                    key={sig.id}
-                    drag
-                    dragMomentum={false}
-                    dragConstraints={{
-                      left: 0,
-                      top: 0,
-                      right: A4_WIDTH - (sig.width || 140),
-                      bottom: A4_HEIGHT - (sig.height || 55)
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-2">
+                  <h4 className="text-sm font-semibold text-slate-900">Form Details</h4>
+                  <button
+                    type="button"
+                    aria-label="Close form details"
+                    onClick={() => {
+                      setFormDetailsOpen(false);
+                      formDetailsButtonRef.current?.focus();
                     }}
-                    initial={{ x: sig.x, y: sig.y }}
-                    onDragEnd={(e, info) => {
-                      updateSignaturePosition(sig.id, sig.x + info.offset.x, sig.y + info.offset.y);
-                    }}
-                    className="absolute top-0 left-0 z-30 group select-none cursor-grab active:cursor-grabbing"
-                    style={{ width: `${sig.width || 140}px`, height: `${sig.height || 55}px` }}
+                    className="rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                   >
-                    <img
-                      src={formatSignatureUrl(sig.image_url)}
-                      alt={sig.label}
-                      className="w-full h-full object-contain pointer-events-none"
+                    <X className="size-4" />
+                  </button>
+                </div>
+                <div inert={saving} className="flex min-h-0 flex-1 flex-col">
+                  <div className="shrink-0 p-4 pb-2">
+                    <input
+                      type="search"
+                      aria-label="Search form fields"
+                      placeholder="Search form fields"
+                      value={fieldSearch}
+                      onChange={event => setFieldSearch(event.target.value)}
+                      className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500"
                     />
-
-                    {/* Floating Action Badge on Hover */}
-                    <div className="absolute -top-7 left-1/2 -translate-x-1/2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900/90 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-lg pointer-events-auto whitespace-nowrap">
-                      <GripVertical className="w-3 h-3 text-purple-300" />
-                      <span>{sig.label}</span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleRemoveSignature(sig.id);
-                        }}
-                        className="ml-1 text-red-400 hover:text-red-300 font-black px-1 rounded hover:bg-white/10"
-                        title="Delete Signature"
-                      >
-                        ✕
-                      </button>
-                    </div>
-
-                    <div className="absolute inset-0 border border-dashed border-purple-400/50 group-hover:border-purple-600 rounded pointer-events-none transition-colors" />
-                  </motion.div>
-                ))}
-              </div>
+                  </div>
+                  <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4 pt-2">
+                    {matchingFields.length === 0 && <p className="text-sm text-slate-600">No matching fields.</p>}
+                    {matchingFields.map(field => {
+                      const value = String(fieldValues[field.name] ?? '');
+                      const onChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+                        updateFormDetail(field.name, field.type === 'checkbox' && event.target instanceof HTMLInputElement
+                          ? (event.target.checked ? 'yes' : '') : event.target.value);
+                      const inputClass = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900';
+                      return (
+                        <div key={field.name} className="relative min-w-0">
+                          <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-slate-700">
+                            <span className={field.onForm ? 'pr-8' : undefined}>{field.label}{multiPageForm && ` (page ${field.page + 1})`}</span>
+                            {field.type === 'checkbox' ? (
+                              <input type="checkbox" checked={!!value} onChange={onChange} className="size-4" />
+                            ) : field.type === 'radio' ? (
+                              <select value={value} onChange={onChange} className={inputClass}>
+                                <option value="">Choose an option</option>
+                                {field.options.map(option => (
+                                  <option key={option.value} value={option.value}>{option.label}</option>
+                                ))}
+                              </select>
+                            ) : field.type === 'textarea' ? (
+                              <textarea value={value} onChange={onChange} rows={3} className={inputClass} />
+                            ) : (
+                              <input type="text" value={value} onChange={onChange} className={inputClass} />
+                            )}
+                          </label>
+                          {field.onForm && (
+                            <button
+                              type="button"
+                              onClick={() => sendToForm({ type: 'FOCUS_COURT_FORM_FIELD', name: field.name })}
+                              aria-label={`Show ${field.label} on form`}
+                              title="Show on form"
+                              className="absolute right-0 top-0 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-indigo-700"
+                            >
+                              <LocateFixed className="size-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </aside>
             )}
+
+            <div
+              ref={formCanvasRef}
+              className={`flex w-full min-h-0 min-w-0 items-start overflow-auto rounded-lg bg-gray-100 ${showDetails
+                ? 'p-3 sm:p-4 @5xl:overscroll-contain'
+                : 'p-4 sm:p-8'}`}
+            >
+              {selectedForm ? (
+                <iframe
+                  ref={iframeRef}
+                  inert={saving}
+                  onLoad={() => sendToForm({ type: 'GET_COURT_FORM_FIELDS' })}
+                  key={`iframe-edit-${selectedForm.id}`}
+                  src={`${API_BASE_URL}/api/documents/filled-court-forms/${selectedForm.id}/docx_html/`}
+                  className="mx-auto shrink-0 rounded-lg border-0 bg-white shadow-2xl"
+                  style={{
+                    width: pageDimensions.width,
+                    height: pageDimensions.height,
+                    maxWidth: 'none',
+                    zoom: paperZoom
+                  }}
+                  title={selectedTemplate.name}
+                />
+              ) : (
+                <div
+                  id="a4-document-container-edit"
+                  data-document-paper
+                  className="relative mx-auto shrink-0 bg-white shadow-2xl overflow-hidden"
+                  style={{
+                    width: `${A4_WIDTH}px`,
+                    minHeight: `${A4_HEIGHT}px`,
+                    padding: `${margins.top}px ${margins.right}px ${margins.bottom}px ${margins.left}px`,
+                    boxSizing: 'border-box'
+                  }}
+                >
+                  <div className="space-y-4">
+                    {content_structure.sections?.map((section, index) => renderSection(section, index))}
+                  </div>
+
+                  {/* Free-Floating Movable Signatures Overlay */}
+                  {placedSignatures.map((sig) => (
+                    <motion.div
+                      key={sig.id}
+                      drag
+                      dragMomentum={false}
+                      dragConstraints={{
+                        left: 0,
+                        top: 0,
+                        right: A4_WIDTH - (sig.width || 140),
+                        bottom: A4_HEIGHT - (sig.height || 55)
+                      }}
+                      initial={{ x: sig.x, y: sig.y }}
+                      onDragEnd={(e, info) => {
+                        updateSignaturePosition(sig.id, sig.x + info.offset.x, sig.y + info.offset.y);
+                      }}
+                      className="absolute top-0 left-0 z-30 group select-none cursor-grab active:cursor-grabbing"
+                      style={{ width: `${sig.width || 140}px`, height: `${sig.height || 55}px` }}
+                    >
+                      <img
+                        src={formatSignatureUrl(sig.image_url)}
+                        alt={sig.label}
+                        className="w-full h-full object-contain pointer-events-none"
+                      />
+
+                      {/* Floating Action Badge on Hover */}
+                      <div className="absolute -top-7 left-1/2 -translate-x-1/2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900/90 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-lg pointer-events-auto whitespace-nowrap">
+                        <GripVertical className="w-3 h-3 text-purple-300" />
+                        <span>{sig.label}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRemoveSignature(sig.id);
+                          }}
+                          className="ml-1 text-red-400 hover:text-red-300 font-black px-1 rounded hover:bg-white/10"
+                          title="Delete Signature"
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      <div className="absolute inset-0 border border-dashed border-purple-400/50 group-hover:border-purple-600 rounded pointer-events-none transition-colors" />
+                    </motion.div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       );
@@ -2416,7 +2728,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
 
     // List View (Default)
     return (
-      <div className="space-y-6">
+      <div className="workspace-stack">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-lg font-bold text-gray-900">Court Forms</h3>
@@ -2429,7 +2741,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
           {isAdvocateRole && (
             <button
               onClick={() => setView('templates')}
-              className="px-4 py-2 rounded-lg bg-purple-600 text-white text-sm font-bold hover:bg-purple-700 flex items-center gap-2 shadow-sm transition-all active:scale-95"
+              className="px-4 py-2 rounded-lg bg-purple-600 text-white text-sm font-bold hover:bg-purple-700 advocate:advocate-action flex items-center gap-2 shadow-sm transition-all active:scale-95"
             >
               <Plus className="w-4 h-4" />
               Create Form
@@ -2439,7 +2751,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
 
         {/* Filled Forms Table / Empty State */}
         {filledForms.length === 0 ? (
-          <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-gray-200">
+          <div className="rounded-xl border border-dashed border-gray-200 bg-white px-4 py-8 text-center">
             <FileSpreadsheet className="w-12 h-12 text-gray-300 mx-auto mb-3" />
             <p className="text-sm font-semibold text-gray-400 mb-4">No court forms created yet</p>
             {isAdvocateRole && (
@@ -2453,310 +2765,38 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
             )}
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-            {/* Search & Pagination Header */}
-            <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white">
-              <div className="relative group max-w-xs w-full">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-purple-600 transition-colors" />
-                <input
-                  type="text"
-                  placeholder="Search records..."
-                  value={formSearchQuery}
-                  onChange={(e) => { setFormSearchQuery(e.target.value); setFormCurrentPage(1); }}
-                  className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2 pl-10 pr-4 text-xs font-semibold outline-none focus:bg-white focus:border-purple-300 focus:ring-4 focus:ring-purple-500/5 transition-all placeholder:text-gray-400 text-gray-900"
-                />
-              </div>
-
-              <div className="flex items-center gap-3 text-xs text-gray-500 font-medium">
-                {/* Page Size Selector */}
-                <div className="flex items-center gap-1.5 mr-2">
-                  <span className="text-gray-400 font-normal">Show:</span>
-                  <select
-                    value={formPageSize}
-                    onChange={(e) => { setFormPageSize(Number(e.target.value)); setFormCurrentPage(1); }}
-                    className="bg-gray-50 border border-gray-200 rounded-lg py-1 px-2 text-xs font-bold text-gray-700 outline-none focus:bg-white focus:border-purple-300 transition-all cursor-pointer"
-                  >
-                    <option value={5}>5 / page</option>
-                    <option value={10}>10 / page</option>
-                    <option value={20}>20 / page</option>
-                    <option value={50}>50 / page</option>
-                  </select>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setFormCurrentPage(prev => Math.max(prev - 1, 1))}
-                  disabled={formCurrentPage === 1}
-                  className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span>Page {formCurrentPage} of {formTotalPages}</span>
-                <button
-                  type="button"
-                  onClick={() => setFormCurrentPage(prev => Math.min(prev + 1, formTotalPages))}
-                  disabled={formCurrentPage >= formTotalPages}
-                  className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <span className="text-gray-400">({filteredForms.length} total)</span>
-              </div>
-            </div>
-
-            {/* Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-gray-100 bg-gray-50/70 text-gray-500 text-[10px] font-bold uppercase tracking-wider">
-                    <th className="py-3.5 px-6">SL. NO</th>
-                    <th className="py-3.5 px-4">DOCUMENT TITLE</th>
-                    <th className="py-3.5 px-4">DOCUMENT TYPE</th>
-                    <th className="py-3.5 px-4">ANNEXURE</th>
-                    <th className="py-3.5 px-4">UPLOADED BY</th>
-                    <th className="py-3.5 px-4">STATUS</th>
-                    <th className="py-3.5 px-6 text-right">ACTION</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 text-sm">
-                  {paginatedForms.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="py-8 text-center text-xs text-gray-400">
-                        {formSearchQuery ? `No court forms match "${formSearchQuery}"` : 'No court forms available'}
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedForms.map((form, idx) => {
-                      const slNo = (formCurrentPage - 1) * formPageSize + idx + 1;
-                      const isDraft = form.status === 'draft';
-                      const isCompleted = form.status === 'completed';
-                      const isSigned = form.status === 'signed';
-
-                      return (
-                        <tr
-                          key={form.id}
-                          className="bg-violet-50/50 hover:bg-violet-100/70 border-l-4 border-l-violet-600 transition-colors"
-                        >
-                          {/* Sl. No */}
-                          <td className="py-4 px-6 text-xs font-semibold text-gray-400">
-                            {slNo}
-                          </td>
-
-                          {/* Document Title */}
-                          <td className="py-4 px-4 font-bold text-gray-900">
-                            <div className="flex items-center gap-2">
-                              <FileSpreadsheet className="w-4 h-4 text-violet-600 shrink-0" />
-                              <span
-                                onClick={() => handleOpenForm(form, 'preview')}
-                                className="text-violet-950 font-bold hover:text-purple-600 cursor-pointer transition-colors"
-                              >
-                                {form.template_name}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-400 font-normal">
-                              <span>Created {new Date(form.created_at).toLocaleDateString()}</span>
-                              {form.client_signed && (
-                                <span className="text-[11px] text-green-600 font-semibold flex items-center gap-0.5">
-                                  • Client Signed
-                                </span>
-                              )}
-                              {form.advocate_signed && (
-                                <span className="text-[11px] text-blue-600 font-semibold flex items-center gap-0.5">
-                                  • Advocate Signed
-                                </span>
-                              )}
-                            </div>
-                          </td>
-
-                          {/* Document Type */}
-                          <td className="py-4 px-4 text-xs font-medium">
-                            <span className="font-bold text-violet-800 bg-violet-100/60 px-2 py-0.5 rounded-md">
-                              Court Form
-                            </span>
-                          </td>
-
-                          {/* Annexure Column */}
-                          <td className="py-4 px-4 text-xs font-semibold">
-                            {editingAnnexureId === form.id ? (
-                              <div 
-                                className="annexure-inline-edit inline-flex items-center gap-1.5 bg-white p-1 rounded-lg border border-amber-400 shadow-md z-20 relative animate-in fade-in zoom-in-95"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <span className="text-[10px] font-extrabold text-amber-800 uppercase pl-1 select-none">Ann.</span>
-                                <input
-                                  type="text"
-                                  autoFocus
-                                  value={annexureInputVal}
-                                  onChange={(e) => setAnnexureInputVal(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      handleSaveAnnexure(form, annexureInputVal);
-                                    } else if (e.key === 'Escape') {
-                                      e.preventDefault();
-                                      setEditingAnnexureId(null);
-                                    }
-                                  }}
-                                  placeholder="e.g. 1 or B"
-                                  className="w-20 px-2 py-0.5 text-xs font-bold text-gray-900 bg-amber-50/60 border border-amber-300 rounded outline-none focus:border-amber-600 focus:bg-white"
-                                />
-                                <button
-                                  type="button"
-                                  title="Save Annexure (Enter)"
-                                  disabled={savingAnnexureId === form.id}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleSaveAnnexure(form, annexureInputVal);
-                                  }}
-                                  className="p-1 rounded bg-amber-500 hover:bg-amber-600 text-white transition-colors disabled:opacity-50 cursor-pointer"
-                                >
-                                  {savingAnnexureId === form.id ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <Check className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  title="Cancel (Esc)"
-                                  disabled={savingAnnexureId === form.id}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setEditingAnnexureId(null);
-                                  }}
-                                  className="p-1 rounded text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="group/annex relative inline-flex items-center">
-                                {form.annexure ? (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setEditingAnnexureId(form.id);
-                                      setAnnexureInputVal(form.annexure || '');
-                                    }}
-                                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 uppercase tracking-wider shadow-2xs hover:bg-amber-200/90 hover:border-amber-400 transition-all cursor-pointer text-left"
-                                    title="Click to edit Annexure"
-                                  >
-                                    <span>{form.annexure.trim().toLowerCase().startsWith('annexure') ? form.annexure.trim() : `Annexure ${form.annexure.trim()}`}</span>
-                                    <Edit2 className="w-2.5 h-2.5 text-amber-700 opacity-60 group-hover:opacity-100 transition-opacity" />
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setEditingAnnexureId(form.id);
-                                      setAnnexureInputVal('');
-                                    }}
-                                    className="inline-flex items-center gap-1 py-0.5 px-2 rounded-md text-gray-400 hover:text-amber-800 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition-all cursor-pointer"
-                                    title="Click to add Annexure"
-                                  >
-                                    <span className="text-gray-300 font-medium group-hover/annex:hidden">—</span>
-                                    <span className="hidden group-hover/annex:inline-flex items-center gap-1 text-[11px] font-bold text-amber-700">
-                                      <Tag className="w-3 h-3 text-amber-600" />
-                                      + Add
-                                    </span>
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </td>
-
-                          {/* Uploaded By */}
-                          <td className="py-4 px-4 text-xs font-medium">
-                            <span className="font-bold text-gray-900">{form.created_by_name || 'Advocate'}</span>
-                            <span className="block text-[11px] text-gray-400 mt-0.5">
-                              {form.created_at ? new Date(form.created_at).toLocaleDateString() : 'N/A'}
-                            </span>
-                          </td>
-
-                          {/* Status */}
-                          <td className="py-4 px-4">
-                            {isDraft ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-yellow-50 text-yellow-700 text-xs font-semibold">
-                                <Clock className="w-3 h-3" />
-                                Draft
-                              </span>
-                            ) : isSigned ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold">
-                                <CheckCircle className="w-3 h-3" />
-                                Signed
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-green-50 text-green-700 text-xs font-semibold">
-                                <CheckCircle className="w-3 h-3" />
-                                Finalized
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Actions */}
-                          <td className="py-4 px-6 text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenForm(form, 'preview')}
-                                className="w-[96px] h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-violet-200 bg-violet-100/80 text-violet-900 hover:bg-violet-200 text-xs font-bold transition-colors shadow-xs shrink-0"
-                              >
-                                <Eye className="w-3.5 h-3.5 text-violet-700" />
-                                View Form
-                              </button>
-
-                              {isAdvocateRole && isDraft && (
-                                <button
-                                  type="button"
-                                  disabled={finalizingId === form.id}
-                                  onClick={() => handleFinalizeForm(form.id)}
-                                  className="h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors shadow-xs px-3 shrink-0 disabled:opacity-50"
-                                  title="Finalize this court form and add it to Case Filing Pack"
-                                >
-                                  {finalizingId === form.id ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <CheckCircle className="w-3.5 h-3.5" />
-                                  )}
-                                  Finalize
-                                </button>
-                              )}
-
-                              {isAdvocateRole && (isDraft || isCompleted) && !form.is_shared_with_client && (
-                                <button
-                                  type="button"
-                                  onClick={() => confirmShare(form.id)}
-                                  className="h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition-colors shadow-xs px-3 shrink-0"
-                                  title="Share with Client"
-                                >
-                                  <Share2 className="w-3.5 h-3.5" />
-                                  Share
-                                </button>
-                              )}
-
-                              {isAdvocateRole && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteForm(form.id)}
-                                  className="w-[82px] h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50/50 text-xs font-semibold text-red-600 hover:bg-red-100/80 transition-colors shadow-xs shrink-0"
-                                  title="Delete"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  Delete
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <CaseDocumentTable
+            label="Court Forms"
+            rows={paginatedForms.map(form => ({
+              id: form.id,
+              title: form.template_name,
+              type: 'Court Form',
+              createdAt: form.created_at,
+              createdBy: form.created_by_name,
+              description: (
+                <>
+                  {form.client_signed && <span className="mr-2 font-semibold text-green-700">• Client Signed</span>}
+                  {form.advocate_signed && <span className="font-semibold text-blue-700 advocate:text-advocate-success-ink">• Advocate Signed</span>}
+                </>
+              ),
+              status: form.status === 'draft' ? 'draft' : form.status === 'signed' ? 'signed' : 'finalized',
+              annexure: renderAnnexure(form),
+              onOpen: () => handleOpenForm(form, 'preview'),
+              onFinalize: isAdvocateRole && form.status === 'draft' ? () => handleFinalizeForm(form.id) : undefined,
+              onDelete: isAdvocateRole ? () => handleDeleteForm(form.id) : undefined,
+              isFinalizing: finalizingId === form.id,
+              downloadEndpoint: `${API.DOCUMENTS.FILLED_COURT_FORMS.DETAIL(form.id)}pdf/`,
+            }))}
+            total={filteredForms.length}
+            search={formSearchQuery}
+            onSearch={value => { setFormSearchQuery(value); setFormCurrentPage(1); }}
+            page={formCurrentPage}
+            pages={formTotalPages}
+            pageSize={formPageSize}
+            onPage={setFormCurrentPage}
+            onPageSize={value => { setFormPageSize(value); setFormCurrentPage(1); }}
+            emptyMessage={formSearchQuery ? `No court forms match "${formSearchQuery}"` : 'No court forms available'}
+          />
         )}
       </div>
     );
@@ -3120,9 +3160,9 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                 type="button"
                 disabled={saving}
                 onClick={() => handleSaveDraft(true)}
-                className="px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-sm font-semibold transition-all flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+                className="px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 advocate:advocate-action-secondary text-sm font-semibold transition-all flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
               >
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4 text-amber-600" />}
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4 text-amber-600 advocate:text-advocate-brand" />}
                 Save as Draft
               </button>
               <button
@@ -3180,7 +3220,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                 disabled={sharing}
                 onClick={executeShare}
                 autoFocus
-                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition-all flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+                className="px-4 py-2 rounded-lg bg-blue-600 advocate:advocate-action hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition-all flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
               >
                 {sharing ? (
                   <>

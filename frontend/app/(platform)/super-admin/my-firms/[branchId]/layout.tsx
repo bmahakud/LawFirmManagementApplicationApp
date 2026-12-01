@@ -43,7 +43,7 @@ export default function BranchDetailLayout({
   ];
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
+    <div className="workspace-stack">
       <div className="mb-4 text-sm text-gray-500 flex items-center gap-2">
         <Link href="/super-admin/my-firms" className="hover:text-gray-900 transition-colors">My Firms</Link>
         <span>/</span>

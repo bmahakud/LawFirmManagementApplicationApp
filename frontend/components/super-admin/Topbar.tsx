@@ -9,12 +9,12 @@ import { API, API_BASE_URL } from '@/lib/api';
 
 import { resolveRouteMeta } from '@/components/platform/route-meta';
 import { useTopbar } from '@/components/platform/TopbarContext';
+import { useCaseNavigation } from '@/components/platform/CaseNavigationGuard';
 
 const pageTitles = [
   { match: '/super-admin/dashboard', title: 'Law Firm Dashboard', sub: 'Overview of your law firm.' },
   { match: '/super-admin/cases', title: 'Cases', sub: 'Manage all firm cases, filings, and lifecycle stages.' },
-  { match: '/super-admin/cases/pre-litigation', title: 'Pre-Litigation', sub: 'Manage pre-litigation matters and early-stage filings.' },
-  { match: '/super-admin/cases/court-case', title: 'Court Case', sub: 'Manage active court cases and hearing schedules.' },
+  { match: '/super-admin/audit', title: 'Activity Log', sub: 'Review activity by advocates, paralegals, and clients in your firm.' },
   { match: '/super-admin/users', title: 'User Management', sub: 'Manage admins, advocates, paralegals, and clients.' },
   { match: '/super-admin/users/admin', title: 'Admins', sub: 'Manage firm admin accounts and branch assignments.' },
   { match: '/super-admin/users/advocate', title: 'Advocates', sub: 'Manage advocate profiles and case assignments.' },
@@ -31,6 +31,8 @@ const pageTitles = [
 
 export default function SuperAdminTopbar() {
   const router = useRouter();
+  const { dynamic, toggleSidebar, isSidebarOpen } = useTopbar();
+  const { confirmNavigation } = useCaseNavigation();
 
   const handleLogout = async () => {
     try {
@@ -46,7 +48,6 @@ export default function SuperAdminTopbar() {
   };
 
   const pathname = usePathname();
-  const { dynamic } = useTopbar();
   const staticPage = resolveRouteMeta(pathname, pageTitles, { title: 'Super Admin', sub: 'Firm Management' });
   const page = dynamic ?? staticPage;
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -91,33 +92,35 @@ export default function SuperAdminTopbar() {
     };
   }, []);
 
-  const { toggleSidebar } = useTopbar();
-
   return (
-    <header className="h-[72px] bg-white border-b border-gray-100 flex items-center justify-between px-4 sm:px-8 shrink-0 sticky top-0 z-30 font-sans">
-      <div className="flex items-center gap-4">
+    <header className="workspace-topbar advocate:border-advocate-brand-border/70 advocate:bg-advocate-brand-surface advocate:ps-(--workspace-card-padding)">
+      <div className="min-w-0">
+        <h1 className="truncate text-base font-bold text-[#5c2d12] leading-tight" title={page.title}>{page.title}</h1>
+        <p className="truncate text-xs text-gray-800 mt-0.5 hidden sm:block">{page.sub}</p>
+      </div>
+      <div className="ml-2 flex shrink-0 items-center gap-1.5 sm:gap-2">
         <button
+          type="button"
+          aria-label="Open navigation"
+          aria-expanded={isSidebarOpen}
           onClick={toggleSidebar}
-          className="p-2 rounded-xl bg-gray-50 text-gray-500 hover:bg-gray-100 lg:hidden transition-colors"
+          className="shrink-0 rounded-lg border border-gray-200 bg-gray-50 p-2 text-gray-600 transition-colors hover:bg-gray-100 advocate:border-advocate-brand-border/70 advocate:bg-white/65 advocate:text-advocate-brand advocate:hover:bg-advocate-brand-tint lg:hidden"
         >
           <Menu className="w-5 h-5" />
         </button>
-        <div>
-          <h1 className="text-base font-bold text-[#5c2d12] leading-tight">{page.title}</h1>
-          <p className="text-xs text-gray-800 mt-0.5 hidden sm:block">{page.sub}</p>
-        </div>
-      </div>
-      <div className="flex items-center gap-2">
-        <button className="relative w-9 h-9 rounded-xl bg-[#f7f8fa] border border-gray-100 flex items-center justify-center hover:bg-gray-100 transition-colors">
-          <Bell className="w-4 h-4 text-gray-900" />
+        <button aria-label="Notifications" type="button" className="relative flex size-9 items-center justify-center rounded-lg border border-gray-100 bg-[#f7f8fa] text-gray-900 transition-colors hover:bg-gray-100 advocate:border-advocate-brand-border/70 advocate:bg-white/65 advocate:text-advocate-brand advocate:hover:bg-advocate-brand-tint">
+          <Bell className="size-4" />
           <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#5c2d12] border-2 border-white" />
         </button>
-        <div className="w-px h-6 bg-gray-100 mx-1" />
+        <div className="mx-1 hidden h-6 w-px bg-gray-200 sm:block" />
         {/* Profile Dropdown */}
         <div className="relative" ref={profileRef}>
           <button
             onClick={() => setIsProfileOpen(!isProfileOpen)}
-            className="flex items-center gap-2.5 pl-1 pr-3 py-1.5 rounded-xl hover:bg-gray-50 transition-colors"
+            type="button"
+            aria-label={`${userDetails.name} account menu`}
+            aria-expanded={isProfileOpen}
+            className="flex items-center gap-2.5 rounded-lg p-1 transition-colors hover:bg-gray-50 advocate:hover:bg-advocate-brand-tint sm:pr-3"
           >
             {userDetails.avatarUrl ? (
                 <div className="w-8 h-8 rounded-full overflow-hidden border border-gray-100 shrink-0">
@@ -131,15 +134,15 @@ export default function SuperAdminTopbar() {
 
           {isProfileOpen && (
             <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-gray-100 py-1 z-50">
-              <Link href="/super-admin/profile" onClick={() => setIsProfileOpen(false)} className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
+              <Link href="/super-admin/profile" onNavigate={event => { if (!confirmNavigation()) event.preventDefault(); else setIsProfileOpen(false); }} className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
                 <UserCheck className="w-4 h-4" /> Profile
               </Link>
-              <Link href="/super-admin/settings" onClick={() => setIsProfileOpen(false)} className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
+              <Link href="/super-admin/settings" onNavigate={event => { if (!confirmNavigation()) event.preventDefault(); else setIsProfileOpen(false); }} className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
                 <Settings className="w-4 h-4" /> Settings
               </Link>
               <div className="my-1 border-t border-gray-100" />
               <button
-                onClick={handleLogout}
+                onClick={() => { if (confirmNavigation()) void handleLogout(); }}
                 className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors"
               >
                 <LogOut className="w-4 h-4" />

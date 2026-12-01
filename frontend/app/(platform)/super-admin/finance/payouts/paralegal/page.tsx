@@ -12,7 +12,7 @@ const mockPayouts = [
 
 export default function ParalegalPaymentsPage() {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col font-sans">
+    <div className="overflow-hidden flex flex-col font-sans workspace-card">
       {/* Header Info */}
       <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50/30">
         <div>

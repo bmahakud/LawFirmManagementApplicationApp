@@ -45,7 +45,7 @@ export default function AnalyticsCards() {
       {stats.map(({ title, value, delta, up, icon: Icon, iconBg }) => (
         <div
           key={title}
-          className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm hover:shadow-md transition-shadow"
+          className="hover:shadow-md transition-shadow workspace-panel"
         >
           <div className="flex items-start justify-between mb-5">
             <div className={`w-10 h-10 rounded-xl ${iconBg} flex items-center justify-center shadow-sm`}>

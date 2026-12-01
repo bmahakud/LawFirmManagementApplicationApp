@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, ReactNode } from 'react';
 import {
   Activity,
   ArrowRight,
@@ -22,7 +22,6 @@ import {
   X,
   Loader2,
   ChevronLeft,
-  ChevronRight,
   Search,
   ExternalLink,
   Download,
@@ -56,10 +55,11 @@ import {
   AadharInput,
   PANInput,
   PhoneInput,
+  TablePagination,
+  TablePageSize,
 } from '@/components/platform/ui';
 import { DocuMindIntegration } from './DocuMindIntegration';
 import ReorderFilingPackModal from './ReorderFilingPackModal';
-import DateBookmarkModal from './DateBookmarkModal';
 import {
   activityRows,
   caseFormFields,
@@ -75,6 +75,7 @@ import { customFetch } from '@/lib/fetch';
 import DocumentManager from '@/components/platform/DocumentManager';
 import DocumentViewer from '@/components/platform/DocumentViewer';
 import { API, API_BASE_URL } from '@/lib/api';
+import { CASE_DIRECTORIES, caseRegisterHref, getCaseDirectory, getDirectoryForCategory, withCaseDirectory, type CaseDirectory } from '@/lib/caseWorkspace';
 import { useRouter, useParams, useSearchParams, usePathname } from 'next/navigation';
 import { Country, State, City } from 'country-state-city';
 import { useTopbarTitle } from '@/components/platform/TopbarContext';
@@ -115,6 +116,8 @@ type Metric = {
 type TableColumn = {
   key: string;
   label: string;
+  linkToRow?: boolean;
+  detailKey?: string;
 };
 
 type TableRow = Record<string, React.ReactNode | string | undefined> & {
@@ -135,15 +138,23 @@ function DataTable({
   columns,
   rows,
   topSlot,
+  pageScope,
+  showPageSize = false,
 }: {
   columns: TableColumn[];
   rows: TableRow[];
   topSlot?: ReactNode;
+  pageScope?: string;
+  showPageSize?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [pageScope]);
 
   const filteredRows = useMemo(
     () =>
@@ -160,7 +171,7 @@ function DataTable({
   const pagedRows = filteredRows.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col w-full">
+    <div className="overflow-hidden flex flex-col w-full workspace-card">
       {topSlot ? (
         <div className="border-b border-slate-100">
           {topSlot}
@@ -183,31 +194,14 @@ function DataTable({
           />
         </div>
 
-        {/* Inline Pagination & Counter */}
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-1">
-            <button
-              disabled={safePage === 1}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-100 disabled:opacity-40 transition-all bg-white shadow-sm"
-            >
-              <ChevronLeft className="w-4 h-4 text-slate-600" />
-            </button>
-            <span className="px-2 text-xs font-bold text-slate-600">
-              Page {safePage} of {pageCount}
-            </span>
-            <button
-              disabled={safePage >= pageCount}
-              onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
-              className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-100 disabled:opacity-40 transition-all bg-white shadow-sm"
-            >
-              <ChevronRight className="w-4 h-4 text-slate-600" />
-            </button>
-          </div>
-
-          <span className="text-xs font-semibold text-slate-400">
-            {filteredRows.length} total
-          </span>
+        <div className="flex flex-wrap items-center gap-3">
+          {showPageSize && (
+            <TablePageSize value={pageSize} onChange={size => {
+              setPageSize(size);
+              setPage(1);
+            }} />
+          )}
+          <TablePagination page={safePage} pageCount={pageCount} total={filteredRows.length} onPageChange={setPage} />
         </div>
       </div>
 
@@ -276,8 +270,15 @@ function DataTable({
                     // Main title/matter -> bold text with hover accent
                     if (['matter', 'title', 'firm', 'client', 'name'].includes(column.key)) {
                       return (
-                        <td key={column.key} className="py-4 px-6 text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                          {val}
+                        <td key={column.key} className="py-4 px-6 text-sm font-bold text-slate-900 group-hover:text-blue-600 advocate:group-hover:text-advocate-brand transition-colors">
+                          {column.linkToRow && row.viewHref ? (
+                            <Link href={row.viewHref} className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-advocate-brand">
+                              {val}
+                            </Link>
+                          ) : val}
+                          {column.detailKey && row[column.detailKey] && (
+                            <span className="mt-0.5 block text-xs font-normal text-slate-600">{row[column.detailKey]}</span>
+                          )}
                         </td>
                       );
                     }
@@ -380,7 +381,7 @@ export function PlatformFirmsHub({ accent, limited }: AccentProps & { limited?: 
     ];
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection
         eyebrow={limited ? 'Assigned Firms' : 'Platform Firms'}
         title={limited ? 'Firm Onboarding and Relationship Desk' : 'Law Firm Management'}
@@ -463,7 +464,7 @@ export function FirmFormPage({
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection eyebrow="Onboarding" title={title} description={description} />
       <SplitPanels
         left={
@@ -522,7 +523,7 @@ export function FirmDetailPage({
     ];
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection
         eyebrow={limited ? 'Assigned Firm' : 'Firm Profile'}
         title={title}
@@ -574,7 +575,7 @@ export function PartnerOrSalesDetailPage({
     ];
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection
         eyebrow={entity === 'partner' ? 'Partner Manager' : 'Sales Person'}
         title={title}
@@ -595,7 +596,7 @@ export function BillingHubPage({
   viewBase,
 }: AccentProps & { title: string; description: string; viewBase?: string }) {
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection eyebrow="Billing" title={title} description={description} />
       <MetricGrid accent={accent} metrics={invoiceRows} />
       <SplitPanels
@@ -629,7 +630,7 @@ export function ProfilePageTemplate({
   description,
 }: AccentProps & { title: string; description: string }) {
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection eyebrow="User Profile" title={title} description={description} />
       <ProfileInformationPanel accent={accent} />
     </div>
@@ -652,7 +653,7 @@ export function SettingsPageTemplate({
   );
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection eyebrow="Account Settings" title={title} description={description} />
       {hideRightPanel ? (
         <div className="w-full">{leftContent}</div>
@@ -666,6 +667,16 @@ export function SettingsPageTemplate({
   );
 }
 
+function isRegisteredCase(caseData: { filing_stage?: string; is_registered?: boolean }) {
+  return caseData.filing_stage === 'registered' ||
+    (caseData.filing_stage !== 'checking' && caseData.is_registered === true);
+}
+
+function isDiaryCase(caseData: { filing_stage?: string; is_registered?: boolean; unregistered_no?: string }) {
+  return caseData.filing_stage === 'checking' ||
+    (!caseData.filing_stage && !isRegisteredCase(caseData) && Boolean(caseData.unregistered_no));
+}
+
 export function CasesPage({
   accent,
   title,
@@ -675,6 +686,7 @@ export function CasesPage({
   viewBase,
   filterByAssignedAdvocate,
   framelessHeader = true,
+  categoryDirectory,
 }: AccentProps & {
   title: string;
   description: string;
@@ -683,71 +695,76 @@ export function CasesPage({
   viewBase?: string;
   filterByAssignedAdvocate?: boolean;
   framelessHeader?: boolean;
+  categoryDirectory?: CaseDirectory | null;
 }) {
   const [cases, setCases] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [registrationFilter, setRegistrationFilter] = useState<'all' | 'registered' | 'unregistered'>('all');
+  const [selectedRegistration, setRegistrationFilter] = useState<'all' | 'registered' | 'unregistered'>('all');
   const [sortBy, setSortBy] = useState<string>('date_desc');
+  const showCategories = categoryDirectory !== undefined;
+  const activeCategory = categoryDirectory ? CASE_DIRECTORIES[categoryDirectory].category : null;
+  const showRegistration = !showCategories || activeCategory === 'court_case';
+  const registrationFilter = showRegistration ? selectedRegistration : 'all';
 
   useEffect(() => {
+    if (!showRegistration) setRegistrationFilter('all');
+  }, [showRegistration]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     const fetchCases = async () => {
       try {
         setLoading(true);
-        let url = API.CASES.LIST;
+        setError('');
+        const filters = new URLSearchParams();
+        if (filterByAssignedAdvocate) filters.set('assigned_to_me', 'true');
+        const casesList = [];
+        let page = 1;
+        for (;;) {
+          if (page > 1) filters.set('page', String(page));
+          const url = filters.size > 0 ? `${API.CASES.LIST}?${filters}` : API.CASES.LIST;
+          const response = await customFetch(url, { signal: controller.signal });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.detail || data.message || 'Failed to load cases');
 
-        // If filtering by assigned advocate, add query parameter
-        if (filterByAssignedAdvocate) {
-          url = `${url}?assigned_to_me=true`;
+          const results = Array.isArray(data) ? data : (data.results || []);
+          casesList.push(...results);
+          if (!showCategories || Array.isArray(data) || !data.next || results.length === 0) break;
+          page += 1;
         }
-
-        const response = await customFetch(url);
-        const data = await response.json();
-
-        if (!response.ok) {
-          setError(data.detail || data.message || 'Failed to load cases');
-          setCases([]);
-          return;
-        }
-
-        // Handle both paginated and non-paginated responses
-        const casesList = Array.isArray(data) ? data : (data.results || []);
-        setCases(casesList);
+        if (!controller.signal.aborted) setCases(casesList);
       } catch (err: any) {
-        setError(err.message || 'Failed to load cases');
-        console.error('Error fetching cases:', err);
+        if (!controller.signal.aborted) {
+          setError(err.message || 'Failed to load cases');
+          setCases([]);
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
-    fetchCases();
-  }, [filterByAssignedAdvocate]);
+    void fetchCases();
+    return () => controller.abort();
+  }, [filterByAssignedAdvocate, showCategories]);
 
-  // Compute registration counts
   const totalCount = cases.length;
-  const registeredCount = useMemo(() => {
-    return cases.filter(c => c.is_registered !== false).length;
-  }, [cases]);
-  const unregisteredCount = useMemo(() => {
-    return cases.filter(c => c.is_registered === false).length;
-  }, [cases]);
+  const courtCases = showCategories ? cases.filter(c => c.category === 'court_case') : cases;
+  const registeredCount = courtCases.filter(c => showCategories ? isRegisteredCase(c) : c.is_registered !== false).length;
+  const unregisteredCount = courtCases.filter(c => showCategories ? isDiaryCase(c) : c.is_registered === false).length;
 
   // Filter and sort cases
   const processedCases = useMemo(() => {
-    let list = [...cases];
+    let list = activeCategory ? cases.filter(c => c.category === activeCategory) : [...cases];
 
     // Filter by registration status
     if (registrationFilter === 'registered') {
-      list = list.filter(c => c.is_registered !== false);
+      list = list.filter(c => showCategories ? isRegisteredCase(c) : c.is_registered !== false);
     } else if (registrationFilter === 'unregistered') {
-      list = list.filter(c => c.is_registered === false);
+      list = list.filter(c => showCategories ? isDiaryCase(c) : c.is_registered === false);
     }
 
     // Sort cases reliably
     list.sort((a, b) => {
-      const isUnregA = a.is_registered === false;
-      const isUnregB = b.is_registered === false;
-
       if (sortBy === 'date_desc') {
         const timeA = new Date(a.filing_date || a.created_at || 0).getTime();
         const timeB = new Date(b.filing_date || b.created_at || 0).getTime();
@@ -764,11 +781,17 @@ export function CasesPage({
         return new Date(a.next_hearing_date).getTime() - new Date(b.next_hearing_date).getTime();
       }
       if (sortBy === 'reg_first') {
-        if (isUnregA !== isUnregB) return isUnregA ? 1 : -1;
+        const rank = showCategories
+          ? Number(isRegisteredCase(b)) - Number(isRegisteredCase(a))
+          : Number(a.is_registered === false) - Number(b.is_registered === false);
+        if (rank) return rank;
         return (a.case_title || '').localeCompare(b.case_title || '');
       }
       if (sortBy === 'unreg_first') {
-        if (isUnregA !== isUnregB) return isUnregA ? -1 : 1;
+        const rank = showCategories
+          ? Number(isDiaryCase(b)) - Number(isDiaryCase(a))
+          : Number(b.is_registered === false) - Number(a.is_registered === false);
+        if (rank) return rank;
         return (a.case_title || '').localeCompare(b.case_title || '');
       }
       if (sortBy === 'matter_asc') {
@@ -784,10 +807,13 @@ export function CasesPage({
     });
 
     return list;
-  }, [cases, registrationFilter, sortBy]);
+  }, [cases, activeCategory, registrationFilter, showCategories, sortBy]);
 
   const caseRows = processedCases.map((c) => {
-    const isUnreg = c.is_registered === false;
+    const isRegistered = isRegisteredCase(c);
+    const isDiary = isDiaryCase(c);
+    const courtNumber = isRegistered ? c.registered_case_no || c.registration_number : isDiary ? c.unregistered_no || c.registration_number : undefined;
+    const directory = getDirectoryForCategory(c.category);
     const locationParts = [c.district, c.state].filter(Boolean);
     const locationStr = locationParts.length > 0 ? locationParts.join(', ') : 'N/A';
 
@@ -809,73 +835,81 @@ export function CasesPage({
 
     return {
       matter: c.case_title || 'Untitled Case',
-      number: c.case_number || 'N/A',
-      registrationNumber: c.registration_number || '',
+      number: c.advocate_ref_no || c.case_number || 'N/A',
+      registrationNumber: showCategories ? courtNumber : c.registered_case_no || (c.is_registered ? c.registration_number : '') || c.unregistered_no || '',
       client: c.client_name || 'N/A',
       status: c.status || 'N/A',
       location: locationStr,
       hearing: hearingFormatted,
-      isRegistered: !isUnreg,
-      viewHref: viewBase ? `${viewBase}/${c.id}` : undefined,
+      isRegistered: isRegistered || (!showCategories || isDiary ? false : undefined),
+      ...(showCategories && {
+        matterDetail: [directory ? CASE_DIRECTORIES[directory].label : null, c.case_type].filter(Boolean).join(' · '),
+        advocate: c.advocate_name || '—',
+        priority: c.priority || '—',
+      }),
+      viewHref: viewBase ? withCaseDirectory(`${viewBase}/${c.id || c.uuid}`, categoryDirectory ?? null) : undefined,
     };
   });
 
-  const registrationToolbar = (
-    <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-3.5 bg-white">
-      {/* Registration Quick Filter Tabs */}
-      <div className="flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-xl overflow-x-auto no-scrollbar">
-        <button
-          type="button"
-          onClick={() => setRegistrationFilter('all')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
-            registrationFilter === 'all'
-              ? 'bg-white text-slate-900 shadow-sm'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          All Matters
-          <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-slate-200/70 text-slate-700">
-            {totalCount}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setRegistrationFilter('registered')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
-            registrationFilter === 'registered'
-              ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20'
-              : 'text-slate-600 hover:text-emerald-700'
-          }`}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          Registered Cases
-          <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded-full ${
-            registrationFilter === 'registered' ? 'bg-emerald-700 text-white' : 'bg-slate-200/70 text-slate-700'
-          }`}>
-            {registeredCount}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setRegistrationFilter('unregistered')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
-            registrationFilter === 'unregistered'
-              ? 'bg-amber-600 text-white shadow-sm shadow-amber-600/20'
-              : 'text-slate-600 hover:text-amber-700'
-          }`}
-        >
-          <Hash className="w-3.5 h-3.5" />
-          Unregistered (Diary)
-          <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded-full ${
-            registrationFilter === 'unregistered' ? 'bg-amber-700 text-white' : 'bg-slate-200/70 text-slate-700'
-          }`}>
-            {unregisteredCount}
-          </span>
-        </button>
-      </div>
+  const categoryFilters = [
+    { directory: null, label: 'All Matters', count: totalCount },
+    ...(Object.keys(CASE_DIRECTORIES) as CaseDirectory[]).map(directory => ({
+      directory,
+      label: CASE_DIRECTORIES[directory].label,
+      count: cases.filter(c => c.category === CASE_DIRECTORIES[directory].category).length,
+    })),
+  ];
 
-      {/* Sort Dropdown */}
-      <div className="flex items-center gap-2 justify-end">
+  const registrationToggle = showRegistration && (
+    <div role="group" aria-label="Registration status" className="flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-100/80 p-1">
+      {!showCategories && (
+        <button type="button" aria-pressed={registrationFilter === 'all'} onClick={() => setRegistrationFilter('all')}
+          className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${registrationFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
+          All Matters
+          <span className="rounded-full bg-slate-200/70 px-1.5 text-[10px] font-semibold text-slate-700">{totalCount}</span>
+        </button>
+      )}
+      {([
+        { value: 'registered', label: 'Registered Cases', count: registeredCount, icon: CheckCircle2, selectedClass: 'bg-emerald-600 text-white' },
+        { value: 'unregistered', label: 'Unregistered (Diary)', count: unregisteredCount, icon: Hash, selectedClass: 'bg-amber-700 text-white' },
+      ] as const).map(({ value, label, count, icon: Icon, selectedClass }) => {
+        const selected = registrationFilter === value;
+        return (
+          <button key={value} type="button" aria-pressed={selected}
+            onClick={() => setRegistrationFilter(showCategories && selected ? 'all' : value)}
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-advocate-brand ${selected ? selectedClass : 'text-slate-600 hover:bg-white hover:text-slate-900'}`}>
+            <Icon aria-hidden="true" className="size-3.5" />
+            {label}
+            <span className={`rounded-full px-1.5 text-[10px] font-semibold ${selected ? 'bg-white/20' : 'bg-slate-200/70 text-slate-700'}`}>{count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const caseToolbar = (
+    <div className={`flex justify-between gap-3 bg-white p-3.5 ${showCategories ? 'flex-wrap items-center' : 'flex-col items-stretch md:flex-row md:items-center'}`}>
+      {showCategories && viewBase ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <nav aria-label="Case categories" className="flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-100/80 p-1">
+            {categoryFilters.map(({ directory, label, count }) => (
+              <Link
+                key={directory ?? 'all'}
+                href={caseRegisterHref(viewBase, directory)}
+                scroll={false}
+                aria-current={categoryDirectory === directory ? 'page' : undefined}
+                className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-advocate-brand ${categoryDirectory === directory ? 'bg-advocate-brand text-white' : 'text-slate-600 hover:bg-white hover:text-advocate-brand'}`}
+              >
+                {label}
+                <span className={`rounded-full px-1.5 text-[10px] font-semibold ${categoryDirectory === directory ? 'bg-white/20' : 'bg-slate-200/70 text-slate-700'}`}>{count}</span>
+              </Link>
+            ))}
+          </nav>
+          {registrationToggle}
+        </div>
+      ) : registrationToggle}
+
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
         <label htmlFor="cases-sort" className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap">
           <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
           Sort:
@@ -885,7 +919,7 @@ export function CasesPage({
             id="cases-sort"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            className="appearance-none pl-3 pr-8 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition-all cursor-pointer shadow-sm"
+            className="appearance-none pl-3 pr-8 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-blue-500 advocate:focus:border-advocate-brand focus:bg-white transition-all cursor-pointer shadow-sm"
           >
             <option value="date_desc">Date: Newest First</option>
             <option value="date_asc">Date: Oldest First</option>
@@ -903,7 +937,7 @@ export function CasesPage({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack" data-ui-tone={showCategories ? 'black' : undefined}>
       <PageSection
         title={title}
         description={description}
@@ -913,9 +947,9 @@ export function CasesPage({
 
       <div>
         {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col w-full">
+          <div className="overflow-hidden flex flex-col w-full workspace-card">
             <div className="border-b border-slate-100">
-              {registrationToolbar}
+              {caseToolbar}
             </div>
             <div className="p-12 flex items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
@@ -925,7 +959,7 @@ export function CasesPage({
         ) : error ? (
           <div className="bg-white rounded-2xl border border-red-200 shadow-sm overflow-hidden flex flex-col w-full">
             <div className="border-b border-slate-100">
-              {registrationToolbar}
+              {caseToolbar}
             </div>
             <div className="p-12 text-center">
               <p className="text-sm font-semibold text-red-600">{error}</p>
@@ -933,12 +967,16 @@ export function CasesPage({
           </div>
         ) : (
           <DataTable
-            topSlot={registrationToolbar}
+            topSlot={caseToolbar}
+            showPageSize={showCategories}
+            pageScope={showCategories ? `${activeCategory || 'all'}:${registrationFilter}` : undefined}
             columns={[
-              { key: 'matter', label: 'Matter' },
+              { key: 'matter', label: 'Matter', linkToRow: viewBase === '/advocate/cases' || showCategories, detailKey: showCategories ? 'matterDetail' : undefined },
               { key: 'number', label: 'Case Number' },
               { key: 'client', label: 'Client Name' },
+              ...(showCategories ? [{ key: 'advocate', label: 'Advocate' }] : []),
               { key: 'status', label: 'Status' },
+              ...(showCategories ? [{ key: 'priority', label: 'Priority' }] : []),
               { key: 'location', label: 'State & District' },
               { key: 'hearing', label: 'Next Hearing' },
             ]}
@@ -952,7 +990,7 @@ export function CasesPage({
 
 export function CaseCreatePage({ accent }: AccentProps) {
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
 
 
       <Panel title="Case Creation Form" subtitle="Case registration and matter management schema.">
@@ -970,7 +1008,7 @@ export function CaseDetailPage({
   clientMode,
 }: AccentProps & { roleTitle: string; allowChat?: boolean; allowApprovals?: boolean; clientMode?: boolean }) {
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection
         eyebrow="Case Lifecycle"
         title={`${roleTitle} Case Detail`}
@@ -1170,7 +1208,7 @@ export function TeamPage({ accent, viewBase, role }: AccentProps & { viewBase?: 
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection
         title={`${role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Firm'} Team Directory`}
         description="Create and manage your team members with role-aware access and workload visibility."
@@ -1477,7 +1515,7 @@ export function UserDetailPage({ accent, userId }: AccentProps & { userId: strin
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection
         eyebrow="User Profile"
         title={`${user.first_name} ${user.last_name}`}
@@ -2058,7 +2096,7 @@ export function TeamMemberFormPage({
   const update = (key: string, value: any) => setFormData((p: any) => ({ ...p, [key]: value }));
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection
         eyebrow="Onboarding"
         title={title ?? (detail ? 'Team Member Profile' : 'Add Team Member')}
@@ -2466,7 +2504,7 @@ export function ClientsPage({ accent, viewBase, role }: AccentProps & { viewBase
   });
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection
         eyebrow="Client Management"
         title="Client Directory"
@@ -2561,7 +2599,7 @@ export function ClientsPage({ accent, viewBase, role }: AccentProps & { viewBase
 
 export function ClientFormPage({ accent, detail }: AccentProps & { detail?: boolean }) {
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection eyebrow="Client" title={detail ? 'Client Profile' : 'Register Client'} description={detail ? 'Contact details, linked matters, and notes.' : 'Capture contact information, intake notes, and client preferences.'} />
       <SplitPanels
         left={<Panel title={detail ? 'Client Details' : 'Client Form'} subtitle="Client profile and relationship data."><FormGrid fields={clientFields} /></Panel>}
@@ -2573,7 +2611,7 @@ export function ClientFormPage({ accent, detail }: AccentProps & { detail?: bool
 
 export function ReportsPage({ accent }: AccentProps) {
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection eyebrow="Reports" title="Reporting Hub" description="Generate firm performance, case status, workload, and billing reports." />
       <div className="grid gap-6 md:grid-cols-2">
         {reportCards.map((card) => (
@@ -2593,7 +2631,7 @@ export function ReportsPage({ accent }: AccentProps) {
 export function DocumentLibraryPage({ accent, roleTitle, viewBase }: AccentProps & { roleTitle: string; viewBase?: string }) {
   const isClientRole = roleTitle?.toLowerCase() === 'client';
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection
         eyebrow="Documents"
         title={`${roleTitle} Document Library`}
@@ -2630,6 +2668,8 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
   const searchParams = useSearchParams();
   const fromCase = searchParams.get('fromCase');
   const subtab = searchParams.get('subtab') || 'case';
+  const isSuperAdmin = pathname.startsWith('/super-admin/');
+  const caseDirectory = isSuperAdmin || pathname.startsWith('/advocate/') ? getCaseDirectory(searchParams) : null;
 
   const isClientRole = roleTitle?.toLowerCase() === 'client' || (typeof pathname === 'string' && pathname.startsWith('/client'));
 
@@ -2638,7 +2678,7 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
   const [error, setError] = useState('');
   const [downloading, setDownloading] = useState(false);
   const [showReorderModal, setShowReorderModal] = useState(false);
-  const [showDateBookmarkModal, setShowDateBookmarkModal] = useState(false);
+  const [bookmarkRevision, setBookmarkRevision] = useState(0);
 
   const targetCaseId = fromCase || (doc?.case && (typeof doc.case === 'object' ? doc.case.id : doc.case));
   const isMaster = doc?.document_type === 'drafting_mind_master_case_filing_pack' || doc?.document_type === 'master_filing_pack' || (doc?.document_title && doc.document_title.toLowerCase().includes('master case filing pack'));
@@ -2654,7 +2694,7 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
         else if (path.startsWith('/super-admin')) base = '/super-admin';
         else if (path.startsWith('/firm-admin')) base = '/firm-admin';
       }
-      router.push(`${base}/cases/${caseId}?tab=Documents&subtab=${subtab}`);
+      router.push(withCaseDirectory(`${base}/cases/${caseId}?tab=Documents&subtab=${subtab}`, caseDirectory));
     } else {
       window.history.back();
     }
@@ -2802,7 +2842,7 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 workspace-stack">
       <PageSection
         eyebrow={doc.is_court_form ? "Case Court Form" : "Library Archive"}
         title={doc.document_title}
@@ -2818,7 +2858,7 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
             </button>
             {!isClientRole && doc.is_court_form && targetCaseId && (
               <Link
-                href={`/advocate/cases/${targetCaseId}?tab=Documents&subtab=court_forms&formId=${doc.id}`}
+                href={withCaseDirectory(`${isSuperAdmin ? '/super-admin' : '/advocate'}/cases/${targetCaseId}?tab=Documents&subtab=court_forms&formId=${doc.id}`, caseDirectory)}
                 className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm font-bold text-violet-900 hover:bg-violet-100 shadow-sm transition-all active:scale-[0.98]"
               >
                 <PenTool className="h-4 w-4 text-violet-600" />
@@ -2826,30 +2866,19 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
               </Link>
             )}
             {!isClientRole && targetCaseId && !doc.is_court_form && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowDateBookmarkModal(true)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/80 px-4 py-2.5 text-sm font-bold text-indigo-900 hover:bg-indigo-100 shadow-sm transition-all active:scale-[0.98]"
-                  title="Organize documents into Date Sub-Bookmarks"
-                >
-                  <Calendar className="h-4 w-4 text-indigo-600" />
-                  Date Bookmarks
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowReorderModal(true)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-sm font-bold text-indigo-900 hover:bg-indigo-50 shadow-sm transition-all active:scale-[0.98]"
-                >
-                  <Layers className="h-4 w-4 text-indigo-600" />
-                  Reorder Filing Index
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => setShowReorderModal(true)}
+                className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-sm font-bold text-indigo-900 hover:bg-indigo-50 shadow-sm transition-all active:scale-[0.98]"
+              >
+                <Layers className="h-4 w-4 text-indigo-600" />
+                Reorder Filing Index
+              </button>
             )}
             <button
               onClick={handleDownload}
               disabled={downloading}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#0e2340] px-5 py-2.5 text-sm font-bold text-white hover:opacity-90 shadow-lg transition-all active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#0e2340] advocate:bg-advocate-brand px-5 py-2.5 text-sm font-bold text-white hover:opacity-90 shadow-lg transition-all active:scale-[0.98] disabled:opacity-50"
               style={{ backgroundColor: accent }}
             >
               {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
@@ -2875,29 +2904,23 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
           caseId={targetCaseId}
           caseTitle={doc?.case_title}
           isMasterPdf={isMaster}
-          onBookmarksUpdated={handleReordered}
+          onBookmarksUpdated={master => {
+            setBookmarkRevision(value => value + 1);
+            handleReordered(master);
+          }}
         />
       </div>
 
       {!isClientRole && targetCaseId && (
-        <>
-          <DateBookmarkModal
-            isOpen={showDateBookmarkModal}
-            onClose={() => setShowDateBookmarkModal(false)}
-            caseId={targetCaseId}
-            caseTitle={doc?.case_title}
-            accent={accent}
-            onSuccess={handleReordered}
-          />
-          <ReorderFilingPackModal
-            isOpen={showReorderModal}
-            onClose={() => setShowReorderModal(false)}
-            caseId={targetCaseId}
-            caseTitle={doc?.case_title}
-            accent={accent}
-            onReordered={handleReordered}
-          />
-        </>
+        <ReorderFilingPackModal
+          isOpen={showReorderModal}
+          onClose={() => setShowReorderModal(false)}
+          caseId={targetCaseId}
+          caseTitle={doc?.case_title}
+          accent={accent}
+          bookmarkRevision={bookmarkRevision}
+          onReordered={handleReordered}
+        />
       )}
     </div>
   );
@@ -3173,7 +3196,7 @@ export function DraftsPage({ accent, roleTitle, approvalMode, viewBase, forceCas
   };
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       {!hideHeader && (
         <PageSection
           eyebrow="Drafting"
@@ -3193,7 +3216,7 @@ export function DraftsPage({ accent, roleTitle, approvalMode, viewBase, forceCas
           <p>{error}</p>
         </div>
       ) : Object.keys(groupedByCase).length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-24 text-center text-gray-500 bg-white rounded-2xl border border-gray-100 shadow-sm">
+        <div className="flex flex-col items-center justify-center py-24 text-center text-gray-500 workspace-card">
           <PenTool className="w-16 h-16 text-gray-200 mb-4" />
           <p className="text-lg font-semibold text-gray-700">Your draft workspace is empty</p>
           <p className="text-sm mt-1 max-w-sm">Go to any Case Detail page &gt; Drafting tab to start creating court forms and petitions.</p>
@@ -3201,7 +3224,7 @@ export function DraftsPage({ accent, roleTitle, approvalMode, viewBase, forceCas
       ) : (
         <div className="space-y-8">
           {!forceCaseId && (
-            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="overflow-hidden workspace-card">
               <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
                   <Briefcase className="w-4 h-4 text-purple-900" />
@@ -3245,7 +3268,7 @@ export function DraftsPage({ accent, roleTitle, approvalMode, viewBase, forceCas
             .map((currentCase) => {
               const caseEntries = groupedByCase[currentCase.case_number || 'Unknown Case'] || [];
               return (
-                <div key={currentCase.id} className="space-y-8">
+                <div key={currentCase.id} className="workspace-stack">
                   <DocuMindIntegration caseId={String(currentCase.id)} />
                   <Panel
                     title={`Case Filing Pack: ${currentCase.case_number || currentCase.case_title}`}
@@ -3501,7 +3524,7 @@ function FilingPackFormPreview({ form }: { form: any }) {
   };
 
   return (
-    <div className="text-black text-[13px] leading-[1.6]">
+    <div data-document-paper className="text-black text-[13px] leading-[1.6]">
       {sections.map((section: any, i: number) => {
         const st = section.style || {};
         const alignment = st.align === 'center' ? 'text-center' : st.align === 'right' ? 'text-right' : 'text-left';
@@ -3823,7 +3846,7 @@ function FilingPackFormPreview({ form }: { form: any }) {
 
 export function DraftDetailPage({ accent, roleTitle }: AccentProps & { roleTitle: string }) {
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection eyebrow="Draft Detail" title={`${roleTitle} Draft Detail`} description="Review the selected draft, revision notes, and approval history." />
       <SplitPanels
         left={<Panel title="Draft Summary" subtitle="Current status, linked matter, and revision notes."><ActivityFeed items={activityRows} /></Panel>}
@@ -3835,7 +3858,7 @@ export function DraftDetailPage({ accent, roleTitle }: AccentProps & { roleTitle
 
 export function InvoicesPage({ accent, roleTitle, viewBase }: AccentProps & { roleTitle: string; viewBase?: string }) {
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection eyebrow="Invoices" title={`${roleTitle} Invoice Center`} description="Review invoice status, payment collection, and follow-up actions." />
       <MetricGrid accent={accent} metrics={invoiceRows} />
       <Panel title="Invoice Register" subtitle="Matter-linked billing records">
@@ -3859,7 +3882,7 @@ export function InvoicesPage({ accent, roleTitle, viewBase }: AccentProps & { ro
 
 export function InvoiceDetailPage({ accent, roleTitle }: AccentProps & { roleTitle: string }) {
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection eyebrow="Invoice Detail" title={`${roleTitle} Invoice Detail`} description="Matter-linked invoice summary, payment state, and reminder history." />
       <SplitPanels
         left={<Panel title="Invoice Overview" subtitle="Amounts, billing type, and payment history."><DetailList items={[{ label: 'Invoice Number', value: 'INV-2041' }, { label: 'Matter', value: 'State vs Mehta' }, { label: 'Billing Type', value: 'Fixed Fee' }, { label: 'Advance Paid', value: 'Rs. 1,00,000' }, { label: 'Pending', value: 'Rs. 84,000' }, { label: 'Status', value: <Badge label="Pending" tone="warning" /> }]} columns={2} /></Panel>}
@@ -3871,7 +3894,7 @@ export function InvoiceDetailPage({ accent, roleTitle }: AccentProps & { roleTit
 
 export function MessagingPage({ accent, roleTitle, clientVisible }: AccentProps & { roleTitle: string; clientVisible?: boolean }) {
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection eyebrow="Messaging" title={`${roleTitle} Messaging`} description={clientVisible ? 'Simplified message thread for secure client communication.' : 'Internal and client messaging shell for case coordination.'} />
       <SplitPanels
         left={<Panel title="Conversation List" subtitle="Recent case-linked threads."><ActivityFeed items={[{ actor: 'Amit Mehta', action: 'asked for the next hearing update.', time: 'Today, 10:30 AM' }, { actor: 'Ritika Iyer', action: 'shared a draft review request with admin.', time: 'Yesterday, 6:00 PM' }]} /></Panel>}
@@ -3883,7 +3906,7 @@ export function MessagingPage({ accent, roleTitle, clientVisible }: AccentProps 
 
 export function CalendarPage({ accent, roleTitle }: AccentProps & { roleTitle: string }) {
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       <PageSection eyebrow="Calendar" title={`${roleTitle} Calendar and Deadlines`} description="Track hearings, filing deadlines, internal tasks, and reminder windows." />
       <MetricGrid accent={accent} metrics={[{ label: 'Hearings This Week', value: '3' }, { label: 'Deadlines', value: '7' }, { label: 'Same-Day Alerts', value: '2' }, { label: 'Overdue Items', value: '1' }]} />
       <SplitPanels
@@ -3969,7 +3992,7 @@ export function ChangePasswordPanel({ accent }: AccentProps) {
           <button
             type="submit"
             disabled={loading}
-            className="flex items-center gap-2 rounded-xl bg-[#0e2340] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-all shadow-sm disabled:opacity-50"
+            className="flex items-center gap-2 rounded-xl bg-[#0e2340] advocate:bg-advocate-brand px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-all shadow-sm disabled:opacity-50"
             style={{ backgroundColor: accent }}
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="h-4 w-4" />}
@@ -4651,7 +4674,7 @@ export function ProfileInformationPanel({ accent }: AccentProps) {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex items-center gap-2 rounded-xl bg-[#0e2340] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-all shadow-sm disabled:opacity-50"
+                  className="flex items-center gap-2 rounded-xl bg-[#0e2340] advocate:bg-advocate-brand px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-all shadow-sm disabled:opacity-50"
                   style={{ backgroundColor: accent }}
                 >
                   {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="h-4 w-4" />}
@@ -4839,109 +4862,3 @@ export const roleIcons = {
   court: Gavel,
   tasks: CheckSquare,
 };
-
-export function CasesDirectoryPage({ accent, viewBase, category }: AccentProps & { viewBase?: string; category: 'pre_litigation' | 'court_case' }) {
-  const [cases, setCases] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-
-  // Debounce search input
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search), 500);
-    return () => clearTimeout(timer);
-  }, [search]);
-
-  useEffect(() => {
-    const fetchCases = async () => {
-      try {
-        setLoading(true);
-        let url = API.CASES.LIST;
-        if (debouncedSearch) {
-          url += `?search=${encodeURIComponent(debouncedSearch)}`;
-        }
-
-        const response = await customFetch(url);
-        const data = await response.json();
-
-        if (!response.ok) throw new Error(data.detail || 'Failed to fetch cases');
-
-        let results = data.results || data;
-        // Client-side filtering because server-side ?category= is causing 500 errors
-        if (category) {
-          results = results.filter((c: any) => c.category === category);
-        }
-
-        setCases(results);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchCases();
-  }, [category, debouncedSearch]);
-
-  const rows = cases.map((c, i) => ({
-    title: c.case_title,
-    type: c.case_type,
-    client: c.client_name || 'N/A',
-    advocate: c.advocate_name || 'N/A',
-    priority: c.priority,
-    status: (c.stage || '').replace('_', ' '),
-    viewHref: viewBase ? `${viewBase}/${c.id || c.uuid}` : undefined,
-  }));
-
-  const metrics = [
-    { label: 'Total Cases', value: cases.length.toString() },
-    { label: 'High Priority', value: cases.filter(c => c.priority === 'high').length.toString() },
-    { label: 'In Evidence', value: cases.filter(c => c.stage === 'evidence').length.toString() },
-    { label: 'Pending Docs', value: '0' },
-  ];
-
-  return (
-    <div className="space-y-8">
-      <PageSection
-        title={category === 'pre_litigation' ? 'Pre-litigation Directory' : 'Court Case Directory'}
-        description="Monitor and manage legal matters from initial filing to final judgment."
-        actions={<ActionLink href={`/super-admin/cases/new?category=${category}`} label={`Add Case`} />}
-      />
-      <MetricGrid accent={accent} metrics={metrics} />
-      <Panel
-        title="Active Matters"
-        actions={
-          <SearchBar
-            placeholder="Search cases, clients..."
-            value={search}
-            onChange={(val) => setSearch(val)}
-          />
-        }
-      >
-        {loading ? (
-          <div className="flex flex-col items-center justify-center p-20">
-            <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
-            <p className="mt-4 text-sm text-gray-400">Loading directory...</p>
-          </div>
-        ) : error ? (
-          <div className="p-12 text-center text-red-500 bg-red-50 rounded-2xl border border-red-100">
-            <p className="text-sm font-medium">Error: {error}</p>
-          </div>
-        ) : (
-          <DataTable
-            columns={[
-              { key: 'title', label: 'Case Title' },
-              { key: 'type', label: 'Type' },
-              { key: 'client', label: 'Client' },
-              { key: 'advocate', label: 'Advocate' },
-              { key: 'priority', label: 'Priority' },
-              { key: 'status', label: 'Stage' },
-            ]}
-            rows={rows}
-          />
-        )}
-      </Panel>
-    </div>
-  );
-}
-

@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
 import { 
   X, ArrowUp, ArrowDown, GripVertical, Check, Loader2, 
-  FileText, Image as ImageIcon, FileSpreadsheet, RefreshCw, Layers, Calendar
+  FileText, Image as ImageIcon, FileSpreadsheet, RefreshCw, Layers, ChevronDown, ChevronRight
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 
@@ -20,21 +20,25 @@ export type FilingItem = {
   created_at: string;
   date?: string;
   document_date?: string;
-  bookmark_group?: string;
+  bookmark_parent_id: string | null;
+  bookmark_order: number;
+  is_bold?: boolean;
+  is_italic?: boolean;
+  is_underline?: boolean;
   order_index?: number;
   page_count?: number;
   start_page?: number;
   end_page?: number;
 };
 
-export function computeRunningPageRanges(rawItems: FilingItem[]): FilingItem[] {
+export function computeRunningPageRanges(rawItems: FilingItem[], firstPage?: number): FilingItem[] {
   const totalItems = rawItems.length;
   // If rawItems already has an existing start_page for the first document, preserve that exact cover page count
   const existingCoverPages = (rawItems.length > 0 && typeof rawItems[0].start_page === 'number' && rawItems[0].start_page > 1)
     ? rawItems[0].start_page - 1
     : null;
   const coverPageCount = existingCoverPages !== null ? existingCoverPages : (totalItems <= 10 ? 1 : (totalItems <= 25 ? 2 : 3));
-  let currentPage = coverPageCount + 1;
+  let currentPage = firstPage ?? coverPageCount + 1;
 
   return rawItems.map((item, index) => {
     const pCount = Math.max(1, item.page_count || 1);
@@ -51,12 +55,40 @@ export function computeRunningPageRanges(rawItems: FilingItem[]): FilingItem[] {
   });
 }
 
+function parentOf(item: FilingItem, parents: Map<string, string | null>) {
+  return parents.has(item.id) ? parents.get(item.id)! : item.bookmark_parent_id;
+}
+
+function bookmarkChildren(items: FilingItem[], parents: Map<string, string | null>) {
+  const children = new Map<string | null, FilingItem[]>();
+  for (const item of items) {
+    const parent = parentOf(item, parents);
+    const siblings = children.get(parent) ?? [];
+    siblings.push(item);
+    children.set(parent, siblings);
+  }
+  return children;
+}
+
+function paginateBookmarkTree(items: FilingItem[], parents: Map<string, string | null>, firstPage?: number) {
+  const children = bookmarkChildren(items, parents);
+  const ordered: FilingItem[] = [];
+  const visit = (item: FilingItem) => {
+    ordered.push(item);
+    children.get(item.id)?.forEach(visit);
+  };
+  children.get('INDEX')?.forEach(visit);
+  children.get(null)?.forEach(visit);
+  return computeRunningPageRanges(ordered, firstPage);
+}
+
 interface ReorderFilingPackModalProps {
   isOpen: boolean;
   onClose: () => void;
   caseId: string;
   caseTitle?: string;
   accent?: string;
+  bookmarkRevision?: number;
   onReordered?: (masterDoc?: any) => void;
 }
 
@@ -66,45 +98,100 @@ export default function ReorderFilingPackModal({
   caseId,
   caseTitle,
   accent = '#4a1c40',
+  bookmarkRevision = 0,
   onReordered
 }: ReorderFilingPackModalProps) {
   const [items, setItems] = useState<FilingItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [parents, setParents] = useState<Map<string, string | null>>(new Map());
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    if (isOpen && caseId) {
-      fetchItems();
-    }
-  }, [isOpen, caseId]);
-
-  const fetchItems = async () => {
-    try {
-      setLoading(true);
-      const res = await customFetch(API.DOCUMENTS.FILING_PACK_ITEMS(caseId));
-      if (res.ok) {
-        const data = await res.json();
-        const list = Array.isArray(data) ? data : [];
-        setItems(computeRunningPageRanges(list));
-      } else {
-        toast.error('Failed to load case filing items.');
+    if (!isOpen || !caseId) return;
+    let active = true;
+    setLoading(true);
+    setItems([]);
+    setParents(new Map());
+    setCollapsed(new Set());
+    setDraggedId(null);
+    setDropTarget(null);
+    async function load() {
+      try {
+        const res = await customFetch(API.DOCUMENTS.FILING_PACK_ITEMS(caseId), {cache: 'no-store'});
+        if (!res.ok) throw new Error('Failed to load filing items');
+        const list = await res.json();
+        if (active) setItems(computeRunningPageRanges(list));
+      } catch {
+        if (active) toast.error('Failed to load case filing items.');
+      } finally {
+        if (active) setLoading(false);
       }
-    } catch (err) {
-      console.error('Error fetching filing items:', err);
-      toast.error('Error connecting to server.');
-    } finally {
-      setLoading(false);
     }
-  };
+    load();
+    return () => { active = false; };
+  }, [isOpen, caseId, reload, bookmarkRevision]);
+
+  const children = useMemo(() => bookmarkChildren(items, parents), [items, parents]);
+  const byId = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
 
   const moveItem = (fromIndex: number, toIndex: number) => {
     if (toIndex < 0 || toIndex >= items.length || fromIndex === toIndex) return;
+    if (parentOf(items[fromIndex], parents) !== parentOf(items[toIndex], parents)) return;
     const updated = [...items];
     const [moved] = updated.splice(fromIndex, 1);
     updated.splice(toIndex, 0, moved);
-    setItems(computeRunningPageRanges(updated));
+    setItems(paginateBookmarkTree(updated, parents, items[0].start_page));
   };
+
+  const canNest = (id: string, parent: string | null) => {
+    while (parent && parent !== 'INDEX') {
+      if (parent === id) return false;
+      parent = parents.has(parent) ? parents.get(parent)! : byId.get(parent)?.bookmark_parent_id ?? null;
+    }
+    return true;
+  };
+
+  const changeParent = (id: string, parent: string | null) => {
+    if (!canNest(id, parent)) return;
+    const updated = new Map(parents);
+    if (byId.get(id)?.bookmark_parent_id === parent) updated.delete(id);
+    else updated.set(id, parent);
+    setParents(updated);
+    setItems(paginateBookmarkTree(items, updated, items[0].start_page));
+    if (parent) setCollapsed(previous => {
+      const next = new Set(previous);
+      next.delete(parent);
+      return next;
+    });
+  };
+
+  const parentDrop = (parent: string | null) => ({
+    onDragOver: (e: React.DragEvent) => {
+      e.stopPropagation();
+      if (draggedId && canNest(draggedId, parent)) {
+        e.preventDefault();
+        setDropTarget(parent ?? 'ROOT');
+      } else setDropTarget(null);
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (draggedId) changeParent(draggedId, parent);
+      setDraggedId(null);
+      setDropTarget(null);
+    },
+  });
+
+  const toggleBranch = (id: string) => setCollapsed(previous => {
+    const next = new Set(previous);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
 
   const handleAnnexureChange = (idx: number, val: string) => {
     const updated = [...items];
@@ -134,17 +221,6 @@ export default function ReorderFilingPackModal({
     toast.success('Assigned sequential annexures (1, 2, 3...) to evidence documents');
   };
 
-  const handleDragStart = (idx: number) => {
-    setDraggedIdx(idx);
-  };
-
-  const handleDragOver = (e: React.DragEvent, idx: number) => {
-    e.preventDefault();
-    if (draggedIdx === null || draggedIdx === idx) return;
-    moveItem(draggedIdx, idx);
-    setDraggedIdx(idx);
-  };
-
   const handleSave = async () => {
     if (!items.length) return;
     try {
@@ -157,8 +233,7 @@ export default function ReorderFilingPackModal({
           page_count: item.page_count || 1,
           sequence: index + 1,
           annexure: item.annexure || '',
-          bookmark_group: item.bookmark_group || '',
-          document_date: item.document_date || null
+          ...(parents.has(item.id) ? {new_bookmark_parent: parents.get(item.id)} : {})
         }))
       };
 
@@ -217,6 +292,15 @@ export default function ReorderFilingPackModal({
   const totalPages = items.reduce((sum, item) => sum + (item.page_count || 1), 0);
   const annexureCount = items.filter(item => (item.annexure || '').trim() !== '').length;
 
+  const visible: { item: FilingItem | null; depth: number }[] = [];
+  const visit = (item: FilingItem | null, depth: number) => {
+    visible.push({item, depth});
+    const id = item?.id ?? 'INDEX';
+    if (!collapsed.has(id)) children.get(id)?.forEach(child => visit(child, depth + 1));
+  };
+  visit(null, 0);
+  children.get(null)?.forEach(item => visit(item, 0));
+
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200">
       <div className="relative w-full max-w-5xl xl:max-w-6xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col h-[90vh] max-h-[920px] animate-in zoom-in-95 duration-200">
@@ -254,6 +338,7 @@ export default function ReorderFilingPackModal({
           </div>
           <button 
             onClick={onClose}
+            disabled={saving}
             className="p-2.5 rounded-2xl text-slate-400 hover:text-slate-800 hover:bg-slate-200/60 transition-colors"
             title="Close"
           >
@@ -262,22 +347,14 @@ export default function ReorderFilingPackModal({
         </div>
 
         {/* Modal Body: Instructions & List */}
-        <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-4">
+        <div {...parentDrop(null)} inert={saving}
+          className={`flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-4 ${dropTarget === 'ROOT' ? 'ring-1 ring-inset ring-blue-400' : ''}`}>
           
-          {/* Informational Guidance Banner */}
-          <div className="bg-gradient-to-r from-amber-50/90 to-amber-50/40 border border-amber-200/80 rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs text-amber-950 shadow-2xs">
-            <div className="flex items-start gap-3">
-              <span className="text-base shrink-0 mt-0.5">🏛️</span>
-              <div className="leading-relaxed">
-                <span className="font-bold text-amber-900">High Court Filing Order:</span> Court forms (Synopsis, List of Dates, Writ Petition, Vakalatnama) appear first with <span className="font-bold underline">blank annexures</span>. Evidentiary documents have assigned <span className="font-bold underline">Annexure labels</span> (e.g. <b>1</b>, <b>2 series</b>, <b>3</b>). Annexures remain permanent with each file when dragged.
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleAutoNumberAnnexures}
-              className="shrink-0 px-4 py-2 rounded-xl bg-amber-200/80 hover:bg-amber-300 text-amber-950 font-bold text-xs border border-amber-300 transition-all shadow-xs flex items-center gap-1.5 active:scale-95"
-            >
-              <span>⚡</span> Auto-Number Annexures (1, 2, 3...)
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-slate-600">Drag onto a title to nest a bookmark, or into empty space to move it to the top level. Moving a bookmark moves its pages and nested files together.</p>
+            <button type="button" onClick={handleAutoNumberAnnexures} disabled={loading || saving || !items.length}
+              className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              Auto-number annexures
             </button>
           </div>
 
@@ -297,10 +374,10 @@ export default function ReorderFilingPackModal({
               {/* Table Column Headers */}
               <div className="hidden sm:flex items-center gap-4 px-4 py-2.5 bg-slate-100 rounded-xl text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 <div className="w-24 shrink-0 flex items-center gap-1.5 pl-1">
-                  <span>Order</span>
+                  <span>PDF order</span>
                 </div>
                 <div className="flex-1 min-w-[240px]">
-                  <span>Document Details</span>
+                  <span>Bookmark hierarchy</span>
                 </div>
                 <div className="w-36 shrink-0 text-center">
                   <span>Court Annexure</span>
@@ -314,16 +391,44 @@ export default function ReorderFilingPackModal({
               </div>
 
               {/* Items List */}
-              {items.map((item, idx) => {
+              {visible.map(({item, depth}) => {
+                const id = item?.id ?? 'INDEX';
+                const hasChildren = Boolean(children.get(id)?.length);
+                const toggle = hasChildren ? (
+                  <button type="button" onClick={() => toggleBranch(id)} aria-expanded={!collapsed.has(id)}
+                    aria-label={`${collapsed.has(id) ? 'Expand' : 'Collapse'} ${item?.title ?? 'INDEX'}`}
+                    className="p-1 rounded hover:bg-slate-100">
+                    {collapsed.has(id) ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                  </button>
+                ) : <span className="w-[22px] shrink-0" />;
+                if (!item) return (
+                  <div key="INDEX" {...parentDrop('INDEX')}
+                    className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-sm sm:pl-32 ${dropTarget === 'INDEX' ? 'border-blue-500 bg-blue-50' : 'border-slate-200'}`}>
+                    {toggle}<FileText size={15} /> INDEX
+                    <span className="ml-auto text-xs text-slate-500">{items[0]?.start_page && items[0].start_page > 2 ? `Pages 1 – ${items[0].start_page - 1}` : 'Page 1'}</span>
+                  </div>
+                );
+                const idx = item.order_index! - 1;
+                const siblings = children.get(parentOf(item, parents))!;
+                const siblingIndex = siblings.indexOf(item);
                 const isForm = item.format === 'FORM';
                 const isPhoto = item.format === 'PHOTO';
                 return (
                   <div
                     key={item.id}
-                    draggable
-                    onDragStart={() => handleDragStart(idx)}
-                    onDragOver={(e) => handleDragOver(e, idx)}
-                    className="group flex flex-col sm:flex-row sm:items-center gap-3.5 p-3.5 sm:p-4 bg-white rounded-2xl border border-slate-200/90 hover:border-indigo-300 hover:shadow-md transition-all select-none"
+                    draggable={!saving}
+                    onDragStart={e => { e.dataTransfer.setData('text/plain', item.id); e.dataTransfer.effectAllowed = 'move'; setDraggedId(item.id); }}
+                    onDragEnd={() => { setDraggedId(null); setDropTarget(null); }}
+                    onDragOver={e => { e.stopPropagation(); if (siblings.some(sibling => sibling.id === draggedId)) { e.preventDefault(); setDropTarget('order-' + id); } else setDropTarget(null); }}
+                    onDrop={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const from = draggedId && byId.get(draggedId);
+                      if (from) moveItem(from.order_index! - 1, idx);
+                      setDraggedId(null);
+                      setDropTarget(null);
+                    }}
+                    className={`group flex flex-col sm:flex-row sm:items-center gap-3.5 p-3 bg-white rounded-xl border select-none ${dropTarget === 'order-' + id ? 'border-blue-500' : 'border-slate-200'}`}
                   >
                     {/* 1. Drag Handle & Position Dropdown */}
                     <div className="flex items-center gap-2 w-24 shrink-0">
@@ -337,16 +442,18 @@ export default function ReorderFilingPackModal({
                         className="w-14 h-9 font-black text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-center cursor-pointer border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors"
                         title="Change Position"
                       >
-                        {items.map((_, posIdx) => (
-                          <option key={posIdx + 1} value={posIdx + 1}>
-                            #{posIdx + 1}
+                        {siblings.map(sibling => (
+                          <option key={sibling.id} value={sibling.order_index}>
+                            #{sibling.order_index}
                           </option>
                         ))}
                       </select>
                     </div>
 
                     {/* 2. Document Icon & Full Title / Details */}
-                    <div className="flex items-center gap-3.5 flex-1 min-w-[240px]">
+                    <div {...parentDrop(id)} style={{paddingLeft: depth * 16}}
+                      className={`flex items-center gap-2 flex-1 min-w-0 rounded ${dropTarget === id ? 'bg-blue-50 outline-1 outline-blue-400' : ''}`}>
+                      {toggle}
                       <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white font-bold text-xs bg-slate-800 shadow-2xs">
                         {isForm ? (
                           <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
@@ -358,7 +465,7 @@ export default function ReorderFilingPackModal({
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <h4 className="text-sm font-bold text-slate-900 leading-snug break-words">
+                        <h4 className={`text-sm text-slate-900 leading-snug [overflow-wrap:anywhere] ${item.is_bold ? 'font-bold' : 'font-normal'} ${item.is_italic ? 'italic' : ''} ${item.is_underline ? 'underline' : ''}`}>
                           {item.title}
                         </h4>
                         <div className="flex items-center gap-2 mt-1 flex-wrap">
@@ -376,12 +483,16 @@ export default function ReorderFilingPackModal({
                               {item.date}
                             </span>
                           )}
-                          {(item.bookmark_group || item.document_date) && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
-                              <Calendar className="w-2.5 h-2.5" />
-                              {(item.bookmark_group || item.document_date || '').replace(/^📅\s*/, '')}
-                            </span>
-                          )}
+                          <select aria-label={`Parent bookmark for ${item.title}`}
+                            value={(parents.has(id) ? parents.get(id) : item.bookmark_parent_id) ?? ''}
+                            onChange={e => changeParent(id, e.target.value || null)}
+                            className="max-w-full rounded border border-slate-200 bg-white px-1 py-0.5 text-[11px] text-slate-600">
+                            <option value="">Top level</option>
+                            <option value="INDEX">INDEX</option>
+                            {items.filter(candidate => canNest(id, candidate.id)).map(candidate =>
+                              <option key={candidate.id} value={candidate.id}>{candidate.title}</option>
+                            )}
+                          </select>
                         </div>
                       </div>
                     </div>
@@ -421,8 +532,8 @@ export default function ReorderFilingPackModal({
                     <div className="w-20 shrink-0 flex items-center justify-end gap-1.5">
                       <button
                         type="button"
-                        disabled={idx === 0}
-                        onClick={() => moveItem(idx, idx - 1)}
+                        disabled={siblingIndex === 0}
+                        onClick={() => moveItem(idx, siblings[siblingIndex - 1].order_index! - 1)}
                         className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-25 disabled:pointer-events-none transition-colors flex items-center justify-center"
                         title="Move Up"
                       >
@@ -430,8 +541,8 @@ export default function ReorderFilingPackModal({
                       </button>
                       <button
                         type="button"
-                        disabled={idx === items.length - 1}
-                        onClick={() => moveItem(idx, idx + 1)}
+                        disabled={siblingIndex === siblings.length - 1}
+                        onClick={() => moveItem(idx, siblings[siblingIndex + 1].order_index! - 1)}
                         className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-25 disabled:pointer-events-none transition-colors flex items-center justify-center"
                         title="Move Down"
                       >
@@ -456,6 +567,7 @@ export default function ReorderFilingPackModal({
             <button
               type="button"
               onClick={onClose}
+              disabled={saving}
               className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors"
             >
               Cancel
@@ -463,7 +575,7 @@ export default function ReorderFilingPackModal({
 
             <button
               type="button"
-              onClick={fetchItems}
+              onClick={() => setReload(n => n + 1)}
               disabled={loading || saving}
               className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >

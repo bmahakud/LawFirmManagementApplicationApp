@@ -317,7 +317,7 @@ export default function BranchOverviewPage({ params }: { params: Promise<{ branc
   // branchAdmins is now driven directly from the dedicated admins API
 
   if (loading) return (
-    <div className="flex flex-col items-center justify-center p-20 bg-white rounded-xl border border-gray-200 shadow-sm">
+    <div className="flex flex-col items-center justify-center p-20 workspace-card">
       <Loader2 className="h-8 w-8 animate-spin text-[#311042]" />
       <p className="mt-4 text-sm text-gray-400 font-medium tracking-wide">Loading branch details...</p>
     </div>
@@ -330,9 +330,9 @@ export default function BranchOverviewPage({ params }: { params: Promise<{ branc
   );
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       {/* Top banner */}
-      <div className="flex flex-col sm:flex-row justify-between sm:items-center bg-white p-6 rounded-2xl border border-gray-100 shadow-sm gap-4">
+      <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 workspace-panel">
         <div>
           <h2 className="text-xl font-extrabold text-gray-900 tracking-tight">{branch?.branch_name || 'Branch Overview'}</h2>
           <p className="text-xs text-gray-500 mt-1 font-medium">Manage core details and administrative access for this location.</p>
@@ -341,7 +341,7 @@ export default function BranchOverviewPage({ params }: { params: Promise<{ branc
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Left: Branch Registry */}
-        <div className="bg-white p-8 rounded-2xl border border-gray-100 shadow-sm col-span-1 md:col-span-2">
+        <div className="col-span-1 md:col-span-2 workspace-panel">
           <h3 className="text-sm font-bold text-[#984c1f] uppercase tracking-[0.1em] mb-6 flex items-center gap-2">
             <span className="w-1.5 h-4 bg-[#984c1f] rounded-full" />
             Branch Registry Details
@@ -386,7 +386,7 @@ export default function BranchOverviewPage({ params }: { params: Promise<{ branc
         {/* Right: Status + Admin Panel */}
         <div className="space-y-6">
           {/* Operational Status */}
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="workspace-panel">
             <h3 className="text-sm font-bold text-gray-900 mb-4">Operational Status</h3>
             <div className={`flex items-center gap-4 p-4 rounded-xl border transition-all ${branch?.is_active
               ? 'bg-emerald-50/50 border-emerald-100 text-emerald-700'
@@ -401,7 +401,7 @@ export default function BranchOverviewPage({ params }: { params: Promise<{ branc
           </div>
 
           {/* Admin Management Card */}
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="workspace-panel">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold text-gray-900">Local Administration</h3>
               <button

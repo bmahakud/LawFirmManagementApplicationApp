@@ -140,6 +140,7 @@ class FilledCourtForm(models.Model):
     )
     
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
+    is_in_filing_pack = models.BooleanField(default=True)
     custom_sequence = models.IntegerField(default=0, help_text="Manual override for document ordering")
     annexure = models.CharField(max_length=100, blank=True, default='', help_text="Court annexure label, e.g. '1', '2 series', '3', or blank")
     document_date = models.DateField(null=True, blank=True, help_text="Date of court order, filing, or document")

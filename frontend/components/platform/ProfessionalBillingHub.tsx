@@ -53,21 +53,21 @@ export default function ProfessionalBillingHub({
 
   if (isLoading) {
     return (
-      <div className="space-y-8 animate-pulse">
+      <div className="animate-pulse workspace-stack">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-gray-50 rounded-2xl border border-gray-100" />)}
         </div>
-        <div className="h-[400px] bg-white rounded-3xl border border-gray-100 shadow-sm" />
+        <div className="h-[400px] workspace-card" />
       </div>
     );
   }
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       {/* Metrics Row */}
 
 
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-8">
+      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         {/* Main Ledger */}
         <div className="space-y-6">
           <Panel
@@ -82,7 +82,7 @@ export default function ProfessionalBillingHub({
               </div>
             }
           >
-            <div className="overflow-x-auto -mx-6">
+            <div className="-mx-4 overflow-x-auto">
               <table className="w-full min-w-[800px] text-left border-collapse">
                 <thead>
                   <tr className="bg-gray-50/50 border-y border-gray-100">
@@ -104,7 +104,7 @@ export default function ProfessionalBillingHub({
                     >
                       <td className="px-6 py-4">
                         <div className="flex flex-col">
-                          <span className="text-sm font-bold text-gray-900 group-hover:text-[#0e2340] transition-colors">{entry.date}</span>
+                          <span className="text-sm font-bold text-gray-900 group-hover:text-[#0e2340] advocate:group-hover:text-advocate-brand transition-colors">{entry.date}</span>
                           <span className="text-[11px] text-gray-400 font-medium uppercase">{entry.billable ? 'Billable' : 'Non-Billable'}</span>
                         </div>
                       </td>
@@ -147,7 +147,7 @@ export default function ProfessionalBillingHub({
         <div className="space-y-6">
           <Panel title="Quick Actions" subtitle="System controls">
             <div className="space-y-3">
-              <button onClick={onAddEntry} className="w-full p-4 rounded-2xl bg-[#0e2340] text-white flex items-center justify-between group hover:shadow-xl hover:shadow-[#0e2340]/20 transition-all">
+              <button onClick={onAddEntry} className="w-full p-4 rounded-2xl bg-[#0e2340] advocate:bg-advocate-brand text-white flex items-center justify-between group hover:shadow-xl hover:shadow-[#0e2340]/20 advocate:hover:shadow-advocate-brand/20 transition-all">
                 <span className="text-sm font-bold">Log Time Entry</span>
                 <Plus className="w-4 h-4 group-hover:rotate-90 transition-transform" />
               </button>

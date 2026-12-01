@@ -465,7 +465,7 @@ export default function DocumentVerificationSystem({ caseId, clientId, role, acc
   }
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -520,7 +520,7 @@ export default function DocumentVerificationSystem({ caseId, clientId, role, acc
         }
 
         return (
-          <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+          <div className="overflow-hidden workspace-card">
             {/* Search & Pagination Header (Gmail/Advocate Portal Style) */}
             <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white">
               <div className="relative group max-w-xs w-full">

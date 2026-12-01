@@ -71,7 +71,7 @@ export default function SuperAdminDashboard() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
+      <div className="flex flex-col items-center justify-center min-h-[60vh] workspace-stack">
         <div className="relative">
           <div className="w-12 h-12 border-4 border-gray-100 rounded-full animate-spin border-t-[#984c1f]" />
           <div className="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-gray-400">ANT</div>
@@ -135,10 +135,10 @@ export default function SuperAdminDashboard() {
   };
 
   return (
-    <motion.div initial="hidden" animate="visible" variants={containerVariants} className="space-y-6 pb-12 overflow-x-hidden">
+    <motion.div initial="hidden" animate="visible" variants={containerVariants} className="pb-12 overflow-x-hidden workspace-stack">
 
       {/* ── HEADER ── */}
-      <motion.div variants={itemVariants} className="bg-white rounded-3xl border border-gray-100 p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden group">
+      <motion.div variants={itemVariants} className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden group workspace-panel">
         <div className="absolute top-0 right-0 w-64 h-64 bg-gray-50 rounded-full translate-x-1/2 -translate-y-1/2 group-hover:scale-110 transition-transform duration-700" />
         <div className="flex items-center gap-5 relative z-10">
           <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-black text-xl shadow-2xl shadow-[#984c1f]/20"
@@ -165,7 +165,7 @@ export default function SuperAdminDashboard() {
       {/* ── KPI GRID ── */}
       <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {kpis.map((k, i) => (
-          <div key={i} className="group relative bg-white rounded-3xl border border-gray-100 p-6 shadow-sm hover:shadow-xl hover:shadow-[#984c1f]/5 transition-all duration-300 overflow-hidden">
+          <div key={i} className="group relative hover:shadow-xl hover:shadow-[#984c1f]/5 transition-all duration-300 overflow-hidden workspace-panel">
             <div className="relative z-10">
               <div className="w-10 h-10 rounded-2xl flex items-center justify-center bg-gray-50 mb-6 group-hover:scale-110 transition-transform duration-300">
                 <k.icon size={18} style={{ color: k.color }} />
@@ -186,15 +186,15 @@ export default function SuperAdminDashboard() {
       </motion.div>
 
       {/* ── CENTRAL HUB ── */}
-      <div className="grid lg:grid-cols-3 gap-6">
+      <div className="grid lg:grid-cols-3 gap-3">
 
         {/* Left Column: Intelligence */}
         <div className="lg:col-span-2 space-y-6">
 
-          <motion.div variants={itemVariants} className="grid md:grid-cols-2 gap-6">
+          <motion.div variants={itemVariants} className="grid md:grid-cols-2 gap-3">
 
             {/* Case Statistics Donut */}
-            <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-8 flex flex-col relative overflow-hidden">
+            <div className="flex flex-col relative overflow-hidden workspace-panel">
               <div className="flex items-center justify-between mb-8">
                 <div>
                   <h3 className="text-base font-black text-gray-900 tracking-tight">Case Statistics</h3>
@@ -268,7 +268,7 @@ export default function SuperAdminDashboard() {
           </motion.div>
 
           {/* Branch Network */}
-          <motion.div variants={itemVariants} className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden flex flex-col min-h-[300px]">
+          <motion.div variants={itemVariants} className="overflow-hidden flex flex-col min-h-[300px] workspace-card">
             <div className="px-8 py-5 border-b border-gray-50 flex items-center justify-between bg-gray-50/20">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-[#984c1f]/10 flex items-center justify-center"><Building2 size={16} className="text-[#984c1f]" /></div>
@@ -285,7 +285,7 @@ export default function SuperAdminDashboard() {
                   <div key={i} className="p-5 rounded-2xl border border-gray-100 bg-gray-50/50 hover:bg-white hover:shadow-xl hover:shadow-gray-200/40 transition-all duration-300 group">
                     <div className="flex justify-between items-start mb-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-white border border-gray-100 flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform"><CheckCircle2 className={classNames("w-4 h-4", branch.is_active ? "text-emerald-500" : "text-gray-300")} /></div>
+                        <div className="w-10 h-10 flex items-center justify-center group-hover:scale-110 transition-transform workspace-card"><CheckCircle2 className={classNames("w-4 h-4", branch.is_active ? "text-emerald-500" : "text-gray-300")} /></div>
                         <div>
                           <h4 className="text-xs font-black text-gray-900 truncate max-w-[120px]">{branch.branch_name}</h4>
                           <p className="text-[9px] text-gray-400 font-bold uppercase tracking-widest mt-1.5">{branch.city}, {branch.state}</p>
@@ -318,7 +318,7 @@ export default function SuperAdminDashboard() {
         <div className="space-y-6">
 
           {/* Quick Actions / Control */}
-          <motion.div variants={itemVariants} className="bg-white rounded-3xl border border-gray-100 shadow-sm p-8 space-y-6 relative overflow-hidden group">
+          <motion.div variants={itemVariants} className="space-y-6 relative overflow-hidden group workspace-panel">
             <div className="absolute bottom-0 right-0 w-32 h-32 bg-[#984c1f]/5 rounded-full translate-x-12 translate-y-12 blur-3xl group-hover:scale-150 transition-transform duration-700" />
             <div>
               <h3 className="text-sm font-black text-gray-900 tracking-tight mb-6 flex items-center gap-2 uppercase tracking-widest"><Zap size={14} className="text-[#984c1f]" /> Quick Dispatch</h3>
@@ -349,7 +349,7 @@ export default function SuperAdminDashboard() {
           </motion.div>
 
           {/* Audit Trail / Recent Activity */}
-          <motion.div variants={itemVariants} className="bg-white rounded-3xl border border-gray-100 shadow-sm flex flex-col flex-1 overflow-hidden">
+          <motion.div variants={itemVariants} className="flex flex-col flex-1 overflow-hidden workspace-card">
             <div className="px-8 py-5 border-b border-gray-50 bg-gray-50/20">
               <h3 className="text-sm font-black text-gray-900 tracking-tight">System Audit Trail</h3>
               <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-0.5">Live event stream</p>
@@ -381,8 +381,9 @@ export default function SuperAdminDashboard() {
               )}
             </div>
             <div className="px-8 py-4 border-t border-gray-50 flex items-center justify-between bg-gray-50/10">
-              <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Global Watcher</span>
-              <Link href="/super-admin/audit" className="p-1.5 rounded-lg border border-gray-100 bg-white hover:bg-gray-50 shadow-sm"><ArrowRight size={12} /></Link>
+              <Link href="/super-admin/audit" className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-semibold text-[#5c2d12] hover:bg-gray-100">
+                View activity log <ArrowRight aria-hidden="true" size={14} />
+              </Link>
             </div>
           </motion.div>
 

@@ -66,9 +66,10 @@ function sanitizeNullBytes<T>(value: T): T {
 interface DocuMindIntegrationProps {
   caseId: string;
   initialDraftUrl?: string | null;
+  fillWorkspace?: boolean;
 }
 
-export function DocuMindIntegration({ caseId, initialDraftUrl }: DocuMindIntegrationProps) {
+export function DocuMindIntegration({ caseId, initialDraftUrl, fillWorkspace = false }: DocuMindIntegrationProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isMerging, setIsMerging] = useState(false);
@@ -709,12 +710,11 @@ export function DocuMindIntegration({ caseId, initialDraftUrl }: DocuMindIntegra
           ? 'fixed inset-0 z-[99999] w-screen h-screen bg-[#130310] overflow-hidden shadow-2xl flex flex-col'
           : 'w-full relative overflow-hidden rounded-2xl border border-[#3b0e31]/80 shadow-2xl bg-[#130310] flex flex-col transition-all'
       }
-      style={isFullscreen ? { height: '100vh', width: '100vw' } : { height: '880px' }}
+      style={isFullscreen ? { height: '100vh', width: '100vw' } : { height: fillWorkspace ? 'max(26rem, calc(100dvh - 6rem))' : '880px' }}
     >
-      {/* Sleek Modern Header Control Bar - Advocate Plum Theme */}
-      <div className="bg-[#1c0517]/95 backdrop-blur-xl border-b border-[#3b0e31]/80 px-5 py-3 flex flex-wrap items-center justify-between gap-3 z-[60] shadow-md">
+      <div className="bg-[#1c0517]/95 backdrop-blur-xl border-b border-[#3b0e31]/80 px-5 py-3 flex flex-wrap items-center justify-between gap-3 z-[60] shadow-md super-admin-case:border-advocate-sidebar-line super-admin-case:bg-advocate-sidebar">
         <div className="flex items-center gap-2.5">
-          <span className="text-xs font-semibold text-pink-200/90 tracking-wide uppercase">
+          <span className="text-xs font-semibold text-pink-200/90 tracking-wide uppercase super-admin-case:text-advocate-sidebar-text">
             Document & Drafting Workspace
           </span>
         </div>
@@ -724,7 +724,7 @@ export function DocuMindIntegration({ caseId, initialDraftUrl }: DocuMindIntegra
           <button
             type="button"
             onClick={fetchCaseFiles}
-            className="p-2 rounded-xl bg-[#2d0b25]/80 hover:bg-[#3d0e32] text-pink-200 border border-[#5c134d]/60 transition-colors"
+            className="p-2 rounded-xl bg-[#2d0b25]/80 hover:bg-[#3d0e32] text-pink-200 border border-[#5c134d]/60 transition-colors super-admin-case:border-advocate-sidebar-line super-admin-case:bg-advocate-sidebar-card super-admin-case:text-advocate-sidebar-muted super-admin-case:hover:bg-advocate-sidebar-active"
             title="Refresh case file list"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -733,10 +733,10 @@ export function DocuMindIntegration({ caseId, initialDraftUrl }: DocuMindIntegra
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2d0b25]/80 hover:bg-[#3d0e32] text-[#fdf2f9] text-xs font-semibold border border-[#5c134d]/80 transition-all active:scale-[0.98]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2d0b25]/80 hover:bg-[#3d0e32] text-[#fdf2f9] text-xs font-semibold border border-[#5c134d]/80 transition-all active:scale-[0.98] super-admin-case:border-advocate-sidebar-line super-admin-case:bg-advocate-sidebar-card super-admin-case:text-advocate-sidebar-text super-admin-case:hover:bg-advocate-sidebar-active"
             title={isFullscreen ? 'Exit Full Screen (Esc)' : 'Expand Editor to Full Screen'}
           >
-            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-pink-300" /> : <Maximize2 className="w-3.5 h-3.5 text-pink-300" />}
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-pink-300 super-admin-case:text-advocate-sidebar-muted" /> : <Maximize2 className="w-3.5 h-3.5 text-pink-300 super-admin-case:text-advocate-sidebar-muted" />}
             <span>{isFullscreen ? 'Exit Full Screen' : 'Full Screen'}</span>
           </button>
         </div>

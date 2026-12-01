@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ReactNode, useMemo, useState } from 'react';
-import { ArrowRight, Search, Clock, Eye, EyeOff, Hash, CreditCard, Lock, Smartphone, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, Search, Clock, Eye, EyeOff, Hash, CreditCard, Lock, Smartphone, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 
 type Tone = 'default' | 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
@@ -35,10 +35,10 @@ export function PageSection({
   return (
     <div
       className={classNames(
-        'flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between',
+        'flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between',
         frameless
-          ? 'pt-1'
-          : 'rounded-2xl border border-gray-100 bg-white p-6 shadow-sm'
+          ? 'pt-1 advocate:workspace-text-inset'
+          : 'workspace-panel'
       )}
     >
       <div className="max-w-3xl">
@@ -46,7 +46,7 @@ export function PageSection({
           <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400">{eyebrow}</p>
         ) : null}
         <h2 className="text-2xl font-bold text-gray-900">{title}</h2>
-        {description ? <p className="mt-2 text-sm leading-6 text-gray-500">{description}</p> : null}
+        {description ? <p className="mt-1 text-sm leading-relaxed text-gray-500">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap gap-3">{actions}</div> : null}
     </div>
@@ -68,7 +68,7 @@ export function ActionLink({
       className={classNames(
         'inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors',
         tone === 'dark'
-          ? 'bg-[#0e2340] text-white hover:bg-[#1a3a5c]'
+          ? 'bg-[#0e2340] advocate:bg-advocate-brand text-white hover:bg-[#1a3a5c] advocate:hover:bg-advocate-brand-hover'
           : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
       )}
     >
@@ -90,7 +90,7 @@ export function MetricCard({
   accent?: string;
 }) {
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+    <div className="workspace-panel">
       <div className="mb-4 h-1.5 w-12 rounded-full" style={{ backgroundColor: accent }} />
       <p className="text-sm font-medium text-gray-500">{label}</p>
       <p className="mt-2 text-3xl font-bold text-gray-900">{value}</p>
@@ -113,16 +113,57 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={classNames('overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm', className)}>
-      <div className="flex flex-col gap-3 border-b border-gray-100 px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
+    <section className={classNames('workspace-card overflow-hidden', className)}>
+      <div className="flex flex-col gap-3 border-b border-gray-100 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h3 className="text-sm font-bold text-gray-900">{title}</h3>
           {subtitle ? <p className="mt-1 text-xs text-gray-400">{subtitle}</p> : null}
         </div>
         {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
       </div>
-      <div className="p-6">{children}</div>
+      <div className="min-w-0 p-4">{children}</div>
     </section>
+  );
+}
+
+const tablePageSizes = [5, 10, 20, 50];
+
+export function TablePageSize({ value, onChange }: { value: number; onChange: (size: number) => void }) {
+  return (
+    <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+      Show
+      <select aria-label="Rows per page" value={value} onChange={event => onChange(Number(event.target.value))}
+        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-700 focus-visible:outline-2 focus-visible:outline-advocate-brand">
+        {tablePageSizes.map(size => <option key={size} value={size}>{size} / page</option>)}
+      </select>
+    </label>
+  );
+}
+
+export function TablePagination({ page, pageCount, total, onPageChange, disabled = false }: {
+  page: number;
+  pageCount: number;
+  total: number;
+  onPageChange: (page: number) => void;
+  disabled?: boolean;
+}) {
+  const buttonClass = 'rounded-lg border border-slate-200 bg-white p-1.5 shadow-sm transition-all hover:bg-slate-100 disabled:opacity-40';
+
+  return (
+    <nav aria-label="Table pagination" className="flex flex-wrap items-center gap-3">
+      <div className="flex items-center gap-1">
+        <button type="button" aria-label="Previous page" disabled={disabled || page <= 1}
+          onClick={() => onPageChange(page - 1)} className={buttonClass}>
+          <ChevronLeft aria-hidden="true" className="size-4 text-slate-600" />
+        </button>
+        <span className="px-2 text-xs font-bold text-slate-600">Page {page} of {pageCount}</span>
+        <button type="button" aria-label="Next page" disabled={disabled || page >= pageCount}
+          onClick={() => onPageChange(page + 1)} className={buttonClass}>
+          <ChevronRight aria-hidden="true" className="size-4 text-slate-600" />
+        </button>
+      </div>
+      <span className="text-xs font-semibold text-slate-400">{total} total</span>
+    </nav>
   );
 }
 
@@ -163,11 +204,11 @@ export function DetailList({
       : "grid-cols-1";
 
   return (
-    <div className={classNames("grid gap-6 py-1", gridClass)}>
+    <div className={classNames("grid gap-x-4 gap-y-3", gridClass)}>
       {items.map((item, idx) => (
-        <div key={idx} className="space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">{item.label}</p>
-          <div className="text-sm">{item.value}</div>
+        <div key={idx} className="min-w-0 space-y-0.5">
+          <p className="text-xs font-medium leading-snug text-gray-500">{item.label}</p>
+          <div className="break-words text-sm leading-snug">{item.value}</div>
         </div>
       ))}
     </div>
@@ -180,7 +221,7 @@ export function Timeline({
   items: Array<{ title: string; subtitle: string; tone?: Tone }>;
 }) {
   return (
-    <div className="space-y-4">
+    <div className="workspace-stack">
       {items.map((item, index) => (
         <div key={`${item.title}-${index}`} className="flex gap-4">
           <div className="flex w-6 flex-col items-center">
@@ -245,7 +286,7 @@ export function DocumentHistory({
   const pagedRows = filteredRows.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
-    <div className="space-y-4">
+    <div className="workspace-stack">
       <div className="flex w-full items-center gap-2 rounded-xl border border-gray-100 bg-[#f7f8fa] px-3 py-2 transition-[width] duration-300 sm:w-64 sm:focus-within:w-[45vw] lg:focus-within:w-[40rem]">
         <Search className="h-3.5 w-3.5 shrink-0 text-gray-400" />
         <input
@@ -280,12 +321,12 @@ export function DocumentHistory({
                 <td className="px-4 py-4 text-sm text-gray-500">{row.date}</td>
                 <td className="px-4 py-4">
                   {viewBase ? (
-                    <Link href={`${viewBase}/${row.rowId}`} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-[#0e2340] hover:bg-gray-50">
+                    <Link href={`${viewBase}/${row.rowId}`} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-[#0e2340] advocate:text-advocate-brand hover:bg-gray-50">
                       View
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   ) : (
-                    <button className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-[#0e2340] hover:bg-gray-50">
+                    <button className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-[#0e2340] advocate:text-advocate-brand hover:bg-gray-50">
                       View
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
@@ -328,7 +369,7 @@ export function SimpleTabs({ tabs, onClick }: { tabs: { label: string; active?: 
           className={classNames(
             'px-1 py-2 text-sm font-semibold transition-colors',
             tab.active
-              ? 'border-b-2 border-[#0e2340] text-[#0e2340]'
+              ? 'border-b-2 border-[#0e2340] advocate:border-advocate-brand text-[#0e2340] advocate:text-advocate-brand'
               : 'text-gray-400 hover:text-gray-600'
           )}
         >
@@ -341,7 +382,7 @@ export function SimpleTabs({ tabs, onClick }: { tabs: { label: string; active?: 
 
 export function ComingSoonMask({ title = "Coming Soon", message = "This feature is currently under development." }: { title?: string; message?: string }) {
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-gray-100 bg-white">
+    <div className="relative overflow-hidden workspace-card">
       <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-white/20 backdrop-blur-[2px] p-8 text-center">
         <div className="rounded-2xl bg-white/90 p-8 shadow-2xl border border-gray-100 flex flex-col items-center gap-4 max-w-sm">
           <div className="w-16 h-16 rounded-full bg-gray-50 flex items-center justify-center">
@@ -353,7 +394,7 @@ export function ComingSoonMask({ title = "Coming Soon", message = "This feature 
               {message}
             </p>
           </div>
-          <div className="mt-4 px-4 py-1.5 rounded-full bg-[#0e2340] text-white text-[10px] font-bold uppercase tracking-widest">
+          <div className="mt-4 px-4 py-1.5 rounded-full bg-[#0e2340] advocate:bg-advocate-brand text-white text-[10px] font-bold uppercase tracking-widest">
             En route
           </div>
         </div>
@@ -416,7 +457,7 @@ export function SplitPanels({
   left: ReactNode;
   right: ReactNode;
 }) {
-  return <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">{left}{right}</div>;
+  return <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">{left}{right}</div>;
 }
 
 export function RecoveryCard({
@@ -431,7 +472,7 @@ export function RecoveryCard({
   label: string;
 }) {
   return (
-    <div className="mx-auto max-w-2xl rounded-3xl border border-gray-100 bg-white p-10 text-center shadow-sm">
+    <div className="mx-auto max-w-2xl p-10 text-center workspace-card">
       <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400">Page Not Found</p>
       <h1 className="mt-3 text-3xl font-bold text-gray-900">{title}</h1>
       <p className="mt-4 text-sm leading-6 text-gray-500">{body}</p>
@@ -469,7 +510,7 @@ export function PasswordInput({
         placeholder={placeholder}
         autoComplete={autoComplete}
         className={classNames(
-          "h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-11 pr-12 text-sm text-gray-800 font-semibold outline-none focus:bg-white focus:border-[#0e2340] focus:ring-4 focus:ring-[#0e2340]/5 transition-all text-black",
+          "h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-11 pr-12 text-sm text-gray-800 font-semibold outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-[#0e2340]/5 advocate:focus:ring-advocate-brand/5 transition-all text-black",
           className
         )}
       />
@@ -516,7 +557,7 @@ export function PhoneInput({
         placeholder="98765 43210"
         maxLength={10}
         className={classNames(
-          "h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-[84px] pr-10 text-sm text-gray-800 font-semibold outline-none focus:bg-white focus:border-[#0e2340] focus:ring-4 focus:ring-[#0e2340]/5 transition-all shadow-sm shadow-[#0e2340]/[0.02] text-black",
+          "h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-[84px] pr-10 text-sm text-gray-800 font-semibold outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-[#0e2340]/5 advocate:focus:ring-advocate-brand/5 transition-all shadow-sm shadow-[#0e2340]/[0.02] text-black",
           isComplete ? "border-emerald-500/30 bg-emerald-50/5" : "",
           className
         )}
@@ -565,7 +606,7 @@ export function AadharInput({
         disabled={disabled}
         maxLength={14} // 12 digits + 2 spaces
         className={classNames(
-          "h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-11 px-4 text-sm text-gray-800 font-semibold outline-none focus:bg-white focus:border-[#0e2340] focus:ring-4 focus:ring-[#0e2340]/5 transition-all shadow-sm shadow-[#0e2340]/[0.02] text-black",
+          "h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-11 px-4 text-sm text-gray-800 font-semibold outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-[#0e2340]/5 advocate:focus:ring-advocate-brand/5 transition-all shadow-sm shadow-[#0e2340]/[0.02] text-black",
           disabled ? "opacity-70 cursor-not-allowed bg-gray-100" : "",
           className
         )}
@@ -601,7 +642,7 @@ export function PANInput({
         disabled={disabled}
         maxLength={10}
         className={classNames(
-          "h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-11 px-4 text-sm text-gray-800 font-semibold outline-none focus:bg-white focus:border-[#0e2340] focus:ring-4 focus:ring-[#0e2340]/5 transition-all shadow-sm shadow-[#0e2340]/[0.02] text-black",
+          "h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-11 px-4 text-sm text-gray-800 font-semibold outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-[#0e2340]/5 advocate:focus:ring-advocate-brand/5 transition-all shadow-sm shadow-[#0e2340]/[0.02] text-black",
           disabled ? "opacity-70 cursor-not-allowed bg-gray-100" : "",
           className
         )}

@@ -52,6 +52,12 @@ class CaseSerializer(serializers.ModelSerializer):
     hearings = HearingSerializer(many=True, read_only=True)
     drafts = CaseDraftSerializer(many=True, read_only=True)
     service_attempts = ServiceAttemptListSerializer(many=True, read_only=True)
+    description = serializers.CharField(required=False, allow_blank=True, allow_null=True, default='')
+
+    def validate(self, attrs):
+        if 'description' in attrs and attrs['description'] is None:
+            attrs['description'] = ''
+        return super().validate(attrs)
     
     class Meta:
         model = Case
@@ -59,6 +65,7 @@ class CaseSerializer(serializers.ModelSerializer):
             'id', 'firm', 'branch', 'branch_name', 'solo_advocate', 'solo_advocate_name',
             'client', 'client_name', 'assigned_advocate', 'advocate_name', 'assigned_advocate_name',
             'assigned_paralegal', 'paralegal_name', 'case_title', 'case_number', 'is_registered', 'registration_number',
+            'filing_stage', 'advocate_ref_no', 'unregistered_no', 'registered_case_no', 'case_no', 'case_year',
             'case_type', 'description', 'status', 'category', 'priority', 'stage',
             'case_summary', 'billing_type', 'estimated_value', 'total_fee', 'hearing_fee', 'additional_expenses',
             'payment_terms', 'loe_notes',

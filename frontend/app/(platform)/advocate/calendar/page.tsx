@@ -151,7 +151,7 @@ export default function AdvocateCalendarPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="workspace-stack">
       {error && (
         <div className="bg-amber-50 border border-amber-200 text-amber-700 px-6 py-4 rounded-3xl flex items-center gap-3">
           <AlertCircle className="w-5 h-5 text-amber-500" />
@@ -214,7 +214,7 @@ export default function AdvocateCalendarPage() {
                 <input
                   name="title" value={form.title} onChange={handleChange} required
                   placeholder="e.g. Client Consultation, Court Hearing..."
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-blue-500 transition-colors placeholder:text-gray-400"
+                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-advocate-brand-accent transition-colors placeholder:text-gray-400"
                 />
               </div>
 
@@ -224,7 +224,7 @@ export default function AdvocateCalendarPage() {
                   <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Type</label>
                   <div className="relative">
                     <select name="event_type" value={form.event_type} onChange={handleChange}
-                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-blue-500 appearance-none bg-white">
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-advocate-brand-accent appearance-none bg-white">
                       {EVENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                     </select>
                     <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -234,7 +234,7 @@ export default function AdvocateCalendarPage() {
                   <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Priority</label>
                   <div className="relative">
                     <select name="priority" value={form.priority} onChange={handleChange}
-                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-blue-500 appearance-none bg-white">
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-advocate-brand-accent appearance-none bg-white">
                       {PRIORITIES.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
                     </select>
                     <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -249,20 +249,20 @@ export default function AdvocateCalendarPage() {
                     <Clock className="w-3 h-3 inline mr-1" />Start
                   </label>
                   <input type="datetime-local" name="start_datetime" value={form.start_datetime} onChange={handleChange} required
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-blue-500" />
+                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-advocate-brand-accent" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">
                     <Clock className="w-3 h-3 inline mr-1" />End
                   </label>
                   <input type="datetime-local" name="end_datetime" value={form.end_datetime} onChange={handleChange} required
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-blue-500" />
+                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-advocate-brand-accent" />
                 </div>
               </div>
 
               {/* All day toggle */}
               <label className="flex items-center gap-3 cursor-pointer">
-                <div className={`w-10 h-6 rounded-full transition-colors ${form.all_day ? 'bg-blue-600' : 'bg-gray-200'}`}
+                <div className={`w-10 h-6 rounded-full transition-colors ${form.all_day ? 'bg-advocate-brand' : 'bg-gray-200'}`}
                   onClick={() => setForm(f => ({ ...f, all_day: !f.all_day }))}>
                   <div className={`w-5 h-5 bg-white rounded-full shadow-sm mt-0.5 transition-transform ${form.all_day ? 'translate-x-4.5 ml-4.5' : 'ml-0.5'}`} style={{ transform: form.all_day ? 'translateX(18px)' : 'translateX(2px)' }} />
                 </div>
@@ -276,7 +276,7 @@ export default function AdvocateCalendarPage() {
                 </label>
                 <div className="relative">
                   <select name="client" value={form.client} onChange={handleChange}
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-blue-500 appearance-none bg-white">
+                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-advocate-brand-accent appearance-none bg-white">
                     <option value="">— No client —</option>
                     {clientsLoading
                       ? <option disabled>Loading clients...</option>
@@ -298,7 +298,7 @@ export default function AdvocateCalendarPage() {
                 </label>
                 <input name="location" value={form.location} onChange={handleChange}
                   placeholder="e.g. District Court, Room 3..."
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-blue-500 placeholder:text-gray-400" />
+                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-advocate-brand-accent placeholder:text-gray-400" />
               </div>
 
               {/* Court name (shown for hearing/filing) */}
@@ -307,7 +307,7 @@ export default function AdvocateCalendarPage() {
                   <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Court Name</label>
                   <input name="court_name" value={form.court_name} onChange={handleChange}
                     placeholder="e.g. High Court of Delhi..."
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-blue-500 placeholder:text-gray-400" />
+                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-advocate-brand-accent placeholder:text-gray-400" />
                 </div>
               )}
 
@@ -318,7 +318,7 @@ export default function AdvocateCalendarPage() {
                 </label>
                 <textarea name="description" value={form.description} onChange={handleChange} rows={2}
                   placeholder="Brief description of the event..."
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-blue-500 resize-none placeholder:text-gray-400" />
+                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-advocate-brand-accent resize-none placeholder:text-gray-400" />
               </div>
 
               {/* Notes */}
@@ -326,7 +326,7 @@ export default function AdvocateCalendarPage() {
                 <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Notes</label>
                 <textarea name="notes" value={form.notes} onChange={handleChange} rows={2}
                   placeholder="Internal notes..."
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-blue-500 resize-none placeholder:text-gray-400" />
+                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-advocate-brand-accent resize-none placeholder:text-gray-400" />
               </div>
 
               {/* Actions */}
@@ -336,7 +336,7 @@ export default function AdvocateCalendarPage() {
                   Cancel
                 </button>
                 <button type="submit" disabled={saving}
-                  className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
+                  className="flex-1 px-4 py-2.5 bg-advocate-brand text-white rounded-xl text-sm font-bold hover:bg-advocate-brand-hover transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
                   {saving ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</> : 'Create Event'}
                 </button>
               </div>

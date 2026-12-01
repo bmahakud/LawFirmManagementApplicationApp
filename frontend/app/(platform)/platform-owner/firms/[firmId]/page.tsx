@@ -51,9 +51,9 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload?.length) return null;
   return (
     <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 14px', boxShadow: '0 4px 16px rgba(0,0,0,0.08)', fontFamily: 'inherit' }}>
-      <p style={{ fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 6 }}>{label}</p>
+      <p style={{ fontSize: 'calc(12px + var(--ui-font-increase))', fontWeight: 600, color: '#334155', marginBottom: 6 }}>{label}</p>
       {payload.map((p: any, i: number) => (
-        <p key={i} style={{ fontSize: 12, color: p.color || BRAND, margin: '2px 0' }}>
+        <p key={i} style={{ fontSize: 'calc(12px + var(--ui-font-increase))', color: p.color || BRAND, margin: '2px 0' }}>
           <span style={{ color: '#64748b' }}>{p.name}: </span>
           <span style={{ fontWeight: 600 }}>{p.value}</span>
         </p>
@@ -294,7 +294,7 @@ export default function PlatformOwnerFirmOverviewPage({
 
   if (loading) {
     return (
-      <div className="p-6 max-w-6xl mx-auto flex flex-col items-center justify-center gap-3 min-h-[400px]">
+      <div className="flex flex-col items-center justify-center gap-3 min-h-[400px]">
         <Loader2 className="w-8 h-8 text-[#0e2340] animate-spin" />
         <p className="text-sm text-gray-400 font-medium">Loading firm details…</p>
       </div>
@@ -303,7 +303,7 @@ export default function PlatformOwnerFirmOverviewPage({
 
   if (error || !firm) {
     return (
-      <div className="p-6 max-w-6xl mx-auto">
+      <div className="">
         <Link href="/platform-owner/firms" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700 mb-6">
           <ArrowLeft className="w-4 h-4" /> Back to Firms
         </Link>
@@ -315,7 +315,7 @@ export default function PlatformOwnerFirmOverviewPage({
   }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
+    <div className="workspace-stack">
       {/* ── HEADER SECTION ── */}
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
         <div className="flex items-start gap-4">
@@ -323,7 +323,7 @@ export default function PlatformOwnerFirmOverviewPage({
             <ArrowLeft className="w-5 h-5 text-gray-700" />
           </Link>
 
-          <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm min-w-[320px] flex gap-5">
+          <div className="min-w-[320px] flex gap-5 workspace-panel">
             {firm.logo ? (
               <div className="w-16 h-16 rounded-2xl overflow-hidden bg-gray-50 border border-gray-100 shrink-0 hidden sm:block">
                 <img
@@ -375,7 +375,7 @@ export default function PlatformOwnerFirmOverviewPage({
         </div>
 
         {/* ── TABS ── */}
-        <div className="flex bg-white border border-gray-200 rounded-xl p-1 shadow-sm h-fit">
+        <div className="flex p-1 h-fit workspace-card">
           <button
             onClick={() => setActiveTab('Overview')}
             className={`px-5 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === 'Overview' ? 'bg-[#0e2340] text-white shadow' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-50'}`}
@@ -406,7 +406,7 @@ export default function PlatformOwnerFirmOverviewPage({
             ].map((stat, idx) => {
               const Icon = stat.icon;
               return (
-                <div key={idx} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4 hover:border-gray-200 transition-all">
+                <div key={idx} className="flex items-center gap-4 hover:border-gray-200 transition-all workspace-panel">
                   <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${stat.bg}`}>
                     <Icon className={`w-6 h-6 ${stat.color}`} />
                   </div>
@@ -422,7 +422,7 @@ export default function PlatformOwnerFirmOverviewPage({
           </div>
 
           {/* Full Details Card */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+          <div className="workspace-panel">
             <h2 className="text-sm font-bold text-gray-900 mb-4">Firm Details</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-4">
               {[
@@ -449,7 +449,7 @@ export default function PlatformOwnerFirmOverviewPage({
 
           {/* Branches */}
           {firm.branches.length > 0 && (
-            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+            <div className="workspace-panel">
               <h2 className="text-sm font-bold text-gray-900 mb-4">Branches ({firm.branches.length})</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {firm.branches.map((branch: any, idx: number) => (
@@ -513,7 +513,7 @@ export default function PlatformOwnerFirmOverviewPage({
             ].map((card, i) => {
               const Icon = card.icon;
               return (
-                <div key={i} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center gap-4 hover:border-gray-200 transition-all">
+                <div key={i} className="flex items-center gap-4 hover:border-gray-200 transition-all workspace-panel">
                   <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${card.bg}`}>
                     <Icon className={`w-5 h-5 ${card.color}`} />
                   </div>
@@ -527,7 +527,7 @@ export default function PlatformOwnerFirmOverviewPage({
           </div>
 
           {/* ── Subscription Details & Edit ── */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+          <div className="workspace-panel">
             <div className="flex items-center justify-between mb-5">
               <div>
                 <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
@@ -660,7 +660,7 @@ export default function PlatformOwnerFirmOverviewPage({
           </div>
 
           {/* ── Branch Limits Info ── */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+          <div className="workspace-panel">
             <h2 className="text-sm font-bold text-gray-900 mb-4 flex items-center gap-2">
               <Building2 className="w-4 h-4 text-gray-400" /> Branch Allocation
             </h2>
@@ -779,7 +779,7 @@ export default function PlatformOwnerFirmOverviewPage({
         </div>
 
       ) : activeTab === 'Settings' ? (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 max-w-2xl">
+        <div className="max-w-2xl workspace-panel">
           <div className="mb-6 border-b border-gray-100 pb-4">
             <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2"><Edit className="w-5 h-5 text-gray-400" /> Edit Firm Profile</h2>
             <p className="text-sm text-gray-500 mt-1">Update the core contact identity and metadata for this law firm.</p>

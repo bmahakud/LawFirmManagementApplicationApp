@@ -3,7 +3,7 @@ import { ComingSoonMask } from '@/components/platform/ui';
 
 export default function ClientMessagingPage() {
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       <ComingSoonMask
         title="Messaging Coming Soon"
         message="Direct communication with your legal team and real-time case updates are currently being built for your account."

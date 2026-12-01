@@ -116,7 +116,7 @@ export default function ClientInvoicesPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       {/* Summary cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
@@ -137,7 +137,7 @@ export default function ClientInvoicesPage() {
       </div>
 
       {/* Invoice list */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="overflow-hidden workspace-card">
         {/* Toolbar */}
         <div className="p-4 border-b border-gray-100 flex flex-wrap gap-3 items-center justify-between bg-gray-50/50">
           <div className="relative w-full sm:w-64">
@@ -146,7 +146,7 @@ export default function ClientInvoicesPage() {
               placeholder="Search invoices..."
               className="w-full pl-9 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 placeholder:text-gray-400" />
           </div>
-          <div className="flex gap-1 bg-white border border-gray-200 rounded-xl p-1 text-xs font-bold">
+          <div className="flex gap-1 p-1 text-xs font-bold workspace-card">
             {(['all', 'unpaid', 'paid', 'overdue'] as const).map(f => (
               <button key={f} onClick={() => { setFilter(f); setPage(1); }}
                 className={`px-3 py-1.5 rounded-lg capitalize transition-all ${filter === f ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>

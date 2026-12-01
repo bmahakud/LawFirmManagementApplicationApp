@@ -128,8 +128,8 @@ export default function FinanceReportsPage({ role }: Props) {
   const worstMonth = nonZero.length ? nonZero.reduce((a: any, b: any) => a.total_revenue < b.total_revenue ? a : b) : null;
 
   return (
-    <div className="bg-[#fafafa] min-h-screen font-sans">
-      <div className="max-w-[1600px] mx-auto px-4 py-6 space-y-6 pb-12">
+    <div className="font-sans">
+      <div className="workspace-stack">
 
         {/* Year selector */}
         <div className="flex items-center justify-between">
@@ -150,9 +150,9 @@ export default function FinanceReportsPage({ role }: Props) {
         </div>
 
         {/* KPI cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {cards.map((c, i) => (
-            <div key={i} className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-all">
+            <div key={i} className="hover:shadow-md transition-all workspace-panel">
               <div className="flex items-center justify-between mb-4">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${c.color}`}>
                   <c.icon className="w-5 h-5" />
@@ -201,21 +201,21 @@ export default function FinanceReportsPage({ role }: Props) {
         )}
 
         {/* Bar chart — monthly revenue vs expenses */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+        <div className="workspace-panel">
           <h3 className="text-lg font-bold text-gray-900 mb-1">Monthly Revenue vs Expenses</h3>
           <p className="text-sm text-gray-500 mb-6">Full year comparison — {year}</p>
           <div className="h-[320px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthly} margin={{ top: 5, right: 10, left: -10, bottom: 5 }} barGap={4}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 12, fontWeight: 600 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 11 }}
+                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: 'var(--ui-ink-secondary)', fontSize: 'calc(12px + var(--ui-font-increase))', fontWeight: 600 }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--ui-ink-secondary)', fontSize: 'calc(11px + var(--ui-font-increase))' }}
                   tickFormatter={(v) => fmt(v)} />
                 <Tooltip
                   contentStyle={{ borderRadius: '12px', border: '1px solid #F3F4F6', fontWeight: 600 }}
                   formatter={(value: any, name: string) => [fmtFull(Number(value)), name]}
                 />
-                <Legend iconType="circle" wrapperStyle={{ fontSize: '13px', fontWeight: 600, paddingTop: '16px' }} />
+                <Legend iconType="circle" wrapperStyle={{ fontSize: 'calc(13px + var(--ui-font-increase))', fontWeight: 600, paddingTop: '16px' }} />
                 <Bar dataKey="total_revenue" name="Billed" fill="#2563EB" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="total_collected" name="Collected" fill="#10B981" radius={[4, 4, 0, 0]} />
                 {isPlatformOwner && <Bar dataKey="client_revenue" name="Client Billed" fill="#7C3AED" radius={[4, 4, 0, 0]} />}
@@ -226,15 +226,15 @@ export default function FinanceReportsPage({ role }: Props) {
         </div>
 
         {/* Line chart — net profit trend */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+        <div className="workspace-panel">
           <h3 className="text-lg font-bold text-gray-900 mb-1">Net Profit Trend</h3>
           <p className="text-sm text-gray-500 mb-6">Month-wise profit/loss — {year}</p>
           <div className="h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={monthly} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 12, fontWeight: 600 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 11 }} tickFormatter={(v) => fmt(v)} />
+                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: 'var(--ui-ink-secondary)', fontSize: 'calc(12px + var(--ui-font-increase))', fontWeight: 600 }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--ui-ink-secondary)', fontSize: 'calc(11px + var(--ui-font-increase))' }} tickFormatter={(v) => fmt(v)} />
                 <Tooltip
                   contentStyle={{ borderRadius: '12px', border: '1px solid #F3F4F6', fontWeight: 600 }}
                   formatter={(value: any) => [fmtFull(Number(value)), 'Net Profit']}
@@ -247,7 +247,7 @@ export default function FinanceReportsPage({ role }: Props) {
         </div>
 
         {/* Monthly breakdown table */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="overflow-hidden workspace-card">
           <div className="px-6 py-4 border-b border-gray-100">
             <h3 className="text-lg font-bold text-gray-900">Month-wise Breakdown</h3>
           </div>
@@ -272,8 +272,8 @@ export default function FinanceReportsPage({ role }: Props) {
                   const hasData = m.total_revenue > 0 || m.expenses > 0;
                   const collected = m.total_collected ?? m.total_revenue;
                   return (
-                    <tr 
-                      key={i} 
+                    <tr
+                      key={i}
                       onClick={() => hasData && isPlatformOwner ? setSelectedMonth(selectedMonth === m.month ? null : m.month) : null}
                       className={`transition-colors ${hasData ? (isPlatformOwner ? 'hover:bg-blue-50/50 cursor-pointer' : 'hover:bg-gray-50/50') : 'opacity-40'} ${selectedMonth === m.month ? 'bg-blue-50 border-l-4 border-blue-500' : ''}`}
                     >
@@ -327,7 +327,7 @@ export default function FinanceReportsPage({ role }: Props) {
 
         {/* Month drill-down panel */}
         {selectedMonth && isPlatformOwner && data?.firm_breakdown && (
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+          <div className="overflow-hidden workspace-card">
             <div className="px-6 py-4 border-b border-gray-100 bg-blue-50">
               <div className="flex items-center justify-between">
                 <div>

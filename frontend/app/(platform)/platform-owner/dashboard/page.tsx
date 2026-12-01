@@ -163,7 +163,7 @@ export default function PlatformOwnerDashboard() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
+      <div className="flex flex-col items-center justify-center min-h-[60vh] workspace-stack">
         <div className="relative">
           <div className="w-12 h-12 border-4 border-gray-100 rounded-full animate-spin border-t-[#0e2340]" />
           <div className="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-gray-400">ANT</div>
@@ -174,13 +174,13 @@ export default function PlatformOwnerDashboard() {
   }
 
   return (
-    <motion.div initial="hidden" animate="visible" variants={containerVariants} className="space-y-6 pb-12">
+    <motion.div initial="hidden" animate="visible" variants={containerVariants} className="pb-12 workspace-stack">
       <motion.div variants={itemVariants} className="flex flex-col md:flex-row md:items-center justify-between gap-4">
       </motion.div>
 
       <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {kpis.map((k, i) => (
-          <div key={i} className="group relative bg-white rounded-3xl border border-gray-100 p-6 shadow-sm hover:shadow-xl hover:shadow-gray-200/40 transition-all duration-300">
+          <div key={i} className="group relative hover:shadow-xl hover:shadow-gray-200/40 transition-all duration-300 workspace-panel">
             <div className="relative z-10">
               <div className="w-10 h-10 rounded-2xl flex items-center justify-center bg-gray-50 mb-6 group-hover:scale-110 transition-transform duration-300">
                 <k.icon size={18} style={{ color: k.color }} />
@@ -196,15 +196,15 @@ export default function PlatformOwnerDashboard() {
         ))}
       </motion.div>
 
-      <div className="grid lg:grid-cols-3 gap-6">
-        <motion.div variants={itemVariants} className="lg:col-span-2 bg-white rounded-3xl border border-gray-100 shadow-sm p-8 flex flex-col relative overflow-hidden">
+      <div className="grid lg:grid-cols-3 gap-3">
+        <motion.div variants={itemVariants} className="lg:col-span-2 flex flex-col relative overflow-hidden workspace-panel">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
             <div>
               <h3 className="text-lg font-black text-gray-900 tracking-tight">Growth Intelligence</h3>
               <p className="text-sm text-gray-400 font-medium mt-0.5">Scale analytics across selected timeframe</p>
             </div>
             <div className="flex items-center gap-2 self-start sm:self-auto bg-gray-50 p-1.5 rounded-2xl border border-gray-100">
-              <div className="flex bg-white rounded-xl shadow-sm border border-gray-100 p-0.5">
+              <div className="flex p-0.5 workspace-card">
                 <button onClick={() => setViewMode('trailing')} className={classNames("px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest rounded-lg transition-all", viewMode === 'trailing' ? "bg-[#0e2340] text-white shadow-lg shadow-black/10" : "text-gray-400 hover:text-gray-600")}>Trailing</button>
                 <button onClick={() => setViewMode('annual')} className={classNames("px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest rounded-lg transition-all", viewMode === 'annual' ? "bg-[#0e2340] text-white shadow-lg shadow-black/10" : "text-gray-400 hover:text-gray-600")}>Annual</button>
               </div>
@@ -284,8 +284,8 @@ export default function PlatformOwnerDashboard() {
         </motion.div>
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-6">
-        <motion.div variants={itemVariants} className="lg:col-span-2 bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden flex flex-col">
+      <div className="grid lg:grid-cols-3 gap-3">
+        <motion.div variants={itemVariants} className="lg:col-span-2 overflow-hidden flex flex-col workspace-card">
           <div className="px-8 py-6 border-b border-gray-50 flex items-center justify-between bg-gray-50/30">
             <div>
               <h2 className="text-base font-black text-[#0e2340] tracking-tight">System Integrity Log</h2>
@@ -325,7 +325,7 @@ export default function PlatformOwnerDashboard() {
           </div>
         </motion.div>
 
-        <motion.div variants={itemVariants} className="bg-white rounded-3xl border border-gray-100 shadow-sm p-8 flex flex-col min-h-[460px]">
+        <motion.div variants={itemVariants} className="flex flex-col min-h-[460px] workspace-panel">
           <div className="flex items-center justify-between mb-8">
             <div><h2 className="text-base font-black text-gray-900 tracking-tight">Case Statistics</h2><p className="text-xs text-gray-400 font-medium mt-0.5">Case lifecycle</p></div>
             <div className="p-2.5 rounded-2xl bg-gray-50 border border-gray-100 shadow-inner"><Gavel size={18} className="text-gray-400" /></div>

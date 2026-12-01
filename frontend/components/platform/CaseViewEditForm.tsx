@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import {
   Briefcase, User, Users, Store, AlertCircle, Loader2, CheckCircle2,
   ChevronDown, Save, X, Hash, Building2, Scale, ArrowLeft, Pencil,
@@ -11,9 +11,11 @@ import {
 import { toast } from 'react-hot-toast';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
+import { caseRegisterHref, getCaseDirectory, withCaseDirectory } from '@/lib/caseWorkspace';
 import { Panel, SplitPanels, classNames } from './ui';
 import Link from 'next/link';
 import { useTopbarTitle } from './TopbarContext';
+import { useCaseNavigation, useCaseNavigationGuard } from './CaseNavigationGuard';
 import CaseTypeSelect from './CaseTypeSelect';
 
 // ─── types ───────────────────────────────────────────────────────────────────
@@ -235,7 +237,7 @@ export function CaseViewForm({
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center p-20 bg-white rounded-2xl border border-gray-100 shadow-sm">
+      <div className="flex flex-col items-center justify-center p-20 workspace-card">
         <Loader2 className="h-10 w-10 animate-spin text-[#984c1f]" />
         <p className="mt-4 text-sm font-semibold text-gray-500 tracking-wide">Loading Case…</p>
       </div>
@@ -253,7 +255,7 @@ export function CaseViewForm({
   const c = caseData;
 
   return (
-    <div className="max-w-5xl mx-auto pb-20 space-y-6">
+    <div className="max-w-5xl mx-auto pb-20 workspace-stack">
       {/* Header */}
       <div className="flex items-center justify-between">
         <Link
@@ -448,8 +450,13 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
   const router = useRouter();
   const params = useParams();
   const caseId = params?.caseId as string;
+  const caseDirectory = getCaseDirectory(useSearchParams());
+  const caseHref = withCaseDirectory(`${viewBase}/${caseId}`, caseDirectory);
+  const casesHref = caseRegisterHref(viewBase, caseDirectory);
+  const { confirmNavigation } = useCaseNavigation();
 
   const [form, setForm] = useState<any>(null);
+  const [hasChanges, setHasChanges] = useState(false);
   const [options, setOptions] = useState<{ clients: Option[]; advocates: Option[]; paralegals: Option[]; branches: Option[] }>({
     clients: [],
     advocates: [],
@@ -465,6 +472,9 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
   const [deleting, setDeleting] = useState(false);
   const [deleteSuccess, setDeleteSuccess] = useState(false);
 
+  useTopbarTitle('Edit Case', form?.case_title || 'Update matter details');
+  useCaseNavigationGuard(Boolean(form) && !success && !deleteSuccess, () => hasChanges || saving || deleting);
+
   useEffect(() => {
     const loadAll = async () => {
       try {
@@ -476,6 +486,7 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
         const data = await caseRes.json();
         if (!caseRes.ok) throw new Error(data.detail || 'Failed to fetch case.');
 
+        setHasChanges(false);
         setForm({
           case_title: data.case_title ?? '',
           case_number: data.case_number ?? '',
@@ -526,6 +537,7 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
   }, [caseId]);
 
   const set = (key: string, val: any) => {
+    setHasChanges(true);
     setForm((p: any) => ({ ...p, [key]: val }));
     if (fieldErrors[key]) {
       const e = { ...fieldErrors };
@@ -578,7 +590,7 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
       }
 
       setSuccess(true);
-      setTimeout(() => router.push(`${viewBase}/${caseId}`), 1400);
+      setTimeout(() => router.push(caseHref), 1400);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -607,7 +619,7 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
       toast.success('Case deleted successfully');
 
       setTimeout(() => {
-        router.push(viewBase);
+        router.push(casesHref);
       }, 1500);
     } catch (err: any) {
       toast.error(err.message || 'Failed to delete case.');
@@ -618,7 +630,7 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center p-20 bg-white rounded-2xl border border-gray-100 shadow-sm">
+      <div className="flex flex-col items-center justify-center p-20 workspace-card">
         <Loader2 className="h-10 w-10 animate-spin text-[#984c1f]" />
         <p className="mt-4 text-sm font-semibold text-gray-500 tracking-wide">Loading Case…</p>
       </div>
@@ -657,11 +669,12 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
   );
 
   return (
-    <div className="max-w-5xl mx-auto pb-20 space-y-6">
+    <div className="max-w-5xl mx-auto pb-20 workspace-stack">
       {/* Header */}
       <div className="flex items-center justify-between">
         <Link
-          href={`${viewBase}/${caseId}`}
+          href={caseHref}
+          onNavigate={event => { if (!confirmNavigation()) event.preventDefault(); }}
           className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-gray-900 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -978,7 +991,7 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
               </Panel>
 
               {/* Actions */}
-              <div className="flex items-center gap-3 pt-2">
+              <div className="flex flex-wrap items-center gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -992,7 +1005,7 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => router.push(`${viewBase}/${caseId}`)}
+                  onClick={() => router.push(caseHref)}
                   className="flex-1 h-12 flex items-center justify-center gap-2 rounded-xl border border-gray-200 text-gray-500 font-bold text-sm hover:bg-gray-50 transition-all cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -1001,7 +1014,7 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="flex-[2] h-12 flex items-center justify-center gap-2 rounded-xl bg-[#0e2340] text-white font-bold text-sm hover:bg-[#162d4d] transition-all shadow-lg shadow-[#0e2340]/10 disabled:opacity-50 cursor-pointer"
+                  className="advocate-action flex-[2] h-12 flex items-center justify-center gap-2 rounded-xl px-3 text-white font-bold text-sm transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
                   Save Changes
@@ -1091,8 +1104,8 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
                 <div className="pt-2">
                   <button
                     type="button"
-                    onClick={() => router.push(viewBase)}
-                    className="w-full px-6 py-2.5 rounded-xl bg-[#0e2340] text-white text-sm font-bold hover:bg-[#162d4d] transition-colors cursor-pointer"
+                    onClick={() => router.push(casesHref)}
+                    className="advocate-action w-full px-6 py-2.5 rounded-xl text-white text-sm font-bold transition-colors cursor-pointer"
                   >
                     Back to Cases
                   </button>

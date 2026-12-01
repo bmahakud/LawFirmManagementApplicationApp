@@ -404,6 +404,42 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
             status=status.HTTP_200_OK
         )
     
+    @staticmethod
+    def _court_form_row(f, request):
+        form_title = getattr(f.template, 'name', f"Court Form #{str(f.id)[:8]}") if getattr(f, 'template', None) else f"Court Form #{str(f.id)[:8]}"
+        pdf_url = None
+        if f.generated_pdf and f.generated_pdf.name:
+            try:
+                pdf_url = request.build_absolute_uri(f.generated_pdf.url)
+            except Exception:
+                pdf_url = f.generated_pdf.url
+
+        f_annex = getattr(f, 'annexure', '') or ''
+        if not f_annex and f.field_values and isinstance(f.field_values, dict):
+            f_annex = str(f.field_values.get('annexure_no', '') or f.field_values.get('annexure', '') or '').strip()
+
+        return {
+            'id': str(f.id),
+            'document_title': form_title,
+            'document_type': 'court_form',
+            'document_type_display': 'Court Form',
+            'document_category': 'court_form',
+            'is_court_form': True,
+            'item_type': 'court_form',
+            'document_file': f.generated_pdf.name if f.generated_pdf else None,
+            'file_url': pdf_url,
+            'verification_status': 'verified',
+            'uploaded_by_name': f.created_by.get_full_name() if f.created_by else 'System / Form',
+            'uploaded_at': f.created_at.isoformat() if hasattr(f, 'created_at') and f.created_at else timezone.now().isoformat(),
+            'custom_sequence': getattr(f, 'custom_sequence', 0) or 0,
+            'annexure': f_annex,
+            'description': getattr(f, 'description', '') or '',
+            'is_in_all_documents': f.is_in_filing_pack,
+            'is_in_other_documents': not f.is_in_filing_pack,
+            'is_deleted': False,
+            'version': 1,
+        }
+
     @action(detail=False, methods=['get'])
     def by_case(self, request):
         """Get documents for a specific case with permissions check"""
@@ -477,11 +513,12 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
             ).exclude(
                 document_file__icontains='.ltproj'
             ).order_by('-uploaded_at')
-            serializer = self.get_serializer(queryset, many=True)
-            return Response(serializer.data)
-        else:
             from .models_templates import FilledCourtForm
-            
+            forms = FilledCourtForm.objects.filter(case_id=case_id, is_in_filing_pack=False).select_related('template', 'created_by')
+            rows = [dict(row, is_court_form=False) for row in self.get_serializer(queryset, many=True).data]
+            rows.extend(self._court_form_row(form, request) for form in forms)
+            return Response(sorted(rows, key=lambda row: row['uploaded_at'], reverse=True))
+        else:
             # 1. Fetch single canonical Master Case Filing Pack
             master_docs = list(UserDocument.objects.filter(
                 case_id=case_id,
@@ -501,59 +538,10 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
             master_doc_data = self.get_serializer(master_doc).data if master_doc else None
 
             # 2. Fetch Filled Court Forms for this case (exclude drafts - only finalized forms appear in All Documents)
-            filled_forms = FilledCourtForm.objects.filter(case_id=case_id).exclude(status='draft').select_related('template', 'created_by')
-            form_items = []
-            for f in filled_forms:
-                form_title = getattr(f.template, 'name', f"Court Form #{str(f.id)[:8]}") if getattr(f, 'template', None) else f"Court Form #{str(f.id)[:8]}"
-                pdf_url = None
-                if f.generated_pdf and f.generated_pdf.name:
-                    try:
-                        pdf_url = request.build_absolute_uri(f.generated_pdf.url)
-                    except Exception:
-                        pdf_url = f.generated_pdf.url
-
-                f_annex = getattr(f, 'annexure', '') or ''
-                if not f_annex and f.field_values and isinstance(f.field_values, dict):
-                    f_annex = str(f.field_values.get('annexure_no', '') or f.field_values.get('annexure', '') or '').strip()
-
-                form_items.append({
-                    'id': str(f.id),
-                    'document_title': form_title,
-                    'document_type': 'court_form',
-                    'document_type_display': 'Court Form',
-                    'document_category': 'court_form',
-                    'is_court_form': True,
-                    'item_type': 'court_form',
-                    'document_file': f.generated_pdf.name if f.generated_pdf else None,
-                    'file_url': pdf_url,
-                    'verification_status': 'verified',
-                    'uploaded_by_name': f.created_by.get_full_name() if f.created_by else 'System / Form',
-                    'uploaded_at': f.created_at.isoformat() if hasattr(f, 'created_at') and f.created_at else timezone.now().isoformat(),
-                    'custom_sequence': getattr(f, 'custom_sequence', 0) or 0,
-                    'annexure': f_annex,
-                    'description': getattr(f, 'description', '') or '',
-                    'is_in_all_documents': True,
-                    'is_in_other_documents': False,
-                    'is_deleted': False,
-                    'version': 1,
-                })
+            filled_forms, other_docs = self._filing_pack_sources(case_id)
+            form_items = [self._court_form_row(f, request) for f in filled_forms]
 
             # 3. Fetch other regular documents in All Documents (only verified documents, excluding master, .ltproj drafts, and unverified requests)
-            other_docs = list(UserDocument.objects.filter(
-                case_id=case_id,
-                is_deleted=False,
-                is_in_all_documents=True,
-                verification_status='verified'
-            ).exclude(
-                document_title__icontains="Master Case Filing Pack"
-            ).exclude(
-                document_title__icontains='.ltproj'
-            ).exclude(
-                document_file__icontains='.ltproj'
-            ).exclude(
-                fulfills_request__status__in=['pending', 'uploaded', 'rejected']
-            ))
-
             other_docs_data = self.get_serializer(other_docs, many=True).data
             for d in other_docs_data:
                 d['is_court_form'] = False
@@ -574,20 +562,6 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                     if doc_t in ['other', 'custom', 'personalized_document', ''] or disp in ['Other Document', 'Other', '']:
                         d['document_type_display'] = 'Personalized Document'
 
-            # 4. Sort non-master items by custom sequence if specified, else default order
-            all_non_master = form_items + other_docs_data
-            has_custom = any(item.get('custom_sequence', 0) > 0 for item in all_non_master)
-            if has_custom:
-                sorted_non_master = sorted(
-                    all_non_master,
-                    key=lambda x: (
-                        x.get('custom_sequence') if x.get('custom_sequence', 0) > 0 else 999990,
-                        x.get('uploaded_at', '')
-                    )
-                )
-            else:
-                sorted_non_master = form_items + other_docs_data
-
             # If no Master PDF exists yet, but this case has at least 1 document or court form,
             # automatically generate the initial Master PDF on demand (self-healing)
             if not master_doc and (filled_forms.exists() or other_docs):
@@ -599,9 +573,26 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                 except Exception as e:
                     logger.error(f"Error auto-generating initial master PDF for case {case_id}: {e}", exc_info=True)
 
-            # 5. Master Case Filing Pack is ALWAYS pinned at the very top (index 0)
-            combined_docs = ([master_doc_data] if master_doc_data else []) + sorted_non_master
-            return Response(combined_docs)
+            # Use the same positions, hierarchy and ranges as Reorder Filing Index.
+            details = {str(row['id']): row for row in form_items + other_docs_data}
+            index = self._filing_pack_index(filled_forms, other_docs, master_doc)
+            result = []
+            if master_doc_data:
+                if index:
+                    master_doc_data.update(start_page=1, end_page=index[-1]['end_page'])
+                result.append(master_doc_data)
+            depths = {'INDEX': 0}
+            for item in index:
+                row = details[item['id']]
+                parent = item['bookmark_parent_id']
+                depth = depths.get(parent, -1) + 1
+                depths[item['id']] = depth
+                row.update(
+                    order_index=item['order_index'], bookmark_parent_id=parent, bookmark_depth=depth,
+                    start_page=item['start_page'], end_page=item['end_page'],
+                )
+                result.append(row)
+            return Response(result)
 
     @action(detail=True, methods=['post'], url_path='move-to-other')
     def move_to_other(self, request, pk=None):
@@ -794,11 +785,6 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         if not case_id:
             return Response({"detail": "case_id is required."}, status=status.HTTP_400_BAD_REQUEST)
 
-        import json
-        from .models_templates import FilledCourtForm
-        
-        # Load master document manifest if available to read accurate page counts
-        manifest_map = {}
         master_doc = UserDocument.objects.filter(
             case_id=case_id,
             is_deleted=False,
@@ -806,43 +792,14 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
             document_title__icontains="Master Case Filing Pack"
         ).order_by('-updated_at').first()
 
-        if master_doc and master_doc.verification_notes:
-            try:
-                parsed = json.loads(master_doc.verification_notes)
-                manifest_items = parsed if isinstance(parsed, list) else parsed.get('manifest_json', parsed.get('manifest', []))
-                for m in manifest_items:
-                    if m.get('id'):
-                        manifest_map[str(m['id'])] = m
-            except Exception:
-                pass
+        forms, docs = self._filing_pack_sources(case_id)
+        return Response(self._filing_pack_index(forms, docs, master_doc))
 
-        # 1. Filled Court Forms (only finalized forms are part of the filing pack)
-        forms = FilledCourtForm.objects.filter(case_id=case_id).exclude(status='draft').select_related('template')
-        form_list = []
-        for f in forms:
-            form_name = getattr(f.template, 'name', f"Court Form #{str(f.id)[:8]}") if getattr(f, 'template', None) else f"Court Form #{str(f.id)[:8]}"
-            m_info = manifest_map.get(str(f.id), {})
-            page_count = m_info.get('page_count', 1)
+    @staticmethod
+    def _filing_pack_sources(case_id):
+        from .models_templates import FilledCourtForm
 
-            f_annex = getattr(f, 'annexure', '') or ''
-            if not f_annex and f.field_values and isinstance(f.field_values, dict):
-                f_annex = str(f.field_values.get('annexure_no', '') or '').strip()
-
-            form_list.append({
-                'id': str(f.id),
-                'type': 'court_form',
-                'title': form_name,
-                'type_display': 'Court Form',
-                'format': 'FORM',
-                'sequence': getattr(f, 'custom_sequence', 0) or 0,
-                'annexure': f_annex,
-                'document_date': f.document_date.isoformat() if getattr(f, 'document_date', None) else '',
-                'bookmark_group': getattr(f, 'bookmark_group', '') or '',
-                'page_count': page_count,
-                'created_at': f.created_at.isoformat() if hasattr(f, 'created_at') and f.created_at else ''
-            })
-
-        # 2. Case Documents (PDFs & Photos) - only verified documents are included in the filing pack
+        forms = FilledCourtForm.objects.filter(case_id=case_id, is_in_filing_pack=True).exclude(status='draft').select_related('template', 'created_by').order_by('created_at')
         docs = UserDocument.objects.filter(
             case_id=case_id,
             is_deleted=False,
@@ -856,8 +813,58 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
             document_file__icontains=".ltproj"
         ).exclude(
             fulfills_request__status__in=['pending', 'uploaded', 'rejected']
-        )
-        
+        ).order_by('uploaded_at')
+        return forms, docs
+
+    @staticmethod
+    def _filing_pack_index(forms, docs, master_doc):
+        import json
+
+        manifest_map = {}
+        if master_doc and master_doc.verification_notes:
+            try:
+                parsed = json.loads(master_doc.verification_notes)
+                manifest_items = parsed if isinstance(parsed, list) else parsed.get('manifest_json', parsed.get('manifest', []))
+                for m in manifest_items:
+                    if m.get('id'):
+                        manifest_map[str(m['id'])] = m
+            except Exception:
+                pass
+
+        # 1. Filled Court Forms (only finalized forms are part of the filing pack)
+        form_list = []
+        for f in forms:
+            form_name = getattr(f.template, 'name', f"Court Form #{str(f.id)[:8]}") if getattr(f, 'template', None) else f"Court Form #{str(f.id)[:8]}"
+            m_info = manifest_map.get(str(f.id), {})
+            page_count = m_info.get('page_count', 1)
+
+            f_annex = getattr(f, 'annexure', '') or ''
+            if not f_annex and f.field_values and isinstance(f.field_values, dict):
+                f_annex = str(f.field_values.get('annexure_no', '') or '').strip()
+
+            f_bg = getattr(f, 'bookmark_group', '') or ''
+            from .services.pdf_merger import parse_bookmark_group
+            f_parent_id, f_b, f_i, f_u = parse_bookmark_group(f_bg)
+
+            form_list.append({
+                'id': str(f.id),
+                'type': 'court_form',
+                'title': form_name,
+                'type_display': 'Court Form',
+                'format': 'FORM',
+                'sequence': getattr(f, 'custom_sequence', 0) or 0,
+                'annexure': f_annex,
+                'document_date': f.document_date.isoformat() if getattr(f, 'document_date', None) else '',
+                'bookmark_group': f_bg,
+                'parent_id': f_parent_id,
+                'is_bold': f_b,
+                'is_italic': f_i,
+                'is_underline': f_u,
+                'page_count': page_count,
+                'created_at': f.created_at.isoformat() if hasattr(f, 'created_at') and f.created_at else ''
+            })
+
+        # 2. Case Documents (PDFs & Photos) - only verified documents are included in the filing pack
         doc_list = []
         for d in docs:
             import os
@@ -891,6 +898,12 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                 else:
                     page_count = 1
 
+            d_bg = getattr(d, 'bookmark_group', '') or ''
+            from .services.pdf_merger import parse_bookmark_group, encode_bookmark_group
+            d_parent_id, d_b, d_i, d_u = parse_bookmark_group(d_bg)
+            if not d_parent_id and getattr(d, 'parent_document_id', None):
+                d_parent_id = str(d.parent_document_id)
+
             doc_list.append({
                 'id': str(d.id),
                 'type': 'document',
@@ -900,7 +913,11 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                 'sequence': getattr(d, 'custom_sequence', 0) or 0,
                 'annexure': getattr(d, 'annexure', '') or '',
                 'document_date': d.document_date.isoformat() if getattr(d, 'document_date', None) else '',
-                'bookmark_group': getattr(d, 'bookmark_group', '') or '',
+                'bookmark_group': d_bg,
+                'parent_id': d_parent_id,
+                'is_bold': d_b,
+                'is_italic': d_i,
+                'is_underline': d_u,
                 'page_count': page_count,
                 'created_at': d.uploaded_at.isoformat() if d.uploaded_at else ''
             })
@@ -918,12 +935,16 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         else:
             sorted_items = form_list + doc_list
 
-        # Compute running start_page and end_page for every item based on sequence and page counts
+        from .services.pdf_merger import filing_page_order
+        sorted_items = filing_page_order(sorted_items)
+        # Page ranges and bookmark positions follow the compiled page order.
         total_items = len(sorted_items)
         cover_page_count = 1 if total_items <= 10 else (2 if total_items <= 25 else 3)
-        current_page = cover_page_count + 1
+        known_starts = [m['start_page'] for m in manifest_map.values() if isinstance(m.get('start_page'), int) and m['start_page'] > 1]
+        current_page = min(known_starts, default=cover_page_count + 1)
 
         for idx, itm in enumerate(sorted_items, 1):
+            itm['bookmark_order'] = idx - 1
             itm['order_index'] = idx
             p_count = max(1, itm.get('page_count') or 1)
             itm['page_count'] = p_count
@@ -931,7 +952,7 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
             itm['end_page'] = current_page + p_count - 1
             current_page += p_count
 
-        return Response(sorted_items, status=status.HTTP_200_OK)
+        return sorted_items
 
     @staticmethod
     def _migrate_draft_versions_background(case_id, page_mapping, page_mapping_id, old_manifest=None, new_manifest=None):
@@ -972,11 +993,12 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
 
         manifest_page_counts = {str(m.get('id')): int(m.get('page_count') or 1) for m in old_manifest if m.get('id')}
 
-        filled_forms = list(FilledCourtForm.objects.filter(case_id=case_id).exclude(status='draft').order_by('created_at'))
+        filled_forms = list(FilledCourtForm.objects.filter(case_id=case_id, is_in_filing_pack=True).exclude(status='draft').order_by('created_at'))
         docs = list(UserDocument.objects.filter(
             case_id=case_id,
             is_deleted=False,
-            is_in_all_documents=True
+            is_in_all_documents=True,
+            verification_status='verified'
         ).exclude(
             document_title__icontains="Master Case Filing Pack"
         ).exclude(
@@ -1001,6 +1023,7 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                 'item_type': 'court_form',
                 'sequence': int(getattr(f, 'custom_sequence', 0) or 0),
                 'annexure': f_annex,
+                'bookmark_group': f.bookmark_group,
                 'created_sort_key': f.created_at.isoformat() if hasattr(f, 'created_at') and f.created_at else '',
                 'page_count': max(1, p_count)
             })
@@ -1029,6 +1052,7 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                 'item_type': 'document',
                 'sequence': int(getattr(d, 'custom_sequence', 0) or 0),
                 'annexure': getattr(d, 'annexure', '') or '',
+                'bookmark_group': d.bookmark_group,
                 'created_sort_key': d.uploaded_at.isoformat() if d.uploaded_at else '',
                 'page_count': max(1, p_count)
             })
@@ -1045,6 +1069,8 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         else:
             sorted_items = all_items
 
+        from .services.pdf_merger import filing_page_order
+        sorted_items = filing_page_order(sorted_items)
         total_items = len(sorted_items)
         existing_cover_pages = (int(old_manifest[0].get('start_page', 2) or 2) - 1) if (old_manifest and len(old_manifest) > 0 and old_manifest[0].get('start_page') and int(old_manifest[0].get('start_page', 0) or 0) > 1) else None
         cover_page_count = existing_cover_pages if existing_cover_pages is not None else (1 if total_items <= 10 else (2 if total_items <= 25 else 3))
@@ -1124,10 +1150,49 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         from .models_templates import FilledCourtForm
         from django.db import transaction
 
+        order_saved = False
         try:
             with transaction.atomic():
                 from cases.models import Case
                 case_obj = Case.objects.get(id=case_id)
+
+                # Apply staged nesting together with sequence and annexure edits.
+                changed_parents = {
+                    item['id']: item['new_bookmark_parent']
+                    for item in ordered_items
+                    if isinstance(item, dict) and 'new_bookmark_parent' in item and item.get('id')
+                }
+                parent_updates = {}
+                if changed_parents:
+                    from .services.pdf_merger import encode_bookmark_group, filing_bookmark_order, parse_bookmark_group
+                    ids = [item['id'] for item in ordered_items if isinstance(item, dict) and item.get('id')]
+                    docs = UserDocument.objects.select_for_update().filter(case_id=case_id, id__in=ids)
+                    forms = FilledCourtForm.objects.select_for_update().filter(case_id=case_id, id__in=ids).prefetch_related('template')
+                    documents = {str(doc.id): doc for doc in docs}
+                    records = {**documents, **{str(form.id): form for form in forms}}
+                    rows = [
+                        {'id': key, 'bookmark_group': records[key].bookmark_group,
+                         'title': records[key].document_title if key in documents else getattr(records[key].template, 'name', '')}
+                        for key in ids if key in records
+                    ]
+                    parents = {row['id']: parent for _, row, parent in filing_bookmark_order(rows)}
+                    for key, parent in changed_parents.items():
+                        if key not in parents or (parent not in (None, 'INDEX') and parent not in parents):
+                            return Response({'detail': 'A selected bookmark is no longer available.'}, status=400)
+                        parents[key] = parent
+                    for key in changed_parents:
+                        ancestor = parents[key]
+                        seen = {key}
+                        while ancestor in parents:
+                            if ancestor in seen:
+                                return Response({'detail': 'A bookmark cannot be nested under itself or its descendants.'}, status=400)
+                            seen.add(ancestor)
+                            ancestor = parents[ancestor]
+                        _, bold, italic, underline = parse_bookmark_group(records[key].bookmark_group)
+                        parent = parents[key]
+                        parent_updates[key] = {'bookmark_group': encode_bookmark_group(parent, bold, italic, underline)}
+                        if key in documents:
+                            parent_updates[key]['parent_document_id'] = parent if parent in documents else None
 
                 for seq, item in enumerate(ordered_items, 1):
                     item_id = item.get('id') if isinstance(item, dict) else item
@@ -1147,6 +1212,8 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                         update_kwargs['bookmark_group'] = str(item.get('bookmark_group') or '').strip()
                     if isinstance(item, dict) and 'document_date' in item and item.get('document_date'):
                         update_kwargs['document_date'] = item.get('document_date')
+
+                    update_kwargs.update(parent_updates.get(item_id, {}))
 
                     if item_type == 'court_form':
                         FilledCourtForm.objects.filter(id=item_id, case_id=case_id).update(**update_kwargs)
@@ -1186,11 +1253,12 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                             pass
 
                 # Fetch all filing pack forms and documents (excluding drafts)
-                filled_forms = list(FilledCourtForm.objects.filter(case_id=case_id).exclude(status='draft').order_by('created_at'))
+                filled_forms = list(FilledCourtForm.objects.filter(case_id=case_id, is_in_filing_pack=True).exclude(status='draft').order_by('created_at'))
                 docs = list(UserDocument.objects.filter(
                     case_id=case_id,
                     is_deleted=False,
-                    is_in_all_documents=True
+                    is_in_all_documents=True,
+                    verification_status='verified'
                 ).exclude(
                     document_title__icontains="Master Case Filing Pack"
                 ).exclude(
@@ -1217,6 +1285,7 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                         'item_type': 'court_form',
                         'sequence': int(getattr(f, 'custom_sequence', 0) or 0),
                         'annexure': f_annex,
+                        'bookmark_group': f.bookmark_group,
                         'created_sort_key': f.created_at.isoformat() if hasattr(f, 'created_at') and f.created_at else '',
                         'page_count': max(1, p_count)
                     })
@@ -1245,6 +1314,7 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                         'item_type': 'document',
                         'sequence': int(getattr(d, 'custom_sequence', 0) or 0),
                         'annexure': getattr(d, 'annexure', '') or '',
+                        'bookmark_group': d.bookmark_group,
                         'created_sort_key': d.uploaded_at.isoformat() if d.uploaded_at else '',
                         'page_count': max(1, p_count)
                     })
@@ -1261,6 +1331,8 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                 else:
                     sorted_items = all_items
 
+                from .services.pdf_merger import filing_page_order
+                sorted_items = filing_page_order(sorted_items)
                 total_items = len(sorted_items)
                 existing_cover_pages = (int(old_manifest[0].get('start_page', 2) or 2) - 1) if (old_manifest and len(old_manifest) > 0 and old_manifest[0].get('start_page') and int(old_manifest[0].get('start_page', 0) or 0) > 1) else None
                 cover_page_count = existing_cover_pages if existing_cover_pages is not None else (1 if total_items <= 10 else (2 if total_items <= 25 else 3))
@@ -1318,6 +1390,7 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                 master_doc.updated_at = now
                 master_doc.save(update_fields=['verification_notes', 'updated_at'])
 
+            order_saved = True
             if page_mapping or new_manifest:
                 self._migrate_draft_versions_background(case_id, page_mapping, page_mapping_id, old_manifest=old_manifest, new_manifest=new_manifest)
 
@@ -1343,6 +1416,8 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
             print(f"Error recompiling merged PDF after reorder: {e}")
             import traceback
             traceback.print_exc()
+            if not order_saved:
+                return Response({'detail': 'Unable to save the filing index.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
             return Response({
                 "detail": f"Order saved, but PDF recompilation had an issue: {str(e)}"
             }, status=status.HTTP_200_OK)
@@ -1364,6 +1439,7 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
             return Response({"detail": "case_id is required."}, status=status.HTTP_400_BAD_REQUEST)
 
         bookmark_group = str(request.data.get('bookmark_group') or '').strip()
+        parent_id = str(request.data.get('parent_id') or '').strip()
         old_bookmark_group = str(request.data.get('old_bookmark_group') or '').strip()
         delete_bookmark_group = str(request.data.get('delete_bookmark_group') or '').strip()
         document_date = request.data.get('document_date') or None
@@ -1375,12 +1451,56 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         elif isinstance(item_ids, str):
             item_ids = [item_ids]
 
-        from .models_templates import FilledCourtForm
-        update_kwargs = {'bookmark_group': bookmark_group}
-        if document_date:
-            update_kwargs['document_date'] = document_date
+        # Normalise parent_id and bookmark_group
+        if parent_id:
+            if parent_id.lower() in ('none', 'root', '__none__', 'clear', 'direct', 'no sub-bookmark'):
+                bookmark_group = 'NONE'
+            elif parent_id.lower() in ('index', 'overview', 'table of contents'):
+                bookmark_group = 'INDEX'
+            elif not parent_id.startswith('parent:'):
+                bookmark_group = f"parent:{parent_id}"
+            else:
+                bookmark_group = parent_id
+        elif bookmark_group:
+            if bookmark_group.lower() in ('none', 'root', '__none__', 'clear', 'direct', 'no sub-bookmark'):
+                bookmark_group = 'NONE'
+            elif bookmark_group.lower() in ('index', 'overview', 'table of contents'):
+                bookmark_group = 'INDEX'
 
-        if delete_bookmark_group:
+        from .models_templates import FilledCourtForm
+
+        toggle_style = str(request.data.get('toggle_style') or '').strip().lower()
+        style_obj = request.data.get('style')
+        from .services.pdf_merger import parse_bookmark_group, encode_bookmark_group
+
+        if toggle_style or (style_obj is not None):
+            for iid in item_ids:
+                doc = UserDocument.objects.filter(id=iid, case_id=case_id).first()
+                if doc:
+                    p_key, cur_b, cur_i, cur_u = parse_bookmark_group(doc.bookmark_group)
+                    if toggle_style == 'bold': cur_b = not cur_b
+                    elif toggle_style == 'italic': cur_i = not cur_i
+                    elif toggle_style == 'underline': cur_u = not cur_u
+                    if isinstance(style_obj, dict):
+                        if 'bold' in style_obj: cur_b = bool(style_obj['bold'])
+                        if 'italic' in style_obj: cur_i = bool(style_obj['italic'])
+                        if 'underline' in style_obj: cur_u = bool(style_obj['underline'])
+                    doc.bookmark_group = encode_bookmark_group(p_key, cur_b, cur_i, cur_u)
+                    doc.save(update_fields=['bookmark_group'])
+
+                form = FilledCourtForm.objects.filter(id=iid, case_id=case_id).first()
+                if form:
+                    p_key, cur_b, cur_i, cur_u = parse_bookmark_group(form.bookmark_group)
+                    if toggle_style == 'bold': cur_b = not cur_b
+                    elif toggle_style == 'italic': cur_i = not cur_i
+                    elif toggle_style == 'underline': cur_u = not cur_u
+                    if isinstance(style_obj, dict):
+                        if 'bold' in style_obj: cur_b = bool(style_obj['bold'])
+                        if 'italic' in style_obj: cur_i = bool(style_obj['italic'])
+                        if 'underline' in style_obj: cur_u = bool(style_obj['underline'])
+                    form.bookmark_group = encode_bookmark_group(p_key, cur_b, cur_i, cur_u)
+                    form.save(update_fields=['bookmark_group'])
+        elif delete_bookmark_group:
             import re
             from datetime import datetime
             clean_del = delete_bookmark_group.replace('📅', '').strip()
@@ -1395,13 +1515,13 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
 
             # 1. Update any documents matching item_ids directly to 'NONE' (no sub-bookmark)
             if item_ids:
-                UserDocument.objects.filter(case_id=case_id, id__in=item_ids).update(bookmark_group='NONE')
+                UserDocument.objects.filter(case_id=case_id, id__in=item_ids).update(bookmark_group='NONE', parent_document=None)
                 FilledCourtForm.objects.filter(case_id=case_id, id__in=item_ids).update(bookmark_group='NONE')
 
             # 2. Update any documents matching bookmark_group variants or child paths to 'NONE'
-            UserDocument.objects.filter(case_id=case_id, bookmark_group__in=variants).update(bookmark_group='NONE')
+            UserDocument.objects.filter(case_id=case_id, bookmark_group__in=variants).update(bookmark_group='NONE', parent_document=None)
             FilledCourtForm.objects.filter(case_id=case_id, bookmark_group__in=variants).update(bookmark_group='NONE')
-            UserDocument.objects.filter(case_id=case_id, bookmark_group__startswith=f"{clean_del} /").update(bookmark_group='NONE')
+            UserDocument.objects.filter(case_id=case_id, bookmark_group__startswith=f"{clean_del} /").update(bookmark_group='NONE', parent_document=None)
             FilledCourtForm.objects.filter(case_id=case_id, bookmark_group__startswith=f"{clean_del} /").update(bookmark_group='NONE')
 
             # 3. If delete_bookmark_group contains a date (e.g. "Date: 03/11/2026") and is a top-level date folder (not a nested sub-folder),
@@ -1421,8 +1541,8 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                         print(f"Error parsing date from delete_bookmark_group: {date_parse_err}")
         elif old_bookmark_group:
             clean_old = old_bookmark_group.replace('📅', '').strip()
-            UserDocument.objects.filter(case_id=case_id, bookmark_group__in=[old_bookmark_group, clean_old, f"📅 {clean_old}"]).update(**update_kwargs)
-            FilledCourtForm.objects.filter(case_id=case_id, bookmark_group__in=[old_bookmark_group, clean_old, f"📅 {clean_old}"]).update(**update_kwargs)
+            UserDocument.objects.filter(case_id=case_id, bookmark_group__in=[old_bookmark_group, clean_old, f"📅 {clean_old}"]).update(bookmark_group=bookmark_group)
+            FilledCourtForm.objects.filter(case_id=case_id, bookmark_group__in=[old_bookmark_group, clean_old, f"📅 {clean_old}"]).update(bookmark_group=bookmark_group)
             
             # Also update any sub-bookmarks whose prefix starts with clean_old + " /"
             old_prefix = f"{clean_old} /"
@@ -1433,9 +1553,32 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
             for form in FilledCourtForm.objects.filter(case_id=case_id, bookmark_group__startswith=old_prefix):
                 form.bookmark_group = new_prefix + form.bookmark_group[len(old_prefix):]
                 form.save(update_fields=['bookmark_group'])
-        elif item_ids and bookmark_group:
-            UserDocument.objects.filter(id__in=item_ids, case_id=case_id).update(**update_kwargs)
-            FilledCourtForm.objects.filter(id__in=item_ids, case_id=case_id).update(**update_kwargs)
+        elif item_ids:
+            target_parent_raw = bookmark_group or parent_id or 'NONE'
+            for iid in item_ids:
+                doc = UserDocument.objects.filter(id=iid, case_id=case_id).first()
+                if doc:
+                    _, cur_b, cur_i, cur_u = parse_bookmark_group(doc.bookmark_group)
+                    new_bg = encode_bookmark_group(target_parent_raw, cur_b, cur_i, cur_u)
+                    doc.bookmark_group = new_bg
+                    if target_parent_raw.upper() in ('NONE', 'INDEX'):
+                        doc.parent_document = None
+                    else:
+                        clean_pid = target_parent_raw[7:] if target_parent_raw.startswith('parent:') else target_parent_raw
+                        p_doc = UserDocument.objects.filter(id=clean_pid, case_id=case_id).first()
+                        doc.parent_document = p_doc
+                    if document_date:
+                        doc.document_date = document_date
+                    doc.save()
+
+                form = FilledCourtForm.objects.filter(id=iid, case_id=case_id).first()
+                if form:
+                    _, cur_b, cur_i, cur_u = parse_bookmark_group(form.bookmark_group)
+                    new_bg = encode_bookmark_group(target_parent_raw, cur_b, cur_i, cur_u)
+                    form.bookmark_group = new_bg
+                    if document_date:
+                        form.document_date = document_date
+                    form.save()
 
         # Recompile Master PDF
         from .services.pdf_merger import generate_merged_case_filing_pdf
@@ -1445,6 +1588,7 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
             "success": True,
             "bookmark_group": bookmark_group,
             "updated_count": len(item_ids),
+            "master_document": UserDocumentSerializer(master_doc, context={'request': request}).data if master_doc else None,
             "master_doc_id": str(master_doc.id) if master_doc else None,
             "master_doc_url": master_doc.document_file.url if master_doc and master_doc.document_file else None
         }, status=status.HTTP_200_OK)

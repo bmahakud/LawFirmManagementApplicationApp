@@ -347,7 +347,7 @@ export default function AddNewFirmPage() {
   const labelClass = "block text-sm font-semibold text-gray-700 mb-2";
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
+    <div className="w-full max-w-3xl mx-auto">
       {/* Header */}
       <div className="mb-6 flex items-center gap-3">
         <Link href="/super-admin/my-firms" className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
@@ -359,7 +359,7 @@ export default function AddNewFirmPage() {
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-8">
+      <div className="workspace-panel">
         <form onSubmit={handleSubmit} className="space-y-8">
 
           {/* Errors */}

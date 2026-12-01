@@ -1,17 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
+import { withCaseDirectory, type CaseDirectory } from '@/lib/caseWorkspace';
 import { 
   Upload, FileText, Loader2, X, Eye, Download, Trash2, 
   CheckCircle, XCircle, Clock, Search, ChevronLeft, ChevronRight, 
-  FolderOutput, FolderInput, Copy, MoreVertical, Layers, ArrowUp, ArrowDown, 
-  GripVertical, FileSpreadsheet, Sparkles, Edit2, Check, Tag, Calendar
+  FolderOutput, FolderInput, Copy, MoreVertical,
+  FileSpreadsheet, Sparkles, Edit2, Check, Tag, Calendar
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
-import DateBookmarkModal from './DateBookmarkModal';
 
 type Document = {
   id: string;
@@ -32,6 +33,11 @@ type Document = {
   is_copied?: boolean;
   is_court_form?: boolean;
   custom_sequence?: number;
+  order_index?: number;
+  bookmark_parent_id?: string | null;
+  bookmark_depth?: number;
+  start_page?: number;
+  end_page?: number;
   annexure?: string;
   item_type?: 'court_form' | 'document';
   is_personalized_document?: boolean;
@@ -46,6 +52,7 @@ type DocumentManagerProps = {
   caseId?: string;
   showUpload?: boolean;
   viewBase?: string;
+  caseDirectory?: CaseDirectory | null;
   userDocuments?: Document[]; // Optional: pass documents from parent (e.g., from profile API)
   role?: string; // User role to determine if they can verify documents
   onDocumentVerified?: () => void; // Callback after verification
@@ -70,49 +77,86 @@ const formatDateTime = (dateStr?: string | null) => {
   }
 };
 
-export default function DocumentManager({ accent, userId, clientId, caseId, showUpload = true, viewBase, userDocuments, role, onDocumentVerified, section = 'all' }: DocumentManagerProps) {
+export default function DocumentManager({ accent, userId, clientId, caseId, showUpload = true, viewBase, caseDirectory = null, userDocuments, role, onDocumentVerified, section = 'all' }: DocumentManagerProps) {
   const [documents, setDocuments] = useState<Document[]>(userDocuments || []);
   const [loading, setLoading] = useState(!userDocuments);
   const [uploading, setUploading] = useState(false);
   const [uploadStepText, setUploadStepText] = useState('');
-  const [reordering, setReordering] = useState(false);
   const [error, setError] = useState('');
   const [showUploadForm, setShowUploadForm] = useState(false);
   const [verifying, setVerifying] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [draggedRow, setDraggedRow] = useState<Document | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
   const [moving, setMoving] = useState<string | null>(null);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
-  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
+  const [openMenu, setOpenMenu] = useState<{ documentId: string; trigger: HTMLButtonElement } | null>(null);
+  const actionMenuRef = useRef<HTMLDivElement>(null);
+  const actionMenuId = useId();
 
   // Inline Annexure editing state
   const [editingAnnexureId, setEditingAnnexureId] = useState<string | null>(null);
   const [annexureInputVal, setAnnexureInputVal] = useState<string>('');
   const [savingAnnexureId, setSavingAnnexureId] = useState<string | null>(null);
 
-  // Date Sub-Bookmark Modal state
-  const [showDateBookmarkModal, setShowDateBookmarkModal] = useState(false);
-  const [bookmarkModalItemId, setBookmarkModalItemId] = useState<string | undefined>(undefined);
-
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (openMenuId && !(e.target as HTMLElement).closest('.row-action-menu')) {
-        setOpenMenuId(null);
+      const target = e.target;
+      if (openMenu && target instanceof Node &&
+          !openMenu.trigger.contains(target) && !actionMenuRef.current?.contains(target)) {
+        setOpenMenu(null);
       }
-      if (editingAnnexureId && !(e.target as HTMLElement).closest('.annexure-inline-edit')) {
+      if (editingAnnexureId && target instanceof Element && !target.closest('.annexure-inline-edit')) {
         setEditingAnnexureId(null);
       }
     };
-    const handleScroll = () => {
-      if (openMenuId) setOpenMenuId(null);
+    const handleScroll = (e: Event) => {
+      if (openMenu && !(e.target instanceof Node && actionMenuRef.current?.contains(e.target))) {
+        setOpenMenu(null);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (openMenu && e.key === 'Escape') {
+        setOpenMenu(null);
+        openMenu.trigger.focus({ preventScroll: true });
+      }
     };
     document.addEventListener('click', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
     window.addEventListener('scroll', handleScroll, true);
     return () => {
       document.removeEventListener('click', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
       window.removeEventListener('scroll', handleScroll, true);
     };
-  }, [openMenuId, editingAnnexureId]);
+  }, [openMenu, editingAnnexureId]);
+
+  useLayoutEffect(() => {
+    const menu = actionMenuRef.current;
+    if (!openMenu || !menu) return;
+
+    const positionMenu = () => {
+      const margin = 8;
+      const gap = 6;
+      const viewport = document.documentElement;
+      const trigger = openMenu.trigger.getBoundingClientRect();
+      const above = Math.max(0, trigger.top - gap - margin);
+      const below = Math.max(0, viewport.clientHeight - trigger.bottom - gap - margin);
+      const fullHeight = menu.scrollHeight + menu.offsetHeight - menu.clientHeight;
+      const opensAbove = fullHeight > below && above > below;
+      menu.style.maxHeight = `${opensAbove ? above : below}px`;
+      const left = Math.max(margin, Math.min(trigger.right - menu.offsetWidth, viewport.clientWidth - menu.offsetWidth - margin));
+      const top = opensAbove ? trigger.top - gap - menu.offsetHeight : trigger.bottom + gap;
+      menu.style.left = `${left}px`;
+      menu.style.top = `${Math.max(margin, top)}px`;
+      menu.style.visibility = 'visible';
+    };
+
+    positionMenu();
+    menu.querySelector('button')?.focus({ preventScroll: true });
+    window.addEventListener('resize', positionMenu);
+    return () => window.removeEventListener('resize', positionMenu);
+  }, [openMenu]);
 
   // Search & Pagination
   const [searchQuery, setSearchQuery] = useState('');
@@ -199,7 +243,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
           : `${API.DOCUMENTS.BY_CLIENT}?client_id=${clientId}`;
       }
 
-      const response = await customFetch(url);
+      const response = await customFetch(url, { cache: 'no-store' });
       const data = await response.json();
 
       if (!response.ok) throw new Error(data.detail || 'Failed to fetch documents');
@@ -213,80 +257,92 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
     }
   };
 
-  const handleReorderRow = async (fromNonMasterIdx: number, toNonMasterIdx: number) => {
-    const masterDoc = documents.find(d => d.document_title.toLowerCase().includes('master case filing pack'));
-    const nonMasterList = documents.filter(d => !d.document_title.toLowerCase().includes('master case filing pack'));
+  const isFilingPack = section === 'all' && Boolean(caseId);
+  const filings = useMemo(() => documents.filter(doc =>
+    doc.verification_status === 'verified' && !doc.document_title.toLowerCase().includes('master case filing pack')
+  ), [documents]);
+  const fileNumbers = useMemo(() => new Map(filings.map((doc, index) =>
+    [doc.id, doc.order_index ?? index + 1]
+  )), [filings]);
 
-    if (toNonMasterIdx < 0 || toNonMasterIdx >= nonMasterList.length || fromNonMasterIdx === toNonMasterIdx) return;
+  const saveFilingOrder = async (rows: Document[], annexureEdit?: { id: string; value: string }) => {
+    const res = await customFetch(API.DOCUMENTS.REORDER_FILING_PACK, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        case_id: caseId,
+        ordered_items: rows.map((item, index) => ({
+          id: item.id,
+          type: (item.is_court_form ?? (item.document_type === 'court_form')) ? 'court_form' : 'document',
+          sequence: index + 1,
+          ...(annexureEdit?.id === item.id ? { annexure: annexureEdit.value } : {}),
+        })),
+      }),
+    });
+    if (!res.ok) return res;
+    const data = await res.json().catch(() => ({}));
+    const masterDocData = data.master_document;
+    const oldManifest = data.old_manifest || [];
+    const newManifest = data.new_manifest || [];
+    const pageMapping = data.page_mapping || {};
+    const pageMappingId = data.page_mapping_id || null;
+    const masterUrl = masterDocData?.file_url || null;
+    const updatedAt = data.updated_at || masterDocData?.updated_at || new Date().toISOString();
 
-    const updated = [...nonMasterList];
-    const [moved] = updated.splice(fromNonMasterIdx, 1);
-    updated.splice(toNonMasterIdx, 0, moved);
-
-    const fullUpdated = masterDoc ? [masterDoc, ...updated] : updated;
-    setDocuments(fullUpdated);
-
-    if (caseId) {
+    if (typeof window !== 'undefined') {
+      const detail = {
+        caseId,
+        oldManifest,
+        newManifest,
+        pageMapping,
+        pageMappingId,
+        masterUrl,
+        updatedAt,
+        timestamp: Date.now()
+      };
+      window.dispatchEvent(new CustomEvent('documind:filing-pack-reordered', { detail }));
       try {
-        setReordering(true);
-        const payload = {
-          case_id: caseId,
-          ordered_items: updated.map((item, idx) => ({
-            id: item.id,
-            type: item.is_court_form || item.document_type === 'court_form' ? 'court_form' : 'document',
-            sequence: idx + 1,
-            annexure: item.annexure || ''
-          }))
-        };
+        localStorage.setItem(`filing_pack_reordered_${caseId}`, JSON.stringify(detail));
+        localStorage.setItem(`documind_last_master_updated_${caseId}`, updatedAt);
+      } catch {}
+    }
+    return res;
+  };
 
-        const res = await customFetch(API.DOCUMENTS.REORDER_FILING_PACK, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
+  const reorderRow = async (source: Document, target: Document) => {
+    if (!isFilingPack || !isAdvocateRole || savingOrder || source.id === target.id ||
+        (source.bookmark_parent_id ?? null) !== (target.bookmark_parent_id ?? null)) return;
+    const from = filings.findIndex(doc => doc.id === source.id);
+    const to = filings.findIndex(doc => doc.id === target.id);
+    if (from < 0 || to < 0) return;
 
-        if (res.ok) {
-          const data = await res.json().catch(() => ({}));
-          const masterDocData = data.master_document;
-          const oldManifest = data.old_manifest || [];
-          const newManifest = data.new_manifest || [];
-          const pageMapping = data.page_mapping || {};
-          const pageMappingId = data.page_mapping_id || null;
-          const masterUrl = masterDocData?.file_url || null;
-          const updatedAt = data.updated_at || masterDocData?.updated_at || new Date().toISOString();
+    // A filing and its nested bookmarks occupy one contiguous range in the PDF.
+    const branchEnd = (start: number) => {
+      const depth = filings[start].bookmark_depth ?? 0;
+      let end = start + 1;
+      while (end < filings.length && (filings[end].bookmark_depth ?? 0) > depth) end++;
+      return end;
+    };
+    const end = branchEnd(from);
+    const insertAt = from < to ? branchEnd(to) - (end - from) : to;
+    const ordered = [...filings];
+    const branch = ordered.splice(from, end - from);
+    ordered.splice(insertAt, 0, ...branch);
 
-          if (typeof window !== 'undefined') {
-            const detail = {
-              caseId,
-              oldManifest,
-              newManifest,
-              pageMapping,
-              pageMappingId,
-              masterUrl,
-              updatedAt,
-              timestamp: Date.now()
-            };
-            window.dispatchEvent(new CustomEvent('documind:filing-pack-reordered', { detail }));
-            try {
-              localStorage.setItem(`filing_pack_reordered_${caseId}`, JSON.stringify(detail));
-              localStorage.setItem(`documind_last_master_updated_${caseId}`, updatedAt);
-            } catch {}
-          }
-
-          toast.success('Master PDF recompiled with new document order!');
-          await fetchDocuments();
-          if (onDocumentVerified) onDocumentVerified();
-        } else {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.detail || 'Failed to update filing sequence');
-        }
-      } catch (err: any) {
-        console.error('Error saving reordered items:', err);
-        toast.error(err.message || 'Failed to update filing sequence.');
-        await fetchDocuments();
-      } finally {
-        setReordering(false);
+    setSavingOrder(true);
+    try {
+      const res = await saveFilingOrder(ordered);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || 'Could not save filing order.');
       }
+      await fetchDocuments();
+      onDocumentVerified?.();
+      toast.success('Filing order updated');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save filing order.');
+    } finally {
+      setSavingOrder(false);
     }
   };
 
@@ -307,49 +363,8 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
       const nonMasterList = updatedDocs.filter(d => !d.document_title.toLowerCase().includes('master case filing pack'));
 
       if (caseId && section === 'all') {
-        const payload = {
-          case_id: caseId,
-          ordered_items: nonMasterList.map((item, idx) => ({
-            id: item.id,
-            type: item.is_court_form || item.document_type === 'court_form' ? 'court_form' : 'document',
-            sequence: idx + 1,
-            annexure: item.id === doc.id ? cleanedAnnexure : (item.annexure || '')
-          }))
-        };
-
-        const res = await customFetch(API.DOCUMENTS.REORDER_FILING_PACK, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-
+        const res = await saveFilingOrder(nonMasterList, { id: doc.id, value: cleanedAnnexure });
         if (res.ok) {
-          const data = await res.json().catch(() => ({}));
-          const masterDocData = data.master_document;
-          const oldManifest = data.old_manifest || [];
-          const newManifest = data.new_manifest || [];
-          const pageMapping = data.page_mapping || {};
-          const pageMappingId = data.page_mapping_id || null;
-          const masterUrl = masterDocData?.file_url || null;
-          const updatedAt = data.updated_at || masterDocData?.updated_at || new Date().toISOString();
-
-          if (typeof window !== 'undefined') {
-            const detail = {
-              caseId,
-              oldManifest,
-              newManifest,
-              pageMapping,
-              pageMappingId,
-              masterUrl,
-              updatedAt,
-              timestamp: Date.now()
-            };
-            window.dispatchEvent(new CustomEvent('documind:filing-pack-reordered', { detail }));
-            try {
-              localStorage.setItem(`filing_pack_reordered_${caseId}`, JSON.stringify(detail));
-              localStorage.setItem(`documind_last_master_updated_${caseId}`, updatedAt);
-            } catch {}
-          }
           toast.success(cleanedAnnexure ? `Annexure "${cleanedAnnexure}" saved & Master PDF recompiled!` : 'Annexure cleared & Master PDF recompiled!');
           await fetchDocuments();
           if (onDocumentVerified) onDocumentVerified();
@@ -358,7 +373,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
       }
 
       // Standalone fallback: direct PATCH
-      const isCourtForm = doc.is_court_form || doc.document_type === 'court_form';
+      const isCourtForm = doc.is_court_form ?? (doc.document_type === 'court_form');
       const endpoint = isCourtForm 
         ? `${API.DOCUMENTS.FILLED_COURT_FORMS.DETAIL(doc.id)}`
         : `${API.DOCUMENTS.DETAIL(doc.id)}`;
@@ -434,11 +449,12 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
     }
   };
 
-  const handleMoveToOther = async (documentId: string) => {
+  const handleMoveToOther = async (documentId: string, isCourtForm: boolean) => {
     if (!confirm('Are you sure you want to move this document to Supporting Files?')) return;
     setMoving(documentId);
     try {
-      const response = await customFetch(API.DOCUMENTS.MOVE_TO_OTHER(documentId), {
+      const endpoints = isCourtForm ? API.DOCUMENTS.FILLED_COURT_FORMS : API.DOCUMENTS;
+      const response = await customFetch(endpoints.MOVE_TO_OTHER(documentId), {
         method: 'POST',
       });
       if (!response.ok) {
@@ -458,11 +474,12 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
     }
   };
 
-  const handleCopyToOther = async (documentId: string) => {
+  const handleCopyToOther = async (documentId: string, isCourtForm: boolean) => {
     if (!confirm('Are you sure you want to copy this document to Supporting Files?')) return;
     setMoving(documentId);
     try {
-      const response = await customFetch(API.DOCUMENTS.COPY_TO_OTHER(documentId), {
+      const endpoints = isCourtForm ? API.DOCUMENTS.FILLED_COURT_FORMS : API.DOCUMENTS;
+      const response = await customFetch(endpoints.COPY_TO_OTHER(documentId), {
         method: 'POST',
       });
       if (!response.ok) {
@@ -479,11 +496,12 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
     }
   };
 
-  const handleMoveToAll = async (documentId: string) => {
+  const handleMoveToAll = async (documentId: string, isCourtForm: boolean) => {
     if (!confirm('Are you sure you want to move this document back to Case Filing Pack?')) return;
     setMoving(documentId);
     try {
-      const response = await customFetch(API.DOCUMENTS.MOVE_TO_ALL(documentId), {
+      const endpoints = isCourtForm ? API.DOCUMENTS.FILLED_COURT_FORMS : API.DOCUMENTS;
+      const response = await customFetch(endpoints.MOVE_TO_ALL(documentId), {
         method: 'POST',
       });
       if (!response.ok) {
@@ -578,7 +596,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
           case_id: caseId,
           ordered_items: updatedList.map((item, idx) => ({
             id: item.id,
-            type: item.is_court_form || item.document_type === 'court_form' ? 'court_form' : 'document',
+            type: (item.is_court_form ?? (item.document_type === 'court_form')) ? 'court_form' : 'document',
             sequence: idx + 1,
             annexure: item.annexure || ''
           }))
@@ -655,20 +673,12 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
   }
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       {showUpload && !isClientRole && (
         <div className="flex justify-between items-center">
-          <div className="flex items-center gap-2">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-gray-400">
-              {section === 'all' ? 'Case Filing Pack' : 'Supporting Files'}
-            </h3>
-            {reordering && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md animate-pulse">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                Updating Master PDF...
-              </span>
-            )}
-          </div>
+          <h3 className="text-sm font-bold uppercase tracking-wider text-gray-400">
+            {section === 'all' ? 'Case Filing Pack' : 'Supporting Files'}
+          </h3>
           <button
             onClick={() => setShowUploadForm(!showUploadForm)}
             className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors"
@@ -681,7 +691,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
       )}
 
       {showUploadForm && (
-        <form onSubmit={handleUpload} className="bg-white rounded-2xl border border-gray-100 p-6 space-y-4">
+        <form onSubmit={handleUpload} className="space-y-4 workspace-panel">
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-400">
@@ -690,7 +700,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
               <select
                 value={uploadData.document_type}
                 onChange={(e) => setUploadData({ ...uploadData, document_type: e.target.value })}
-                className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-gray-900 font-semibold outline-none focus:border-[#0e2340] transition-colors"
+                className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-gray-900 font-semibold outline-none focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-colors"
               >
                 {documentTypes.map((type) => (
                   <option key={type.value} value={type.value}>
@@ -709,7 +719,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
                 value={uploadData.document_title}
                 onChange={(e) => setUploadData({ ...uploadData, document_title: e.target.value })}
                 placeholder="Enter document title"
-                className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-gray-900 font-semibold outline-none focus:border-[#0e2340] transition-colors placeholder:text-gray-400"
+                className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-gray-900 font-semibold outline-none focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-colors placeholder:text-gray-400"
               />
             </div>
           </div>
@@ -724,7 +734,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
                 value={uploadData.document_number}
                 onChange={(e) => setUploadData({ ...uploadData, document_number: e.target.value })}
                 placeholder="e.g. PET-2026-001"
-                className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-gray-900 font-semibold outline-none focus:border-[#0e2340] transition-colors placeholder:text-gray-400"
+                className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-gray-900 font-semibold outline-none focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-colors placeholder:text-gray-400"
               />
             </div>
 
@@ -749,7 +759,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
               <select
                 value={uploadData.document_category}
                 onChange={(e) => setUploadData({ ...uploadData, document_category: e.target.value })}
-                className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-gray-900 font-semibold outline-none focus:border-[#0e2340] transition-colors"
+                className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-gray-900 font-semibold outline-none focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-colors"
               >
                 <option value="legal">Legal</option>
                 <option value="personal">Personal</option>
@@ -768,7 +778,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
               onChange={(e) => setUploadData({ ...uploadData, description: e.target.value })}
               placeholder="Add notes or description"
               rows={3}
-              className="w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 py-2.5 text-sm text-gray-900 font-semibold outline-none focus:border-[#0e2340] transition-colors resize-none placeholder:text-gray-400"
+              className="w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 py-2.5 text-sm text-gray-900 font-semibold outline-none focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-colors resize-none placeholder:text-gray-400"
             />
           </div>
 
@@ -851,10 +861,9 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
           );
         }
 
-        const isReorderingEnabled = section === 'all' && Boolean(caseId) && isAdvocateRole;
 
         return (
-          <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+          <div className="overflow-hidden workspace-card">
             {/* Search & Pagination Header */}
             <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white">
               <div className="relative group max-w-xs w-full">
@@ -869,28 +878,6 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
               </div>
 
               <div className="flex items-center gap-3 text-xs text-gray-500 font-medium">
-                {isReorderingEnabled && (
-                  <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-bold text-violet-700 bg-violet-50 border border-violet-200/70 px-2.5 py-1 rounded-lg mr-2">
-                    <Sparkles className="w-3.5 h-3.5 text-violet-600" />
-                    Organize filing order directly in table
-                  </span>
-                )}
-
-                {section === 'all' && caseId && !isClientRole && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBookmarkModalItemId(undefined);
-                      setShowDateBookmarkModal(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/80 hover:bg-indigo-100/80 px-2.5 py-1 rounded-lg transition-colors shadow-xs mr-2"
-                    title="Organize documents into Date Sub-Bookmarks"
-                  >
-                    <Calendar className="w-3.5 h-3.5 text-indigo-600" />
-                    Date Bookmarks
-                  </button>
-                )}
-
                 {/* Page Size Selector */}
                 <div className="flex items-center gap-1.5 mr-2">
                   <span className="text-gray-400 font-normal">Show:</span>
@@ -933,9 +920,10 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50/70 text-gray-500 text-[10px] font-bold uppercase tracking-wider">
                     <th className="py-3.5 px-6">
-                      {isReorderingEnabled ? 'SEQUENCE / SL. NO' : 'SL. NO'}
+                      {isFilingPack ? 'FILE INDEX' : 'SL. NO'}
                     </th>
                     <th className="py-3.5 px-4">DOCUMENT TITLE</th>
+                    {isFilingPack && <th className="py-3.5 px-4 whitespace-nowrap">PDF PAGES</th>}
                     <th className="py-3.5 px-4">DOCUMENT TYPE</th>
                     <th className="py-3.5 px-4">ANNEXURE</th>
                     <th className="py-3.5 px-4">UPLOADED BY</th>
@@ -946,14 +934,14 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
                 <tbody className="divide-y divide-gray-100 text-sm">
                   {paginatedDocs.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-xs text-gray-400">
+                      <td colSpan={isFilingPack ? 8 : 7} className="py-8 text-center text-xs text-gray-400">
                         No documents match &quot;{searchQuery}&quot;
                       </td>
                     </tr>
                   ) : (
                     paginatedDocs.map((doc, idx) => {
                       const isMaster = doc.document_title.toLowerCase().includes('master case filing pack');
-                      const isCourtForm = Boolean(doc.is_court_form || doc.document_type === 'court_form' || doc.document_category === 'court_form');
+                      const isCourtForm = doc.is_court_form ?? (doc.document_type === 'court_form' || doc.document_category === 'court_form');
                       const isPersonalized = Boolean(
                         doc.is_personalized_document ||
                         doc.document_category === 'personalized_template' ||
@@ -963,109 +951,63 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
                         doc.description?.toLowerCase().includes('imported from word')
                       );
                       
-                      // Calculate non-master index for reordering
-                      const nonMasterIdx = nonMasterDocs.findIndex(d => d.id === doc.id);
-                      const slNo = isMaster ? 1 : (nonMasterIdx >= 0 ? nonMasterIdx + 2 : idx + 1);
+                      const slNo = isFilingPack ? fileNumbers.get(doc.id) : (currentPage - 1) * pageSize + idx + 1;
+
+                      const canDrag = isFilingPack && isAdvocateRole && !isMaster && !savingOrder && !editingAnnexureId;
+                      const acceptsDrop = canDrag && draggedRow && draggedRow.id !== doc.id &&
+                        (draggedRow.bookmark_parent_id ?? null) === (doc.bookmark_parent_id ?? null);
 
                       return (
-                        <tr 
+                        <tr
                           key={doc.id}
-                          draggable={isReorderingEnabled && !isMaster && !reordering}
-                          onDragStart={(e) => {
-                            setDraggedIdx(nonMasterIdx);
-                            e.dataTransfer.effectAllowed = 'move';
+                          draggable={canDrag}
+                          onDragStart={event => {
+                            if (!canDrag || (event.target as Element).closest('a,button,input,select,textarea')) {
+                              event.preventDefault();
+                              return;
+                            }
+                            event.dataTransfer.effectAllowed = 'move';
+                            event.dataTransfer.setData('text/plain', doc.id);
+                            setDraggedRow(doc);
                           }}
-                          onDragOver={(e) => {
-                            e.preventDefault();
-                            e.dataTransfer.dropEffect = 'move';
-                            if (dragOverIdx !== nonMasterIdx) {
-                              setDragOverIdx(nonMasterIdx);
+                          onDragOver={event => {
+                            if (!acceptsDrop) return;
+                            event.preventDefault();
+                            event.dataTransfer.dropEffect = 'move';
+                            setDropTarget(doc.id);
+                          }}
+                          onDragLeave={event => {
+                            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                              setDropTarget(current => current === doc.id ? null : current);
                             }
                           }}
-                          onDragLeave={() => {
-                            if (dragOverIdx === nonMasterIdx) {
-                              setDragOverIdx(null);
-                            }
+                          onDrop={event => {
+                            if (!acceptsDrop || !draggedRow) return;
+                            event.preventDefault();
+                            setDropTarget(null);
+                            setDraggedRow(null);
+                            void reorderRow(draggedRow, doc);
                           }}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            if (draggedIdx !== null && draggedIdx !== nonMasterIdx && nonMasterIdx >= 0) {
-                              handleReorderRow(draggedIdx, nonMasterIdx);
-                            }
-                            setDraggedIdx(null);
-                            setDragOverIdx(null);
-                          }}
-                          onDragEnd={() => {
-                            setDraggedIdx(null);
-                            setDragOverIdx(null);
-                          }}
-                          className={`transition-all duration-150 ${
+                          onDragEnd={() => { setDropTarget(null); setDraggedRow(null); }}
+                          className={`transition-all duration-150 ${dropTarget === doc.id ? 'outline-1 -outline-offset-1 outline-indigo-400' : ''} ${
                             isMaster 
-                              ? "bg-emerald-50/40 hover:bg-emerald-50/60 border-l-4 border-l-emerald-600" 
+                              ? "bg-emerald-50/40 hover:bg-emerald-50/60 border-l-4 border-l-emerald-600 advocate:bg-advocate-brand-surface advocate:hover:bg-advocate-brand-tint advocate:border-l-advocate-brand"
                               : isCourtForm
                                 ? "bg-violet-50/75 hover:bg-violet-100/80 border-l-4 border-l-violet-600"
                                 : isPersonalized
                                   ? "bg-indigo-50/40 hover:bg-indigo-50/60 border-l-4 border-l-indigo-500"
                                   : "bg-white hover:bg-slate-50/80 border-l-4 border-l-transparent"
-                          } ${
-                            draggedIdx === nonMasterIdx ? "opacity-35 bg-slate-100 ring-2 ring-indigo-400" : ""
-                          } ${
-                            dragOverIdx === nonMasterIdx && draggedIdx !== nonMasterIdx ? "border-t-2 border-t-indigo-600 bg-indigo-50/70 shadow-inner" : ""
-                          } ${openMenuId === doc.id ? "z-40 relative" : ""}`}
+                          }`}
                         >
                           {/* Sequence / Sl. No Column */}
                           <td className="py-4 px-6 text-xs font-semibold">
                             {isMaster ? (
-                              <div className="flex items-center gap-2 pl-4 text-emerald-800 font-bold">
-                                <span className="w-5 h-5 rounded-md bg-emerald-100 flex items-center justify-center text-[10px]">📌</span>
-                                <span className="font-extrabold">#1</span>
-                              </div>
-                            ) : isReorderingEnabled && nonMasterIdx >= 0 ? (
-                              <div className="flex items-center gap-2">
-                                <div className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-600 p-0.5">
-                                  <GripVertical className="w-3.5 h-3.5" />
-                                </div>
-                                <select
-                                  value={nonMasterIdx + 1}
-                                  onChange={(e) => handleReorderRow(nonMasterIdx, Number(e.target.value) - 1)}
-                                  className={`w-11 h-7 font-bold text-xs rounded-lg text-center cursor-pointer border focus:outline-none transition-colors ${
-                                    isCourtForm 
-                                      ? 'bg-violet-100/80 hover:bg-violet-200 border-violet-300 text-violet-950 font-black' 
-                                      : isPersonalized
-                                        ? 'bg-indigo-100/80 hover:bg-indigo-200 border-indigo-300 text-indigo-950 font-black'
-                                        : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
-                                  }`}
-                                  title="Change document position sequence"
-                                >
-                                  {nonMasterDocs.map((_, pIdx) => (
-                                    <option key={pIdx + 1} value={pIdx + 1}>
-                                      {pIdx + 1}
-                                    </option>
-                                  ))}
-                                </select>
-                                <div className="flex flex-col gap-0.5">
-                                  <button
-                                    type="button"
-                                    disabled={nonMasterIdx === 0 || reordering}
-                                    onClick={() => handleReorderRow(nonMasterIdx, nonMasterIdx - 1)}
-                                    className="p-0.5 rounded text-slate-400 hover:text-slate-800 hover:bg-slate-200/70 disabled:opacity-20 disabled:pointer-events-none transition-colors"
-                                    title="Move Up in Master PDF"
-                                  >
-                                    <ArrowUp className="w-3 h-3" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={nonMasterIdx === nonMasterDocs.length - 1 || reordering}
-                                    onClick={() => handleReorderRow(nonMasterIdx, nonMasterIdx + 1)}
-                                    className="p-0.5 rounded text-slate-400 hover:text-slate-800 hover:bg-slate-200/70 disabled:opacity-20 disabled:pointer-events-none transition-colors"
-                                    title="Move Down in Master PDF"
-                                  >
-                                    <ArrowDown className="w-3 h-3" />
-                                  </button>
-                                </div>
+                              <div className="flex items-center gap-2 pl-4 text-emerald-800 advocate:text-advocate-brand font-bold">
+                                <span className="w-5 h-5 rounded-md bg-emerald-100 advocate:bg-advocate-brand-tint flex items-center justify-center text-[10px]">📌</span>
+                                <span className="font-semibold">Pinned</span>
                               </div>
                             ) : (
-                              <span className="text-gray-400 font-semibold">{slNo}</span>
+                              <span className="text-gray-700 font-semibold tabular-nums">{slNo}</span>
                             )}
                           </td>
 
@@ -1075,7 +1017,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
                               {isCourtForm ? (
                                 <FileSpreadsheet className="w-4 h-4 text-violet-600 shrink-0" />
                               ) : isMaster ? (
-                                <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+                                <FileText className="w-4 h-4 text-emerald-600 advocate:text-advocate-brand shrink-0" />
                               ) : isPersonalized ? (
                                 <FileText className="w-4 h-4 text-indigo-600 shrink-0" />
                               ) : (
@@ -1087,7 +1029,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
                               </span>
 
                               {isMaster && (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 uppercase tracking-wide">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 advocate:bg-advocate-brand-tint advocate:text-advocate-brand advocate:border-advocate-brand-border uppercase tracking-wide">
                                   Master PDF
                                 </span>
                               )}
@@ -1095,44 +1037,19 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
                             {doc.description && (
                               <p className="text-xs text-gray-500 font-normal mt-0.5">{doc.description}</p>
                             )}
-                            {!isMaster && (doc.bookmark_group || doc.document_date) && (
-                              <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                                {doc.bookmark_group ? (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      if (!isClientRole && caseId) {
-                                        setBookmarkModalItemId(doc.id);
-                                        setShowDateBookmarkModal(true);
-                                      }
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer transition-colors shadow-2xs"
-                                    title="Click to edit Date Sub-Bookmark"
-                                  >
-                                    <Calendar className="w-2.5 h-2.5" />
-                                    {doc.bookmark_group.replace(/^📅\s*/, '')}
-                                  </button>
-                                ) : doc.document_date ? (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      if (!isClientRole && caseId) {
-                                        setBookmarkModalItemId(doc.id);
-                                        setShowDateBookmarkModal(true);
-                                      }
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer transition-colors shadow-2xs"
-                                    title="Click to edit document date"
-                                  >
-                                    <Calendar className="w-2.5 h-2.5" />
-                                    {doc.document_date}
-                                  </button>
-                                ) : null}
-                              </div>
+                            {!isMaster && doc.document_date && (
+                              <span className="mt-1 inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                                <Calendar className="w-2.5 h-2.5" />
+                                {doc.document_date}
+                              </span>
                             )}
                           </td>
+
+                          {isFilingPack && (
+                            <td className="py-4 px-4 text-xs font-medium tabular-nums text-slate-700 whitespace-nowrap">
+                              {doc.start_page ? (doc.start_page === doc.end_page ? doc.start_page : `${doc.start_page}–${doc.end_page}`) : '—'}
+                            </td>
+                          )}
 
                           {/* Document Type Column */}
                           <td className="py-4 px-4 text-xs font-medium">
@@ -1196,7 +1113,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
                                     e.stopPropagation();
                                     handleSaveAnnexure(doc, annexureInputVal);
                                   }}
-                                  className="p-1 rounded bg-amber-500 hover:bg-amber-600 text-white transition-colors disabled:opacity-50 cursor-pointer"
+                                  className="p-1 rounded bg-amber-500 hover:bg-amber-600 text-white advocate:advocate-action transition-colors disabled:opacity-50 cursor-pointer"
                                 >
                                   {savingAnnexureId === doc.id ? (
                                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1302,9 +1219,9 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
                               {section === 'other' && !doc.is_copied && !doc.is_in_all_documents && (
                                 <button
                                   type="button"
-                                  onClick={() => handleMoveToAll(doc.id)}
+                                  onClick={() => handleMoveToAll(doc.id, isCourtForm)}
                                   disabled={moving === doc.id}
-                                  className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50/80 px-3 py-1.5 text-xs font-bold text-purple-800 hover:bg-purple-100 transition-colors disabled:opacity-50"
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50/80 px-3 py-1.5 text-xs font-bold text-purple-800 hover:bg-purple-100 advocate:advocate-action-secondary transition-colors disabled:opacity-50"
                                   title="Move to Case Filing Pack"
                                 >
                                   {moving === doc.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FolderInput className="w-3.5 h-3.5" />}
@@ -1314,8 +1231,8 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
 
                               {/* View Action Link */}
                               <Link
-                                href={`${viewBase || '/advocate/documents'}/${doc.id}${caseId ? `?fromCase=${caseId}&subtab=${section}` : ''}`}
-                                className={`w-[96px] h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border text-xs font-bold transition-colors shadow-xs shrink-0 ${
+                                href={withCaseDirectory(`${viewBase || '/advocate/documents'}/${doc.id}${caseId ? `?fromCase=${caseId}&subtab=${section}` : ''}`, caseDirectory)}
+                                className={`w-[96px] h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border text-xs font-bold transition-colors shadow-xs shrink-0 advocate:advocate-action-secondary ${
                                   isCourtForm
                                     ? "border-violet-200 bg-violet-100/80 text-violet-900 hover:bg-violet-200"
                                     : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
@@ -1345,84 +1262,71 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
 
                               {/* 3-Dots Action Dropdown Menu for non-master rows */}
                               {section === 'all' && !isMaster && !isClientRole ? (
-                                <div className={`relative inline-block text-left row-action-menu shrink-0 ${openMenuId === doc.id ? 'z-50' : ''}`}>
+                                <div className="inline-block shrink-0">
                                   <button
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      setOpenMenuId(openMenuId === doc.id ? null : doc.id);
+                                      const trigger = e.currentTarget;
+                                      setOpenMenu(menu => menu?.documentId === doc.id ? null : { documentId: doc.id, trigger });
                                     }}
                                     className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:text-gray-900 hover:bg-gray-50 transition-all active:scale-95 shadow-sm"
                                     title="More Actions"
+                                    aria-label="More Actions"
+                                    aria-expanded={openMenu?.documentId === doc.id}
+                                    aria-controls={openMenu?.documentId === doc.id ? actionMenuId : undefined}
                                   >
                                     <MoreVertical className="w-4 h-4" />
                                   </button>
 
-                                  {openMenuId === doc.id && (
-                                    <div className={`absolute right-0 ${
-                                      idx >= Math.max(1, paginatedDocs.length - 2)
-                                        ? 'bottom-full mb-1.5 origin-bottom-right'
-                                        : 'top-full mt-1.5 origin-top-right'
-                                    } w-52 rounded-xl bg-white shadow-2xl border border-gray-200/80 py-1.5 z-50 animate-in fade-in zoom-in-95 text-left`}>
+                                  {openMenu?.documentId === doc.id && createPortal(
+                                    <div
+                                      id={actionMenuId}
+                                      ref={actionMenuRef}
+                                      className="fixed z-[60] w-52 overflow-y-auto overscroll-contain rounded-xl border border-gray-200/80 bg-white py-1.5 text-left shadow-2xl"
+                                      style={{ visibility: 'hidden', maxWidth: 'calc(100vw - 16px)' }}
+                                    >
                                       <button
                                         type="button"
                                         onClick={() => {
-                                          setOpenMenuId(null);
+                                          setOpenMenu(null);
                                           setEditingAnnexureId(doc.id);
                                           setAnnexureInputVal(doc.annexure || '');
                                         }}
-                                        className="w-full text-left px-4 py-2 text-xs font-bold text-amber-900 hover:bg-amber-50 flex items-center gap-2.5 transition-colors"
+                                        className="w-full text-left px-4 py-2 text-xs font-bold text-amber-900 hover:bg-amber-50 advocate:text-advocate-brand advocate:hover:bg-advocate-brand-surface flex items-center gap-2.5 transition-colors"
                                       >
-                                        <Tag className="w-3.5 h-3.5 text-amber-600" />
+                                        <Tag className="w-3.5 h-3.5 text-amber-600 advocate:text-advocate-brand" />
                                         {doc.annexure ? 'Edit Annexure' : 'Add Annexure'}
                                       </button>
-                                      {caseId && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setOpenMenuId(null);
-                                            setBookmarkModalItemId(doc.id);
-                                            setShowDateBookmarkModal(true);
-                                          }}
-                                          className="w-full text-left px-4 py-2 text-xs font-bold text-indigo-900 hover:bg-indigo-50 flex items-center gap-2.5 transition-colors"
-                                        >
-                                          <Calendar className="w-3.5 h-3.5 text-indigo-600" />
-                                          Set Date / Sub-Bookmark
-                                        </button>
-                                      )}
-                                      {!isCourtForm && (
-                                        <>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setOpenMenuId(null);
-                                              handleMoveToOther(doc.id);
-                                            }}
-                                            disabled={moving === doc.id}
-                                            className="w-full text-left px-4 py-2 text-xs font-bold text-purple-900 hover:bg-purple-50 flex items-center gap-2.5 transition-colors disabled:opacity-50"
-                                          >
-                                            {moving === doc.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FolderOutput className="w-3.5 h-3.5 text-purple-600" />}
-                                            Move to Supporting Files
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setOpenMenuId(null);
-                                              handleCopyToOther(doc.id);
-                                            }}
-                                            disabled={moving === doc.id}
-                                            className="w-full text-left px-4 py-2 text-xs font-bold text-blue-900 hover:bg-blue-50 flex items-center gap-2.5 transition-colors disabled:opacity-50"
-                                          >
-                                            {moving === doc.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Copy className="w-3.5 h-3.5 text-blue-600" />}
-                                            Copy to Supporting Files
-                                          </button>
-                                        </>
-                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenMenu(null);
+                                          handleMoveToOther(doc.id, isCourtForm);
+                                        }}
+                                        disabled={moving === doc.id}
+                                        className="w-full text-left px-4 py-2 text-xs font-bold text-purple-900 hover:bg-purple-50 flex items-center gap-2.5 transition-colors disabled:opacity-50"
+                                      >
+                                        {moving === doc.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FolderOutput className="w-3.5 h-3.5 text-purple-600" />}
+                                        Move to Supporting Files
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenMenu(null);
+                                          handleCopyToOther(doc.id, isCourtForm);
+                                        }}
+                                        disabled={moving === doc.id}
+                                        className="w-full text-left px-4 py-2 text-xs font-bold text-blue-900 hover:bg-blue-50 advocate:text-advocate-brand advocate:hover:bg-advocate-brand-surface flex items-center gap-2.5 transition-colors disabled:opacity-50"
+                                      >
+                                        {moving === doc.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Copy className="w-3.5 h-3.5 text-blue-600 advocate:text-advocate-brand" />}
+                                        Copy to Supporting Files
+                                      </button>
                                       <div className="my-1 border-t border-gray-100" />
                                       <button
                                         type="button"
                                         onClick={() => {
-                                          setOpenMenuId(null);
+                                          setOpenMenu(null);
                                           handleDeleteDocument(doc.id, isCourtForm);
                                         }}
                                         disabled={deleting === doc.id}
@@ -1435,7 +1339,8 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
                                         )}
                                         {isCourtForm ? 'Delete Form' : 'Delete Document'}
                                       </button>
-                                    </div>
+                                    </div>,
+                                    openMenu.trigger.closest('[data-advocate-theme]') ?? document.body
                                   )}
                                 </div>
                               ) : section === 'all' && !isClientRole && !isMaster ? (
@@ -1454,8 +1359,8 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
         );
       })()}
 
-      {/* Full-screen Loading Animation Overlay during Upload & Auto-Merge / Drag & Reorder */}
-      {(uploading || reordering) && (
+      {/* Full-screen Loading Animation Overlay during Upload & Auto-Merge */}
+      {uploading && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-gray-900/60 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="flex flex-col items-center gap-4 bg-white p-8 rounded-2xl shadow-2xl border border-gray-100 max-w-sm w-full mx-4 text-center">
             <div className="relative flex items-center justify-center">
@@ -1464,31 +1369,16 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
             </div>
             <div>
               <h4 className="text-base font-bold text-gray-900">
-                {uploading ? (uploadStepText || 'Uploading & Compiling...') : 'Reordering Filing Pack...'}
+                {uploadStepText || 'Uploading & Compiling...'}
               </h4>
               <p className="text-xs text-gray-500 mt-1.5 leading-relaxed">
-                {uploading
-                  ? 'Saving new file, assigning filing sequence, and automatically compiling Master PDF. Please wait...'
-                  : 'Updating document sequence and regenerating Master PDF with synchronized bookmarks. Please wait...'}
+                Saving new file, assigning filing sequence, and automatically compiling Master PDF. Please wait...
               </p>
             </div>
           </div>
         </div>
       )}
 
-      {/* Date Sub-Bookmark Management Modal */}
-      {caseId && (
-        <DateBookmarkModal
-          isOpen={showDateBookmarkModal}
-          onClose={() => setShowDateBookmarkModal(false)}
-          caseId={caseId}
-          accent={accent}
-          preselectedItemId={bookmarkModalItemId}
-          onSuccess={() => {
-            fetchDocuments();
-          }}
-        />
-      )}
     </div>
   );
 }

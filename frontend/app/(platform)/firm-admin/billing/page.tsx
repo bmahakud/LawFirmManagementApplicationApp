@@ -70,7 +70,7 @@ export default function FirmAdminFinanceDashboard() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
+      <div className="flex flex-col items-center justify-center min-h-[60vh] workspace-stack">
         <Loader2 className="w-10 h-10 animate-spin text-[#2a4365]" />
         <p className="text-sm font-bold text-gray-400 uppercase tracking-widest animate-pulse">
           Syncing Financial Records...
@@ -116,17 +116,17 @@ export default function FirmAdminFinanceDashboard() {
   const { summary } = data;
 
   return (
-    <div className="flex h-full min-h-[calc(100vh-64px)] bg-[#fafafa] font-sans">
-      <div className="flex-1 p-1 md:p-1 lg:p-1 overflow-y-auto w-full">
-        <div className="w-full max-w-[1600px] mx-auto space-y-6 md:space-y-8 pb-10">
+    <div className="font-sans">
+      <div className="min-w-0">
+        <div className="workspace-stack">
 
           {/* Header */}
-          <div className="flex justify-between items-center gap-4 mb-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-2xl font-black text-slate-900 tracking-tight">Financial Overview</h2>
               <p className="text-sm font-semibold text-slate-400">Manage your firm's revenue and invoices</p>
             </div>
-            <div className="flex items-center gap-3 w-full md:w-auto">
+            <div className="flex w-full flex-wrap items-center gap-3 md:w-auto">
               <button className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl font-semibold shadow-sm hover:bg-gray-50 transition-all text-sm flex-1 md:flex-none justify-center">
                 <Calendar className="w-4 h-4 text-gray-500" />
                 Current Period
@@ -140,9 +140,9 @@ export default function FirmAdminFinanceDashboard() {
           </div>
 
           {/* 4 Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {/* Total Revenue */}
-            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm transition-all hover:shadow-md">
+            <div className="transition-all hover:shadow-md workspace-panel">
               <div className="flex justify-between items-start mb-4">
                 <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center">
                   <IndianRupee className="w-5 h-5 text-blue-600" />
@@ -151,7 +151,7 @@ export default function FirmAdminFinanceDashboard() {
                   <span className={`flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-md ${
                     summary.total_revenue.trend === 'up' ? 'text-emerald-600 bg-emerald-50' : 'text-red-600 bg-red-50'
                   }`}>
-                    {summary.total_revenue.trend === 'up' ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />} 
+                    {summary.total_revenue.trend === 'up' ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
                     {Math.abs(summary.total_revenue.change_percentage)}%
                   </span>
                 )}
@@ -161,7 +161,7 @@ export default function FirmAdminFinanceDashboard() {
             </div>
 
             {/* Net Profit */}
-            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm transition-all hover:shadow-md">
+            <div className="transition-all hover:shadow-md workspace-panel">
               <div className="flex justify-between items-start mb-4">
                 <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center">
                   <Activity className="w-5 h-5 text-emerald-600" />
@@ -175,7 +175,7 @@ export default function FirmAdminFinanceDashboard() {
             </div>
 
             {/* Pending Invoices */}
-            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm transition-all hover:shadow-md hover:border-[#2a4365]/30 cursor-pointer" onClick={() => window.location.href='/firm-admin/billing/client-invoices'}>
+            <div className="transition-all hover:shadow-md hover:border-[#2a4365]/30 cursor-pointer workspace-panel" onClick={() => window.location.href='/firm-admin/billing/client-invoices'}>
               <div className="flex justify-between items-start mb-4">
                 <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center">
                   <FileText className="w-5 h-5 text-amber-500" />
@@ -189,7 +189,7 @@ export default function FirmAdminFinanceDashboard() {
             </div>
 
             {/* Outstanding Payouts */}
-            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm transition-all hover:shadow-md">
+            <div className="transition-all hover:shadow-md workspace-panel">
               <div className="flex justify-between items-start mb-4">
                 <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center">
                   <CreditCard className="w-5 h-5 text-indigo-600" />
@@ -204,7 +204,7 @@ export default function FirmAdminFinanceDashboard() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-[2fr_1.2fr] gap-6">
-            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col">
+            <div className="flex flex-col workspace-panel">
               <div className="flex items-center justify-between mb-6">
                 <div>
                   <h3 className="text-lg font-bold text-gray-900">Revenue & Expenses</h3>
@@ -221,13 +221,13 @@ export default function FirmAdminFinanceDashboard() {
                         dataKey="name"
                         axisLine={false}
                         tickLine={false}
-                        tick={{ fill: '#6B7280', fontSize: 13, fontWeight: 500 }}
+                        tick={{ fill: 'var(--ui-ink-secondary)', fontSize: 'calc(13px + var(--ui-font-increase))', fontWeight: 500 }}
                         dy={10}
                       />
                       <YAxis
                         axisLine={false}
                         tickLine={false}
-                        tick={{ fill: '#6B7280', fontSize: 13, fontWeight: 500 }}
+                        tick={{ fill: 'var(--ui-ink-secondary)', fontSize: 'calc(13px + var(--ui-font-increase))', fontWeight: 500 }}
                         tickFormatter={(value) => `₹${value >= 100000 ? (value / 100000).toFixed(1) + 'L' : value.toLocaleString('en-IN')}`}
                       />
                       <RechartsTooltip
@@ -236,7 +236,7 @@ export default function FirmAdminFinanceDashboard() {
                       />
                       <Legend
                         iconType="circle"
-                        wrapperStyle={{ fontSize: '13px', fontWeight: 600, color: '#4B5563', paddingTop: '20px' }}
+                        wrapperStyle={{ fontSize: 'calc(13px + var(--ui-font-increase))', fontWeight: 600, color: 'var(--ui-ink-secondary)', paddingTop: '20px' }}
                       />
                       <Line
                         type="monotone"
@@ -266,7 +266,7 @@ export default function FirmAdminFinanceDashboard() {
               </div>
             </div>
 
-            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col">
+            <div className="flex flex-col workspace-panel">
               <div className="flex items-center justify-between mb-6">
                 <div>
                   <h3 className="text-lg font-bold text-gray-900">Top Clients</h3>
@@ -307,7 +307,7 @@ export default function FirmAdminFinanceDashboard() {
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Outstanding Invoices */}
-            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col">
+            <div className="flex flex-col workspace-panel">
               <div className="flex items-center gap-2 mb-6">
                 <AlertCircle className="w-5 h-5 text-amber-500" />
                 <h3 className="text-lg font-bold text-gray-900">Outstanding</h3>
@@ -342,7 +342,7 @@ export default function FirmAdminFinanceDashboard() {
             </div>
 
             {/* Recent Invoices */}
-            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col">
+            <div className="flex flex-col workspace-panel">
               <div className="flex items-center justify-between mb-6">
                 <h3 className="text-lg font-bold text-gray-900">Recent Invoices</h3>
               </div>
@@ -386,7 +386,7 @@ export default function FirmAdminFinanceDashboard() {
             </div>
 
             {/* Recent Payouts */}
-            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col">
+            <div className="flex flex-col workspace-panel">
               <div className="flex items-center justify-between mb-6">
                 <h3 className="text-lg font-bold text-gray-900">Recent Payouts</h3>
               </div>
@@ -423,7 +423,7 @@ export default function FirmAdminFinanceDashboard() {
           </div>
 
           {data.subscription && (
-          <div className="bg-gradient-to-br from-[#0f172a] to-[#1e293b] p-8 rounded-3xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-8 md:gap-4 relative overflow-hidden text-white">
+          <div data-ui-tone="inverse" className="bg-gradient-to-br from-[#0f172a] to-[#1e293b] p-8 rounded-3xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-8 md:gap-4 relative overflow-hidden text-white">
             <div className="absolute top-0 right-0 p-10 opacity-5">
               <Crown className="w-64 h-64 rotate-12 text-white" />
             </div>
@@ -436,7 +436,7 @@ export default function FirmAdminFinanceDashboard() {
                 <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-400" /> Professional Plan</span>
               </div>
             </div>
-            <div className="relative z-10 bg-white/10 backdrop-blur-md border border-white/10 p-6 rounded-2xl flex flex-col items-center min-w-[240px]">
+            <div className="relative z-10 bg-white/10 backdrop-blur-md border border-white/10 p-6 rounded-2xl flex w-full min-w-0 flex-col items-center sm:w-auto sm:min-w-[240px]">
               <p className="text-slate-300 text-sm font-bold uppercase tracking-wider mb-1">Current Billing</p>
               <div className="flex items-end gap-1 mb-5">
                 <span className="text-4xl font-black text-white">₹{data.subscription.price.toLocaleString('en-IN')}</span>

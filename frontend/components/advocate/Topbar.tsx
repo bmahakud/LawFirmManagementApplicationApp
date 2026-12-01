@@ -9,6 +9,7 @@ import { API, API_BASE_URL } from '@/lib/api';
 import { usePathname, useRouter } from 'next/navigation';
 import { resolveRouteMeta } from '@/components/platform/route-meta';
 import { useTopbar } from '@/components/platform/TopbarContext';
+import { useCaseNavigation } from '@/components/platform/CaseNavigationGuard';
 
 const pageTitles = [
   { match: '/advocate/dashboard', title: 'Advocate Dashboard', sub: 'Manage your case files, drafts, and client meetings.' },
@@ -24,7 +25,8 @@ const pageTitles = [
 
 export default function AdvocateTopbar() {
   const router = useRouter();
-  const { toggleSidebar, dynamic } = useTopbar();
+  const { toggleSidebar, dynamic, isSidebarOpen } = useTopbar();
+  const { confirmNavigation } = useCaseNavigation();
 
   const handleLogout = async () => {
     try {
@@ -84,51 +86,59 @@ export default function AdvocateTopbar() {
     };
   }, []);
   return (
-    <header className="h-[72px] bg-white border-b border-gray-100 flex items-center justify-between px-4 sm:px-8 shrink-0 sticky top-0 z-30">
-      <div className="flex items-center gap-4">
+    <header className="workspace-topbar border-advocate-brand-border/70 bg-advocate-brand-surface ps-(--workspace-card-padding) shadow-xs">
+      <div className="min-w-0">
+        <h1 className="truncate text-base font-bold leading-tight text-advocate-brand-ink" title={page.title}>{page.title}</h1>
+        <p className="mt-0.5 hidden truncate text-xs text-gray-700 sm:block">{page.sub}</p>
+      </div>
+      <div className="ml-2 flex shrink-0 items-center gap-1.5 sm:gap-2">
         <button
+          type="button"
           onClick={toggleSidebar}
-          className="p-2 rounded-xl bg-gray-50 text-gray-500 hover:bg-gray-100 lg:hidden transition-colors"
+          aria-label="Open navigation"
+          aria-expanded={isSidebarOpen}
+          className="shrink-0 rounded-lg border border-advocate-brand-border/70 bg-white/65 p-2 text-advocate-brand hover:bg-advocate-brand-tint transition-colors lg:hidden"
         >
           <Menu className="w-5 h-5" />
         </button>
-        <div>
-          <h1 className="text-base font-bold text-[#2d0b25] leading-tight">{page.title}</h1>
-          <p className="text-xs text-gray-700 mt-0.5 hidden sm:block">{page.sub}</p>
-        </div>
-      </div>
-      <div className="flex items-center gap-2">
-        <button className="relative w-9 h-9 rounded-xl bg-[#f7f8fa] border border-gray-100 flex items-center justify-center hover:bg-gray-100 transition-colors">
-          <Bell className="w-4 h-4 text-gray-900" />
+        <button
+          type="button"
+          aria-label="Notifications"
+          className="flex size-9 items-center justify-center rounded-lg border border-advocate-brand-border/70 bg-white/65 text-advocate-brand hover:bg-advocate-brand-tint transition-colors"
+        >
+          <Bell className="size-4" />
         </button>
-        <div className="w-px h-6 bg-gray-100 mx-1" />
+        <div className="mx-1 hidden h-6 w-px bg-advocate-brand-border sm:block" />
         {/* Profile Dropdown */}
         <div className="relative" ref={profileRef}>
-          <button 
-            onClick={() => setIsProfileOpen(!isProfileOpen)}
-            className="flex items-center gap-2.5 pl-1 pr-3 py-1.5 rounded-xl hover:bg-gray-50 transition-colors"
+          <button
+            type="button"
+            aria-label={`${userDetails.name} account menu`}
+            aria-expanded={isProfileOpen}
+            onClick={() => setIsProfileOpen(open => !open)}
+            className="flex items-center gap-2.5 rounded-lg p-1 hover:bg-advocate-brand-tint transition-colors sm:pr-2.5"
           >
             {userDetails.avatarUrl ? (
-                <div className="w-8 h-8 rounded-full overflow-hidden border border-gray-100 shrink-0">
+                <div className="w-8 h-8 rounded-full overflow-hidden border border-advocate-brand-border shrink-0">
                     <img src={userDetails.avatarUrl} alt="Profile" className="w-full h-full object-cover" />
                 </div>
             ) : (
-                <div className="w-8 h-8 rounded-full bg-[#2d0b25] flex items-center justify-center text-white text-xs font-bold shrink-0">{userDetails.initials}</div>
+                <div className="w-8 h-8 rounded-full bg-advocate-brand-ink flex items-center justify-center text-white text-xs font-bold shrink-0">{userDetails.initials}</div>
             )}
-            <span className="text-sm font-semibold text-[#2d0b25] hidden sm:block max-w-[150px] text-left leading-tight break-words line-clamp-2">{userDetails.name}</span>
+            <span className="text-sm font-semibold text-advocate-brand-ink hidden sm:block max-w-[150px] text-left leading-tight break-words line-clamp-2">{userDetails.name}</span>
           </button>
 
           {isProfileOpen && (
-            <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-gray-100 py-1 z-50">
-              <Link href="/advocate/profile" onClick={() => setIsProfileOpen(false)} className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
+            <div className="absolute right-0 z-50 mt-2 w-48 rounded-xl border border-advocate-brand-border/70 bg-white py-1 shadow-lg">
+              <Link href="/advocate/profile" onNavigate={event => { if (!confirmNavigation()) event.preventDefault(); else setIsProfileOpen(false); }} className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-advocate-brand-surface transition-colors">
                 <UserCheck className="w-4 h-4" /> Profile
               </Link>
-              <Link href="/advocate/settings" onClick={() => setIsProfileOpen(false)} className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
+              <Link href="/advocate/settings" onNavigate={event => { if (!confirmNavigation()) event.preventDefault(); else setIsProfileOpen(false); }} className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-advocate-brand-surface transition-colors">
                 <Settings className="w-4 h-4" /> Settings
               </Link>
               <div className="my-1 border-t border-gray-100" />
               <button 
-                onClick={handleLogout}
+                onClick={() => { if (confirmNavigation()) void handleLogout(); }}
                 className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors"
               >
                 <LogOut className="w-4 h-4" />

@@ -78,7 +78,7 @@ export default function SalesPersonPage() {
   const avgAchievement = totalTarget ? Math.round((totalAchieved / totalTarget) * 100) : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -102,7 +102,7 @@ export default function SalesPersonPage() {
           { label: 'Total Target',       value: fmt(totalTarget),               color: 'bg-blue-500' },
           { label: 'Avg Achievement',    value: `${avgAchievement}%`,           color: avgAchievement >= 80 ? 'bg-emerald-500' : 'bg-amber-500' },
         ].map(({ label, value, color }) => (
-          <div key={label} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+          <div key={label} className="workspace-panel">
             <div className={`w-9 h-9 ${color} rounded-xl flex items-center justify-center mb-3 shadow-sm`}>
               <TrendingUp className="w-4.5 h-4.5 text-white" />
             </div>
@@ -114,7 +114,7 @@ export default function SalesPersonPage() {
 
       {/* Add form */}
       {showForm && (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="overflow-hidden workspace-card">
           <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-100">
             <div className="w-8 h-8 bg-[#6C5CE7] rounded-lg flex items-center justify-center">
               <TrendingUp className="w-4 h-4 text-white" />
@@ -150,7 +150,7 @@ export default function SalesPersonPage() {
       )}
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="overflow-hidden workspace-card">
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
           <p className="text-sm font-bold text-[#0e2340]">{users.length} Sales Persons</p>
           <div className="flex w-full items-center gap-2 rounded-xl border border-gray-100 bg-[#f7f8fa] px-3 py-2 transition-[width] duration-300 sm:w-56 sm:focus-within:w-[45vw] lg:focus-within:w-[40rem]">

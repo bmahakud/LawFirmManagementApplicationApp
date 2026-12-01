@@ -423,7 +423,7 @@ export default function AdvocateClientsPage() {
           {/* Modal Header */}
           <div className="p-5 border-b border-slate-100 bg-linear-to-r from-purple-50/70 via-white to-amber-50/40 flex items-start justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#4a1c40] text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-xs">
+              <div className="w-10 h-10 rounded-xl bg-advocate-brand text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-xs">
                 <UserCheck className="w-5 h-5" />
               </div>
               <div>
@@ -458,7 +458,7 @@ export default function AdvocateClientsPage() {
                   value={clientEditForm.first_name}
                   onChange={(e) => setClientEditForm({ ...clientEditForm, first_name: e.target.value })}
                   placeholder="e.g. Rajesh"
-                  className="w-full h-10 px-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40] focus:ring-2 focus:ring-[#4a1c40]/10"
+                  className="w-full h-10 px-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                 />
               </div>
               <div>
@@ -470,7 +470,7 @@ export default function AdvocateClientsPage() {
                   value={clientEditForm.last_name}
                   onChange={(e) => setClientEditForm({ ...clientEditForm, last_name: e.target.value })}
                   placeholder="e.g. Kumar"
-                  className="w-full h-10 px-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40] focus:ring-2 focus:ring-[#4a1c40]/10"
+                  className="w-full h-10 px-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                 />
               </div>
             </div>
@@ -488,7 +488,7 @@ export default function AdvocateClientsPage() {
                     value={clientEditForm.phone_number}
                     onChange={(e) => setClientEditForm({ ...clientEditForm, phone_number: e.target.value })}
                     placeholder="e.g. 9876543210"
-                    className="w-full h-10 pl-8 pr-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40] focus:ring-2 focus:ring-[#4a1c40]/10"
+                    className="w-full h-10 pl-8 pr-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                   />
                 </div>
               </div>
@@ -503,7 +503,7 @@ export default function AdvocateClientsPage() {
                     value={clientEditForm.email}
                     onChange={(e) => setClientEditForm({ ...clientEditForm, email: e.target.value })}
                     placeholder="e.g. rajesh@example.com"
-                    className="w-full h-10 pl-8 pr-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40] focus:ring-2 focus:ring-[#4a1c40]/10"
+                    className="w-full h-10 pl-8 pr-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                   />
                 </div>
               </div>
@@ -518,7 +518,7 @@ export default function AdvocateClientsPage() {
                 value={clientEditForm.address_line_1}
                 onChange={(e) => setClientEditForm({ ...clientEditForm, address_line_1: e.target.value })}
                 placeholder="Street / House No / Area"
-                className="w-full h-10 px-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40] focus:ring-2 focus:ring-[#4a1c40]/10"
+                className="w-full h-10 px-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
               />
 
               <div className="grid grid-cols-3 gap-2">
@@ -527,12 +527,12 @@ export default function AdvocateClientsPage() {
                   value={clientEditForm.city}
                   onChange={(e) => setClientEditForm({ ...clientEditForm, city: e.target.value })}
                   placeholder="City"
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40]"
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand"
                 />
                 <select
                   value={clientEditForm.state}
                   onChange={(e) => setClientEditForm({ ...clientEditForm, state: e.target.value })}
-                  className="w-full h-10 px-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40] bg-white cursor-pointer"
+                  className="w-full h-10 px-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand bg-white cursor-pointer"
                 >
                   <option value="">State</option>
                   {STATE_OPTIONS.map((st) => (
@@ -544,7 +544,7 @@ export default function AdvocateClientsPage() {
                   value={clientEditForm.postal_code}
                   onChange={(e) => setClientEditForm({ ...clientEditForm, postal_code: e.target.value })}
                   placeholder="PIN Code"
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40]"
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand"
                 />
               </div>
             </div>
@@ -558,7 +558,7 @@ export default function AdvocateClientsPage() {
                 value={clientEditForm.brief_summary}
                 onChange={(e) => setClientEditForm({ ...clientEditForm, brief_summary: e.target.value })}
                 placeholder="Summary of the legal problem, background, or client facts..."
-                className="w-full p-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40] focus:ring-2 focus:ring-[#4a1c40]/10 resize-none"
+                className="w-full p-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 resize-none"
               />
             </div>
 
@@ -576,7 +576,7 @@ export default function AdvocateClientsPage() {
               <button
                 type="submit"
                 disabled={editClientSubmitting}
-                className="px-5 py-2 bg-[#4a1c40] hover:bg-[#381430] text-white text-xs font-semibold rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className="px-5 py-2 bg-advocate-brand hover:bg-advocate-brand-hover text-white text-xs font-semibold rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {editClientSubmitting ? (
                   <>
@@ -602,7 +602,7 @@ export default function AdvocateClientsPage() {
         <p className="text-slate-500 text-xs mb-4">{error}</p>
         <button
           onClick={() => fetchMyClients(searchQuery, page)}
-          className="px-4 py-2 bg-[#4a1c40] text-white text-xs font-bold rounded-xl hover:bg-[#3a1530] transition-colors shadow-sm"
+          className="px-4 py-2 bg-advocate-brand text-white text-xs font-bold rounded-xl hover:bg-advocate-brand-hover transition-colors shadow-sm"
         >
           Try Again
         </button>
@@ -613,10 +613,10 @@ export default function AdvocateClientsPage() {
   // Client Details & Documents View
   if (selectedClient && clientDocuments) {
     return (
-      <div className="space-y-6">
+      <div className="workspace-stack">
         <button
           onClick={handleBackToList}
-          className="inline-flex items-center gap-2 text-xs font-bold text-[#4a1c40] hover:underline"
+          className="inline-flex items-center gap-2 text-xs font-bold text-advocate-brand hover:underline"
         >
           <ChevronLeft className="w-4 h-4" /> Back to Client List
         </button>
@@ -630,7 +630,7 @@ export default function AdvocateClientsPage() {
             : null;
 
           return (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+            <div className="workspace-stack workspace-panel">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-5 gap-4">
                 <div className="flex items-center gap-4">
                   {detailAvatarUrl ? (
@@ -640,7 +640,7 @@ export default function AdvocateClientsPage() {
                       className="w-14 h-14 rounded-2xl object-cover border border-slate-200 shadow-xs shrink-0"
                     />
                   ) : (
-                    <div className="w-14 h-14 bg-[#4a1c40]/10 text-[#4a1c40] rounded-2xl flex items-center justify-center font-black text-xl shrink-0">
+                    <div className="w-14 h-14 bg-advocate-brand/10 text-advocate-brand rounded-2xl flex items-center justify-center font-black text-xl shrink-0">
                       {(detailClient.first_name?.[0] || detailClient.full_name?.[0] || 'C').toUpperCase()}
                       {(detailClient.last_name?.[0] || '').toUpperCase()}
                     </div>
@@ -656,7 +656,7 @@ export default function AdvocateClientsPage() {
                   <span className="text-xs font-semibold text-slate-400">Onboarded: {formatDate(detailClient.created_at)}</span>
                   <button
                     onClick={() => handleOpenEditModal(detailClient)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#4a1c40] hover:bg-[#381430] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-advocate-brand hover:bg-advocate-brand-hover text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                     <span>Edit Client Details</span>
@@ -671,7 +671,7 @@ export default function AdvocateClientsPage() {
                     <div className="min-w-0">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Email</p>
                       {detailClient.email ? (
-                        <a href={`mailto:${detailClient.email}`} className="text-xs font-bold text-slate-800 hover:text-[#4a1c40] truncate block">
+                        <a href={`mailto:${detailClient.email}`} className="text-xs font-bold text-slate-800 hover:text-advocate-brand truncate block">
                           {detailClient.email}
                         </a>
                       ) : (
@@ -682,7 +682,7 @@ export default function AdvocateClientsPage() {
                   <button
                     onClick={() => handleOpenEditModal(detailClient)}
                     title={detailClient.email ? "Edit email" : "Add email"}
-                    className="text-xs font-semibold text-[#4a1c40] hover:underline p-1 shrink-0 cursor-pointer"
+                    className="text-xs font-semibold text-advocate-brand hover:underline p-1 shrink-0 cursor-pointer"
                   >
                     {detailClient.email ? <Pencil className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 transition-opacity" /> : "+ Add"}
                   </button>
@@ -694,7 +694,7 @@ export default function AdvocateClientsPage() {
                     <div className="min-w-0">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Phone</p>
                       {detailClient.phone_number ? (
-                        <a href={`tel:${detailClient.phone_number}`} className="text-xs font-bold text-slate-800 hover:text-[#4a1c40] truncate block">
+                        <a href={`tel:${detailClient.phone_number}`} className="text-xs font-bold text-slate-800 hover:text-advocate-brand truncate block">
                           {detailClient.phone_number}
                         </a>
                       ) : (
@@ -705,7 +705,7 @@ export default function AdvocateClientsPage() {
                   <button
                     onClick={() => handleOpenEditModal(detailClient)}
                     title={detailClient.phone_number ? "Edit phone" : "Add phone"}
-                    className="text-xs font-semibold text-[#4a1c40] hover:underline p-1 shrink-0 cursor-pointer"
+                    className="text-xs font-semibold text-advocate-brand hover:underline p-1 shrink-0 cursor-pointer"
                   >
                     {detailClient.phone_number ? <Pencil className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 transition-opacity" /> : "+ Add"}
                   </button>
@@ -728,7 +728,7 @@ export default function AdvocateClientsPage() {
                   <button
                     onClick={() => handleOpenEditModal(detailClient)}
                     title={detailClient.address ? "Edit address" : "Add address"}
-                    className="text-xs font-semibold text-[#4a1c40] hover:underline p-1 shrink-0 cursor-pointer"
+                    className="text-xs font-semibold text-advocate-brand hover:underline p-1 shrink-0 cursor-pointer"
                   >
                     {detailClient.address ? <Pencil className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 transition-opacity" /> : "+ Add"}
                   </button>
@@ -738,12 +738,12 @@ export default function AdvocateClientsPage() {
               {detailClient.brief_summary ? (
                 <div className="p-4 bg-purple-50/60 border border-purple-100 rounded-xl flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-xs font-bold text-[#4a1c40] mb-1">Brief Summary</p>
+                    <p className="text-xs font-bold text-advocate-brand mb-1">Brief Summary</p>
                     <p className="text-xs text-slate-700 leading-relaxed">{detailClient.brief_summary}</p>
                   </div>
                   <button
                     onClick={() => handleOpenEditModal(detailClient)}
-                    className="text-slate-400 hover:text-[#4a1c40] p-1 rounded-md transition-colors cursor-pointer shrink-0"
+                    className="text-slate-400 hover:text-advocate-brand p-1 rounded-md transition-colors cursor-pointer shrink-0"
                     title="Edit Brief Summary"
                   >
                     <Pencil className="w-3.5 h-3.5" />
@@ -757,7 +757,7 @@ export default function AdvocateClientsPage() {
                   </div>
                   <button
                     onClick={() => handleOpenEditModal(detailClient)}
-                    className="text-xs text-[#4a1c40] font-semibold hover:underline cursor-pointer"
+                    className="text-xs text-advocate-brand font-semibold hover:underline cursor-pointer"
                   >
                     + Add Summary
                   </button>
@@ -768,19 +768,19 @@ export default function AdvocateClientsPage() {
         })()}
 
         {/* Client Detail Tabs: Cases, Leads, Documents */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="overflow-hidden workspace-card">
           {/* Tabs Navigation Header */}
           <div className="flex items-center gap-1 p-2 border-b border-slate-100 bg-slate-50/70 overflow-x-auto">
             <button
               onClick={() => setActiveTab('cases')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'cases'
-                  ? 'bg-white text-[#4a1c40] shadow-xs'
+                  ? 'bg-white text-advocate-brand shadow-xs'
                   : 'text-slate-500 hover:text-slate-800'
                 }`}
             >
               <Briefcase className="w-3.5 h-3.5" />
               <span>Active Case Files</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-purple-50 text-[#4a1c40] border border-purple-100">
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-purple-50 text-advocate-brand border border-purple-100">
                 {clientCases.length}
               </span>
             </button>
@@ -788,7 +788,7 @@ export default function AdvocateClientsPage() {
             <button
               onClick={() => setActiveTab('leads')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'leads'
-                  ? 'bg-white text-[#4a1c40] shadow-xs'
+                  ? 'bg-white text-advocate-brand shadow-xs'
                   : 'text-slate-500 hover:text-slate-800'
                 }`}
             >
@@ -802,7 +802,7 @@ export default function AdvocateClientsPage() {
             <button
               onClick={() => setActiveTab('documents')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === 'documents'
-                  ? 'bg-white text-[#4a1c40] shadow-xs'
+                  ? 'bg-white text-advocate-brand shadow-xs'
                   : 'text-slate-500 hover:text-slate-800'
                 }`}
             >
@@ -819,7 +819,7 @@ export default function AdvocateClientsPage() {
             <div>
               {casesLoading ? (
                 <div className="p-12 text-center">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#4a1c40] mx-auto mb-2" />
+                  <Loader2 className="w-6 h-6 animate-spin text-advocate-brand mx-auto mb-2" />
                   <p className="text-xs text-slate-500 font-semibold">Loading client cases...</p>
                 </div>
               ) : clientCases.length === 0 ? (
@@ -831,7 +831,7 @@ export default function AdvocateClientsPage() {
                   </p>
                   <Link
                     href={`/advocate/cases/new?client=${selectedClient.id}`}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#4a1c40] text-white text-xs font-bold rounded-xl hover:bg-[#3a1530] transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-advocate-brand text-white text-xs font-bold rounded-xl hover:bg-advocate-brand-hover transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" /> Open New Case File
                   </Link>
@@ -859,7 +859,7 @@ export default function AdvocateClientsPage() {
                             {c.case_number || c.registration_number || 'Unregistered'}
                           </td>
                           <td className="py-3.5 px-6">
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-[#4a1c40] border border-purple-100">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-advocate-brand border border-purple-100">
                               {c.category === 'pre_litigation' ? 'Pre-Litigation' : 'Court Case'}
                             </span>
                           </td>
@@ -874,7 +874,7 @@ export default function AdvocateClientsPage() {
                           <td className="py-3.5 px-6 text-right">
                             <Link
                               href={`/advocate/cases/${c.id}`}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#4a1c40] text-white text-xs font-bold rounded-lg hover:bg-[#3a1530] transition-colors"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-advocate-brand text-white text-xs font-bold rounded-lg hover:bg-advocate-brand-hover transition-colors"
                             >
                               <Briefcase className="w-3.5 h-3.5" />
                               <span>Open Case File</span>
@@ -894,7 +894,7 @@ export default function AdvocateClientsPage() {
             <div>
               {leadsLoading ? (
                 <div className="p-12 text-center">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#4a1c40] mx-auto mb-2" />
+                  <Loader2 className="w-6 h-6 animate-spin text-advocate-brand mx-auto mb-2" />
                   <p className="text-xs text-slate-500 font-semibold">Loading CRM leads...</p>
                 </div>
               ) : clientLeads.length === 0 ? (
@@ -906,7 +906,7 @@ export default function AdvocateClientsPage() {
                   </p>
                   <Link
                     href="/advocate/crm"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#4a1c40] text-white text-xs font-bold rounded-xl hover:bg-[#3a1530] transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-advocate-brand text-white text-xs font-bold rounded-xl hover:bg-advocate-brand-hover transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" /> Open CRM Pipeline
                   </Link>
@@ -934,7 +934,7 @@ export default function AdvocateClientsPage() {
                               {lead.title}
                             </td>
                             <td className="py-3.5 px-6">
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-[#4a1c40] border border-purple-100">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-advocate-brand border border-purple-100">
                                 {lead.category === 'pre_litigation' ? 'Pre-Litigation' : 'Court Case'}
                               </span>
                             </td>
@@ -964,7 +964,7 @@ export default function AdvocateClientsPage() {
                               ) : (
                                 <Link
                                   href="/advocate/crm"
-                                  className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#4a1c40] text-white text-xs font-bold rounded-lg hover:bg-[#3a1530] transition-colors"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1 bg-advocate-brand text-white text-xs font-bold rounded-lg hover:bg-advocate-brand-hover transition-colors"
                                 >
                                   <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                                   <span>Manage & Finalize</span>
@@ -986,7 +986,7 @@ export default function AdvocateClientsPage() {
             <div>
               {documentsLoading ? (
                 <div className="p-12 text-center">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#4a1c40] mx-auto mb-2" />
+                  <Loader2 className="w-6 h-6 animate-spin text-advocate-brand mx-auto mb-2" />
                   <p className="text-xs text-slate-500 font-semibold">Loading documents...</p>
                 </div>
               ) : clientDocuments.documents.length === 0 ? (
@@ -1012,7 +1012,7 @@ export default function AdvocateClientsPage() {
                         <tr key={doc.id} className="hover:bg-slate-50/80 transition-colors">
                           <td className="py-3.5 px-6">
                             <div className="flex items-center gap-2.5">
-                              <FileText className="w-4 h-4 text-[#4a1c40] shrink-0" />
+                              <FileText className="w-4 h-4 text-advocate-brand shrink-0" />
                               <span className="text-xs font-bold text-slate-900">{doc.document_title}</span>
                             </div>
                           </td>
@@ -1050,25 +1050,25 @@ export default function AdvocateClientsPage() {
 
   // Clients List View (Matching /advocate/cases DataTable)
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 advocate:workspace-text-inset">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">My Clients</h1>
           <p className="text-xs font-medium text-slate-500 mt-0.5">
             Unified directory of registered active clients and prospective CRM inquiry leads.
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/advocate/crm"
-            className="inline-flex items-center gap-2 bg-purple-50 hover:bg-purple-100 text-[#4a1c40] border border-purple-200 px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all shadow-2xs"
+            className="inline-flex items-center gap-2 bg-purple-50 hover:bg-purple-100 text-advocate-brand border border-purple-200 px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all shadow-2xs"
           >
             <Scale className="w-4 h-4" />
             <span>CRM Pipeline</span>
           </Link>
           <Link href="/advocate/add-client">
-            <button className="flex items-center gap-2 bg-[#4a1c40] hover:bg-[#371530] text-white px-4 py-2.5 rounded-xl font-bold text-xs transition-all shadow-sm active:scale-95 cursor-pointer">
+            <button className="flex items-center gap-2 bg-advocate-brand hover:bg-advocate-brand-hover text-white px-4 py-2.5 rounded-xl font-bold text-xs transition-all shadow-sm active:scale-95 cursor-pointer">
               <Plus className="w-4 h-4" />
               <span>Add Client</span>
             </button>
@@ -1077,20 +1077,20 @@ export default function AdvocateClientsPage() {
       </div>
 
       {/* Main DataTable Container */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col w-full">
+      <div className="overflow-hidden flex flex-col w-full workspace-card">
         {/* Top Directory Tabs: Retained Clients vs Prospective Leads */}
         <div className="flex items-center gap-2 border-b border-slate-200 px-6 pt-4 bg-white overflow-x-auto">
           <button
             onClick={() => setDirectoryTab('retained')}
             className={`flex items-center gap-2 pb-3.5 px-1 text-xs font-bold border-b-2 transition-all cursor-pointer shrink-0 ${directoryTab === 'retained'
-                ? 'border-[#4a1c40] text-[#4a1c40]'
+                ? 'border-advocate-brand text-advocate-brand'
                 : 'border-transparent text-slate-400 hover:text-slate-700'
               }`}
           >
             <Users className="w-4 h-4" />
             <span>Retained Clients</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[11px] font-black ${directoryTab === 'retained' ? 'bg-purple-100 text-[#4a1c40]' : 'bg-slate-100 text-slate-600'
+              className={`px-2 py-0.5 rounded-full text-[11px] font-black ${directoryTab === 'retained' ? 'bg-purple-100 text-advocate-brand' : 'bg-slate-100 text-slate-600'
                 }`}
             >
               {totalCount}
@@ -1100,7 +1100,7 @@ export default function AdvocateClientsPage() {
           <button
             onClick={() => setDirectoryTab('leads')}
             className={`flex items-center gap-2 pb-3.5 px-1 text-xs font-bold border-b-2 transition-all cursor-pointer shrink-0 ${directoryTab === 'leads'
-                ? 'border-[#4a1c40] text-[#4a1c40]'
+                ? 'border-advocate-brand text-advocate-brand'
                 : 'border-transparent text-slate-400 hover:text-slate-700'
               }`}
           >
@@ -1131,7 +1131,7 @@ export default function AdvocateClientsPage() {
                 setSearchQuery(e.target.value);
                 setPage(1);
               }}
-              className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:outline-none focus:border-[#4a1c40] shadow-sm placeholder:text-slate-400"
+              className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:outline-none focus:border-advocate-brand shadow-sm placeholder:text-slate-400"
             />
           </div>
 
@@ -1219,11 +1219,11 @@ export default function AdvocateClientsPage() {
                                 className="w-8 h-8 rounded-full object-cover shrink-0 border border-slate-200"
                               />
                             ) : (
-                              <div className="w-8 h-8 bg-[#4a1c40]/10 text-[#4a1c40] rounded-full flex items-center justify-center font-bold text-xs shrink-0">
+                              <div className="w-8 h-8 bg-advocate-brand/10 text-advocate-brand rounded-full flex items-center justify-center font-bold text-xs shrink-0">
                                 {(client.first_name?.[0] || clientName[0] || 'C').toUpperCase()}
                               </div>
                             )}
-                            <p className="text-xs font-bold text-slate-900 group-hover:text-[#4a1c40] transition-colors">
+                            <p className="text-xs font-bold text-slate-900 group-hover:text-advocate-brand transition-colors">
                               {clientName}
                             </p>
                           </div>
@@ -1248,7 +1248,7 @@ export default function AdvocateClientsPage() {
                                 handleOpenEditModal(client);
                               }}
                               title="Edit Client Details"
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-[#4a1c40] hover:bg-[#4a1c40]/10 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-advocate-brand hover:bg-advocate-brand/10 transition-colors cursor-pointer"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
@@ -1257,7 +1257,7 @@ export default function AdvocateClientsPage() {
                                 e.stopPropagation();
                                 handleClientClick(client);
                               }}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#4a1c40]/10 text-[#4a1c40] hover:bg-[#4a1c40] hover:text-white transition-all shadow-2xs cursor-pointer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-advocate-brand/10 text-advocate-brand hover:bg-advocate-brand hover:text-white transition-all shadow-2xs cursor-pointer"
                             >
                               <span>View Details & Documents</span>
                               <ArrowRight className="w-3.5 h-3.5" />
@@ -1319,7 +1319,7 @@ export default function AdvocateClientsPage() {
                         <td className="py-4 px-5 font-semibold text-slate-500">{idx + 1}</td>
                         <td className="py-4 px-5">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-full bg-linear-to-br from-[#4a1c40]/10 to-[#6b2c5c]/20 text-[#4a1c40] flex items-center justify-center font-bold text-xs shrink-0 border border-purple-200/40">
+                            <div className="w-8 h-8 rounded-full bg-linear-to-br from-advocate-brand/10 to-[#6b2c5c]/20 text-advocate-brand flex items-center justify-center font-bold text-xs shrink-0 border border-purple-200/40">
                               {initial}
                             </div>
                             <div>
@@ -1338,7 +1338,7 @@ export default function AdvocateClientsPage() {
                               {lead.client_phone && (
                                 <a
                                   href={`tel:${lead.client_phone}`}
-                                  className="text-[11px] text-slate-500 hover:text-[#4a1c40] flex items-center gap-1 mt-0.5"
+                                  className="text-[11px] text-slate-500 hover:text-advocate-brand flex items-center gap-1 mt-0.5"
                                 >
                                   <Phone className="w-2.5 h-2.5 text-slate-400" />
                                   <span>{lead.client_phone}</span>
@@ -1357,7 +1357,7 @@ export default function AdvocateClientsPage() {
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold ${lead.category === 'pre_litigation'
                                 ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
-                                : 'bg-purple-50 text-[#4a1c40] border border-purple-100'
+                                : 'bg-purple-50 text-advocate-brand border border-purple-100'
                               }`}
                           >
                             {lead.category === 'pre_litigation' ? 'Pre-Litigation' : 'Court Case'}
@@ -1409,7 +1409,7 @@ export default function AdvocateClientsPage() {
                             ) : (
                               <button
                                 onClick={() => openFinalizeModal(lead)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-linear-to-r from-[#4a1c40] to-[#6b2c5c] text-white text-xs font-bold rounded-lg hover:opacity-95 shadow-2xs transition-all cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-linear-to-r from-advocate-brand to-[#6b2c5c] text-white text-xs font-bold rounded-lg hover:opacity-95 shadow-2xs transition-all cursor-pointer"
                               >
                                 <Sparkles className="w-3 h-3 text-amber-300" />
                                 <span>Finalize & Retain</span>
@@ -1435,7 +1435,7 @@ export default function AdvocateClientsPage() {
             <div className="p-6 border-b border-slate-100 flex items-start justify-between bg-linear-to-r from-purple-50/60 to-white">
               <div>
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-[#4a1c40] text-white flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-lg bg-advocate-brand text-white flex items-center justify-center">
                     <Scale className="w-4 h-4" />
                   </div>
                   <h3 className="text-lg font-bold text-slate-900">Finalize & Open Official Case File</h3>
@@ -1480,7 +1480,7 @@ export default function AdvocateClientsPage() {
                   value={finalizeForm.case_title}
                   onChange={(e) => setFinalizeForm({ ...finalizeForm, case_title: e.target.value })}
                   placeholder="e.g. Ramesh Kumar vs. State of Maharashtra"
-                  className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40] focus:ring-2 focus:ring-[#4a1c40]/10 transition-all"
+                  className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 transition-all"
                 />
               </div>
 
@@ -1492,7 +1492,7 @@ export default function AdvocateClientsPage() {
                   <select
                     value={finalizeForm.category}
                     onChange={(e) => setFinalizeForm({ ...finalizeForm, category: e.target.value })}
-                    className="w-full h-11 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40] cursor-pointer bg-white"
+                    className="w-full h-11 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand cursor-pointer bg-white"
                   >
                     <option value="court_case">Court Case</option>
                     <option value="pre_litigation">Pre-Litigation</option>
@@ -1508,7 +1508,7 @@ export default function AdvocateClientsPage() {
                     value={finalizeForm.case_type}
                     onChange={(e) => setFinalizeForm({ ...finalizeForm, case_type: e.target.value })}
                     placeholder="e.g. Civil Suit, Writ"
-                    className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40]"
+                    className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand"
                   />
                 </div>
               </div>
@@ -1523,7 +1523,7 @@ export default function AdvocateClientsPage() {
                     value={finalizeForm.petitioner_name}
                     onChange={(e) => setFinalizeForm({ ...finalizeForm, petitioner_name: e.target.value })}
                     placeholder="Petitioner name"
-                    className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40]"
+                    className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand"
                   />
                 </div>
                 <div>
@@ -1535,7 +1535,7 @@ export default function AdvocateClientsPage() {
                     value={finalizeForm.respondent_name}
                     onChange={(e) => setFinalizeForm({ ...finalizeForm, respondent_name: e.target.value })}
                     placeholder="Opposing party name"
-                    className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40]"
+                    className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand"
                   />
                 </div>
               </div>
@@ -1550,7 +1550,7 @@ export default function AdvocateClientsPage() {
                     value={finalizeForm.court_name}
                     onChange={(e) => setFinalizeForm({ ...finalizeForm, court_name: e.target.value })}
                     placeholder="e.g. High Court of Delhi"
-                    className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-[#4a1c40]"
+                    className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand"
                   />
                 </div>
                 <div>
@@ -1564,7 +1564,7 @@ export default function AdvocateClientsPage() {
                       value={finalizeForm.total_fee}
                       onChange={(e) => setFinalizeForm({ ...finalizeForm, total_fee: e.target.value })}
                       placeholder="e.g. 50000"
-                      className="w-full h-11 pl-8 pr-4 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 outline-none focus:border-[#4a1c40]"
+                      className="w-full h-11 pl-8 pr-4 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 outline-none focus:border-advocate-brand"
                     />
                   </div>
                 </div>
@@ -1581,7 +1581,7 @@ export default function AdvocateClientsPage() {
                 <button
                   type="submit"
                   disabled={finalizeSubmitting}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-linear-to-r from-[#4a1c40] to-[#6b2c5c] text-white text-xs font-bold rounded-xl shadow-sm hover:opacity-95 disabled:opacity-50 transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-linear-to-r from-advocate-brand to-[#6b2c5c] text-white text-xs font-bold rounded-xl shadow-sm hover:opacity-95 disabled:opacity-50 transition-all cursor-pointer"
                 >
                   {finalizeSubmitting ? (
                     <>

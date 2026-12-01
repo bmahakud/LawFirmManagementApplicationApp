@@ -385,7 +385,7 @@ export default function EventDetailsModal({ eventId, isOpen, onClose, onRefresh 
               {isEditing ? (
                 <>
                   <button onClick={() => setIsEditing(false)} className="px-5 py-2 text-sm font-medium text-slate-600 border border-slate-200 rounded-[8px] hover:bg-slate-50 transition-all">Cancel</button>
-                  <button onClick={handleUpdate} disabled={actionLoading} className="px-6 py-2 text-sm font-medium bg-blue-600 text-white rounded-[8px] hover:bg-blue-700 transition-all flex items-center gap-2 shadow-sm disabled:opacity-70">
+                  <button onClick={handleUpdate} disabled={actionLoading} className="px-6 py-2 text-sm font-medium bg-blue-600 advocate:advocate-action text-white rounded-[8px] hover:bg-blue-700 transition-all flex items-center gap-2 shadow-sm disabled:opacity-70">
                     {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Check className="w-4 h-4" /> Save Changes</>}
                   </button>
                 </>

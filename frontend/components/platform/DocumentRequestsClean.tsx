@@ -154,7 +154,7 @@ export default function DocumentRequestsClean({ caseId, role, accent = '#4a1c40'
   }
 
   return (
-    <div className="space-y-4">
+    <div className="workspace-stack">
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wide">Document Requests</h3>
@@ -176,7 +176,7 @@ export default function DocumentRequestsClean({ caseId, role, accent = '#4a1c40'
             return (
               <div
                 key={request.id}
-                className="bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-md transition-shadow"
+                className="overflow-hidden hover:shadow-md transition-shadow workspace-card"
               >
                 <div className="p-5">
                   <div className="flex items-start justify-between gap-4">

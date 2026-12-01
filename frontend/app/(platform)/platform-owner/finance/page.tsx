@@ -151,11 +151,11 @@ export default function PlatformOwnerFinanceDashboard() {
     : recent_invoices.filter(inv => inv.invoice_type === activeTab);
 
   return (
-    <div className="bg-[#fafafa] min-h-screen font-sans">
-      <div className="max-w-[1600px] mx-auto px-4 py-6 space-y-6 pb-12">
+    <div className="font-sans">
+      <div className="workspace-stack">
 
         {/* Top bar */}
-        <div className="flex justify-end gap-3">
+        <div className="flex flex-wrap justify-end gap-3">
           <button className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-xl font-semibold shadow-sm hover:bg-gray-50 text-sm">
             <Calendar className="w-4 h-4 text-gray-400" /> Current Period <ChevronDown className="w-4 h-4 text-gray-400" />
           </button>
@@ -165,7 +165,7 @@ export default function PlatformOwnerFinanceDashboard() {
         </div>
 
         {/* Summary KPI cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
             {
               label: 'Total Revenue', value: fmt(summary.total_revenue.amount),
@@ -190,7 +190,7 @@ export default function PlatformOwnerFinanceDashboard() {
               badge: { text: `${summary.outstanding_payouts.count} pending`, up: null },
             },
           ].map((card, i) => (
-            <div key={i} className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-all">
+            <div key={i} className="hover:shadow-md transition-all workspace-panel">
               <div className="flex justify-between items-start mb-4">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${card.color}`}>
                   <card.icon className="w-5 h-5" />
@@ -221,7 +221,7 @@ export default function PlatformOwnerFinanceDashboard() {
               { label: 'Client Invoices', icon: FileText, color: 'text-blue-600 bg-blue-50', stat: stats.client, type: 'client' },
               { label: 'Advocate Invoices', icon: Briefcase, color: 'text-amber-600 bg-amber-50', stat: stats.advocate, type: 'advocate' },
             ].map((card) => (
-              <div key={card.type} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+              <div key={card.type} className="workspace-panel">
                 <div className="flex items-center gap-3 mb-4">
                   <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${card.color}`}>
                     <card.icon className="w-4 h-4" />
@@ -253,7 +253,7 @@ export default function PlatformOwnerFinanceDashboard() {
 
         {/* Chart + Top Firms */}
         <div className="grid grid-cols-1 lg:grid-cols-[2fr_1.2fr] gap-6">
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="workspace-panel">
             <div className="mb-6">
               <h3 className="text-lg font-bold text-gray-900">Revenue & Expenses</h3>
               <p className="text-sm text-gray-500">Last 6 months — all invoice types</p>
@@ -263,14 +263,14 @@ export default function PlatformOwnerFinanceDashboard() {
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 12 }} dy={10} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6B7280', fontSize: 12 }}
+                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'var(--ui-ink-secondary)', fontSize: 'calc(12px + var(--ui-font-increase))' }} dy={10} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--ui-ink-secondary)', fontSize: 'calc(12px + var(--ui-font-increase))' }}
                       tickFormatter={(v) => `₹${v >= 100000 ? (v / 100000).toFixed(1) + 'L' : v.toLocaleString('en-IN')}`} />
                     <RechartsTooltip
                       contentStyle={{ borderRadius: '12px', border: '1px solid #F3F4F6', fontWeight: 600 }}
                       formatter={(value: any) => [`₹${Number(value).toLocaleString('en-IN')}`, undefined]}
                     />
-                    <Legend iconType="circle" wrapperStyle={{ fontSize: '13px', fontWeight: 600, paddingTop: '16px' }} />
+                    <Legend iconType="circle" wrapperStyle={{ fontSize: 'calc(13px + var(--ui-font-increase))', fontWeight: 600, paddingTop: '16px' }} />
                     <Line type="monotone" name="Revenue" dataKey="revenue" stroke="#2563EB" strokeWidth={3} dot={{ r: 4, fill: '#fff', strokeWidth: 2 }} activeDot={{ r: 6 }} />
                     <Line type="monotone" name="Expenses" dataKey="expenses" stroke="#94A3B8" strokeWidth={3} dot={{ r: 4, fill: '#fff', strokeWidth: 2 }} activeDot={{ r: 6 }} />
                   </LineChart>
@@ -283,7 +283,7 @@ export default function PlatformOwnerFinanceDashboard() {
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="workspace-panel">
             <div className="mb-6">
               <h3 className="text-lg font-bold text-gray-900">Top Firms</h3>
               <p className="text-sm text-gray-500">By subscription revenue</p>
@@ -313,7 +313,7 @@ export default function PlatformOwnerFinanceDashboard() {
         </div>
 
         {/* Recent Invoices — all types with tab filter */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="overflow-hidden workspace-card">
           <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-bold text-gray-900">Recent Invoices</h3>
@@ -368,7 +368,7 @@ export default function PlatformOwnerFinanceDashboard() {
 
         {/* Outstanding + Recent Payouts */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="workspace-panel">
             <div className="flex items-center gap-2 mb-5">
               <AlertCircle className="w-5 h-5 text-amber-500" />
               <h3 className="text-lg font-bold text-gray-900">Outstanding Invoices</h3>
@@ -402,7 +402,7 @@ export default function PlatformOwnerFinanceDashboard() {
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="workspace-panel">
             <h3 className="text-lg font-bold text-gray-900 mb-5">Recent Advocate Payouts</h3>
             <table className="w-full text-left">
               <thead>

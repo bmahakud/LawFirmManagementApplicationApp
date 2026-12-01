@@ -9,14 +9,14 @@ const assignedFirms = [
 
 export default function PartnerManagerDashboard() {
   return (
-    <div className="space-y-8">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+    <div className="workspace-stack">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {[
           { label: 'Total Firms Onboarded', val: '12', icon: Building2, color: 'bg-[#1a6b4a]' },
           { label: 'Active Firms',          val: '10', icon: Activity,  color: 'bg-emerald-500' },
           { label: 'Pending Invitations',   val: '3',  icon: LinkIcon,  color: 'bg-orange-500' },
         ].map((stat, i) => (
-          <div key={i} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+          <div key={i} className="workspace-panel">
             <div className={`w-10 h-10 ${stat.color} rounded-xl flex items-center justify-center mb-4 text-white shadow-sm`}>
               <stat.icon className="w-5 h-5" />
             </div>
@@ -26,8 +26,8 @@ export default function PartnerManagerDashboard() {
         ))}
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="grid lg:grid-cols-3 gap-3">
+        <div className="lg:col-span-2 overflow-hidden workspace-card">
           <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100">
             <h2 className="text-sm font-bold text-[#1a6b4a]">Your Assigned Firms</h2>
             <Link href="/partner-manager/firms" className="text-xs font-semibold text-[#1a6b4a] hover:underline">View All</Link>
@@ -70,7 +70,7 @@ export default function PartnerManagerDashboard() {
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="overflow-hidden workspace-card">
           <div className="px-6 py-5 border-b border-gray-100">
             <h2 className="text-sm font-bold text-[#1a6b4a]">Quick Actions</h2>
           </div>

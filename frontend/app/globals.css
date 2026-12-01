@@ -1,8 +1,15 @@
 @import "tailwindcss";
+@import "./layout-system.css";
+@import "./advocate-theme.css";
 
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #000;
+  color-scheme: light;
+  --ui-font-increase: 1px;
+  --ui-ink: #000;
+  --ui-ink-secondary: #303030;
+  --ui-ink-muted: #525252;
 }
 
 /* Precise Zoom Normalization:
@@ -34,12 +41,77 @@ html {
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  /* Grow the font scale independently of rem-based layout and spacing. */
+  --text-xs: calc(.75rem + var(--ui-font-increase));
+  --text-sm: calc(.875rem + var(--ui-font-increase));
+  --text-base: calc(1rem + var(--ui-font-increase));
+  --text-lg: calc(1.125rem + var(--ui-font-increase));
+  --text-xl: calc(1.25rem + var(--ui-font-increase));
+  --text-2xl: calc(1.5rem + var(--ui-font-increase));
+  --text-3xl: calc(1.875rem + var(--ui-font-increase));
+  --text-4xl: calc(2.25rem + var(--ui-font-increase));
+  --text-5xl: calc(3rem + var(--ui-font-increase));
+  --text-6xl: calc(3.75rem + var(--ui-font-increase));
+  --text-7xl: calc(4.5rem + var(--ui-font-increase));
+  --text-8xl: calc(6rem + var(--ui-font-increase));
+  --text-9xl: calc(8rem + var(--ui-font-increase));
+
+  /* Keep surface and border palettes separate from neutral text colors. */
+  --ink-gray-300: var(--ui-ink-muted, var(--color-gray-300));
+  --ink-gray-400: var(--ui-ink-muted, var(--color-gray-400));
+  --ink-gray-500: var(--ui-ink-secondary, var(--color-gray-500));
+  --ink-gray-600: var(--ui-ink-secondary, var(--color-gray-600));
+  --ink-gray-700: var(--ui-ink, var(--color-gray-700));
+  --ink-gray-800: var(--ui-ink, var(--color-gray-800));
+  --ink-gray-900: var(--ui-ink, var(--color-gray-900));
+  --ink-gray-950: var(--ui-ink, var(--color-gray-950));
+  --ink-slate-300: var(--ui-ink-muted, var(--color-slate-300));
+  --ink-slate-400: var(--ui-ink-muted, var(--color-slate-400));
+  --ink-slate-500: var(--ui-ink-secondary, var(--color-slate-500));
+  --ink-slate-600: var(--ui-ink-secondary, var(--color-slate-600));
+  --ink-slate-700: var(--ui-ink, var(--color-slate-700));
+  --ink-slate-800: var(--ui-ink, var(--color-slate-800));
+  --ink-slate-900: var(--ui-ink, var(--color-slate-900));
+  --ink-slate-950: var(--ui-ink, var(--color-slate-950));
+  --ink-zinc-400: var(--ui-ink-muted, var(--color-zinc-400));
+  --ink-zinc-500: var(--ui-ink-secondary, var(--color-zinc-500));
+  --ink-zinc-600: var(--ui-ink-secondary, var(--color-zinc-600));
+  --ink-zinc-700: var(--ui-ink, var(--color-zinc-700));
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Custom pixel sizes and neutral text use the same tokens, including variants. */
+@utility text-* {
+  font-size: calc(--value([length]) + var(--ui-font-increase));
+  color: --value(--ink-*);
+  color: color-mix(in oklab, --value(--ink-*) calc(--modifier(integer) * 1%), transparent);
+  color: color-mix(in oklab, --value(--ink-*) --modifier([percentage]), transparent);
+}
+
+[data-ui-tone="inverse"] {
+  --ui-ink: #fff;
+  --ui-ink-secondary: #e2e8f0;
+  --ui-ink-muted: #cbd5e1;
+}
+
+[data-ui-tone="black"] {
+  --ui-ink: #000;
+  --ui-ink-secondary: var(--ui-ink);
+  --ui-ink-muted: var(--ui-ink);
+}
+
+@layer base {
+  ::placeholder {
+    color: var(--ui-ink-muted, color-mix(in oklab, currentColor 50%, transparent));
+  }
+
+  /* Rendered paper and its off-screen measurements use the document's typography. */
+  :where(.template-a4-paper, .word-pagination-measure, .invoice-page, [data-document-paper]) {
+    --ui-font-increase: 0px;
+    --ui-ink: initial;
+    --ui-ink-secondary: initial;
+    --ui-ink-muted: initial;
+    font-size: 1rem;
   }
 }
 
@@ -47,6 +119,7 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-size: calc(1rem + var(--ui-font-increase));
 }
 
 /* AntLegal PDF Viewer Text Selection Layer */

@@ -58,6 +58,12 @@ class Case(models.Model):
         ('execution', 'Execution / Compliance'),
         ('closed', 'Case Closed'),
     ]
+
+    FILING_STAGE_CHOICES = [
+        ('filing', 'When Filing (Temp / Advocate Ref No)'),
+        ('checking', 'Checking by Court (Unregistered / Diary No)'),
+        ('registered', 'Registration (Registered Case No)'),
+    ]
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     firm = models.ForeignKey('firms.Firm', on_delete=models.CASCADE, null=True, blank=True, related_name='cases')
@@ -91,7 +97,7 @@ class Case(models.Model):
     case_title = models.CharField(max_length=255, blank=True)
     case_number = models.CharField(max_length=100, blank=True) # Manual entry might not have it yet
     is_registered = models.BooleanField(
-        default=True,
+        default=False,
         help_text="Designates whether the case is formally registered or unregistered (diary stage)"
     )
     registration_number = models.CharField(
@@ -100,8 +106,45 @@ class Case(models.Model):
         null=True,
         help_text="Court registration number if registered, or diary number (D_...) if unregistered"
     )
+    # Lifecycle Case Numbers (Filing -> Checking by Court -> Registration)
+    filing_stage = models.CharField(
+        max_length=30,
+        choices=FILING_STAGE_CHOICES,
+        default='filing',
+        help_text="Lifecycle stage: filing (temp no) -> checking (diary no) -> registered (case no)"
+    )
+    advocate_ref_no = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        help_text="Advocate internal reference / temporary filing number"
+    )
+    unregistered_no = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        help_text="Court unregistered / scrutiny diary number (e.g. Diary No. 12345/2026)"
+    )
+    registered_case_no = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        help_text="Formal court registered case number (e.g. WP(C) No. 832 of 2026)"
+    )
+    case_no = models.CharField(
+        max_length=50,
+        blank=True,
+        null=True,
+        help_text="Court serial case number e.g. 832"
+    )
+    case_year = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        help_text="Case registration / filing year e.g. 2026"
+    )
     case_type = models.CharField(max_length=100) # e.g., C.C., Sessions Case, etc.
-    description = models.TextField(blank=True)
+    description = models.TextField(blank=True, null=True, default='')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='created')
     category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='court_case')
     priority = models.CharField(max_length=10, choices=PRIORITY_CHOICES, default='medium')
@@ -142,21 +185,75 @@ class Case(models.Model):
         return f"{self.case_title or self.case_number} ({self.case_number})"
 
     def save(self, *args, **kwargs):
-        # Auto-format unregistered registration_number if marked unregistered and not set
-        if self.is_registered is False:
-            import datetime
-            year = datetime.date.today().year
-            if not self.registration_number:
-                base_ref = self.case_number.strip() if self.case_number else "101"
-                self.registration_number = f"D_{base_ref}_{year}"
-            elif not self.registration_number.strip().upper().startswith('D_'):
-                clean_num = self.registration_number.strip()
-                self.registration_number = f"D_{clean_num}_{year}"
-        elif self.registration_number and self.registration_number.strip().upper().startswith('D_'):
-            self.is_registered = False
+        import datetime
+        current_year = str(datetime.date.today().year)
 
-        if not self.case_title and self.case_number:
-            self.case_title = f"Case {self.case_number}"
+        # 1. Ensure case_year is populated
+        if self.description is None:
+            self.description = ''
+        if not self.case_year:
+            if self.filing_date:
+                try:
+                    self.case_year = str(self.filing_date.year)
+                except Exception:
+                    self.case_year = current_year
+            else:
+                self.case_year = current_year
+
+        # 2. Maintain advocate_ref_no / case_number / case_no synchronization
+        if not self.advocate_ref_no and self.case_number:
+            self.advocate_ref_no = self.case_number
+        elif self.advocate_ref_no and not self.case_number:
+            self.case_number = self.advocate_ref_no
+        if not self.case_no and self.advocate_ref_no:
+            self.case_no = self.advocate_ref_no
+
+        # 3. Synchronize lifecycle stage & registration status
+        if self.filing_stage == 'registered':
+            self.is_registered = True
+            # Registered case number is provided by the court
+            if self.registered_case_no:
+                self.registration_number = self.registered_case_no
+            elif self.registration_number:
+                self.registered_case_no = self.registration_number
+        elif self.filing_stage == 'checking':
+            self.is_registered = False
+            # Unregistered case number primary structure: D_case type_Case no_Case Year
+            if not self.unregistered_no:
+                c_type = (self.case_type or 'CASE').strip()
+                c_no = (self.case_no or self.advocate_ref_no or self.case_number or '101').strip()
+                c_year = (self.case_year or current_year).strip()
+                self.unregistered_no = f"D_{c_type}_{c_no}_{c_year}"
+            self.registration_number = self.unregistered_no
+        else:
+            # Stage: 'filing' (Default initial state when drafting / preparing)
+            self.filing_stage = 'filing'
+            self.is_registered = False
+            self.registration_number = None
+            if not self.registered_case_no:
+                self.registered_case_no = None
+            if not self.unregistered_no:
+                self.unregistered_no = None
+
+        if self.category == 'pre_litigation' and self.filing_stage in ('checking', 'registered'):
+            self.category = 'court_case'
+
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None and 'filing_stage' in update_fields:
+            kwargs['update_fields'] = {
+                *update_fields, 'category', 'is_registered', 'registration_number',
+                'unregistered_no', 'registered_case_no',
+            }
+
+        if not self.case_title:
+            if self.advocate_ref_no:
+                self.case_title = f"Matter {self.advocate_ref_no}"
+            elif self.case_number:
+                self.case_title = f"Matter {self.case_number}"
+            elif self.registered_case_no:
+                self.case_title = self.registered_case_no
+            else:
+                self.case_title = f"{self.case_type or 'Case'} ({self.case_year})"
         
         # Track if next_hearing_date changed
         is_new = self.pk is None

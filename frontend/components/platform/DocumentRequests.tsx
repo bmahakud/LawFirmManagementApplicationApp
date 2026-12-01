@@ -328,7 +328,7 @@ export default function DocumentRequests({ caseId, clientId, role, accent = '#31
   }
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       <div className="flex justify-between items-center">
         <div>
           <h3 className="text-sm font-bold uppercase tracking-wider text-gray-400">Document Requests</h3>
@@ -437,7 +437,7 @@ export default function DocumentRequests({ caseId, clientId, role, accent = '#31
           </div>
         ) : (
           requests.map((request) => (
-            <div key={request.id} className="bg-white rounded-2xl border border-gray-100 p-5 hover:shadow-md transition-shadow flex flex-col justify-between">
+            <div key={request.id} className="hover:shadow-md transition-shadow flex flex-col justify-between workspace-panel">
               <div>
                 
                 {/* Info Section / Edit Form */}

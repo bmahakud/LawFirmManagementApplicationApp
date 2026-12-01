@@ -17,10 +17,10 @@ class CaseViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated, IsSubscriptionActive]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = [
-        'case_title', 'case_number', 'petitioner_name', 
-        'respondent_name', 'court_name', 'cnr_number'
+        'case_title', 'case_number', 'advocate_ref_no', 'unregistered_no', 'registered_case_no',
+        'case_no', 'case_year', 'petitioner_name', 'respondent_name', 'court_name', 'cnr_number'
     ]
-    ordering_fields = ['created_at', 'next_hearing_date', 'priority', 'filing_date', 'case_title', 'case_number', 'is_registered']
+    ordering_fields = ['created_at', 'next_hearing_date', 'priority', 'filing_date', 'case_title', 'case_number', 'is_registered', 'filing_stage', 'case_year']
 
     def get_queryset(self):
         user = self.request.user

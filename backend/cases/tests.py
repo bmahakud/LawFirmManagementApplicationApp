@@ -119,3 +119,38 @@ class CaseManagementTests(APITestCase):
         # Should be forbidden
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertIn("subscription", response.data['detail'].lower())
+
+    def test_advocate_and_super_admin_filing_updates_promote_pre_litigation(self):
+        for stage, user in (('checking', self.advocate), ('registered', self.super_admin)):
+            with self.subTest(stage=stage):
+                case = Case.objects.create(
+                    firm=self.firm, client=self.client_record, assigned_advocate=self.advocate,
+                    case_title='Initial matter', category='pre_litigation', case_type='Civil',
+                    description='Original matter description',
+                )
+                self.assertEqual(case.category, 'pre_litigation')
+                self.client.force_authenticate(user=user)
+                response = self.client.patch(
+                    reverse('case-detail', args=[case.id]),
+                    {'filing_stage': stage, 'category': 'pre_litigation'},
+                )
+                self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+                self.assertEqual(response.data['category'], 'court_case')
+                self.assertEqual(response.data['description'], 'Original matter description')
+                self.assertEqual(response.data['is_registered'], stage == 'registered')
+                filtered = self.client.get(self.case_url, {'category': 'court_case'}).data['results']
+                self.assertIn(str(case.id), {row['id'] for row in filtered})
+                self.assertEqual(self.client.get(self.case_url, {'category': 'pre_litigation'}).data['count'], 0)
+
+    def test_partial_filing_save_persists_category_and_diary_number(self):
+        case = Case.objects.create(
+            firm=self.firm, client=self.client_record, case_title='Initial matter',
+            category='pre_litigation', case_type='Civil',
+        )
+        case.filing_stage = 'checking'
+        case.save(update_fields=['filing_stage'])
+        case.refresh_from_db()
+        self.assertEqual(case.category, 'court_case')
+        self.assertFalse(case.is_registered)
+        self.assertTrue(case.unregistered_no)
+        self.assertEqual(case.registration_number, case.unregistered_no)

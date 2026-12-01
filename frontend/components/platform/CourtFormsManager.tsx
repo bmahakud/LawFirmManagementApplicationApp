@@ -235,7 +235,7 @@ export default function CourtFormsManager({ caseId, clientId, role, accent = '#4
   // Template Library View
   if (view === 'templates') {
     return (
-      <div className="space-y-6">
+      <div className="workspace-stack">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-lg font-bold text-gray-900">Legal Document Templates</h3>
@@ -290,7 +290,7 @@ export default function CourtFormsManager({ caseId, clientId, role, accent = '#4
           {filteredTemplates.map(template => (
             <div
               key={template.id}
-              className="border border-gray-200 rounded-xl p-4 hover:border-purple-300 hover:shadow-md transition-all cursor-pointer bg-white"
+              className="hover:border-purple-300 hover:shadow-md transition-all cursor-pointer workspace-panel"
               onClick={() => handleSelectTemplate(template)}
             >
               <div className="flex items-start gap-3">
@@ -468,7 +468,7 @@ export default function CourtFormsManager({ caseId, clientId, role, accent = '#4
     };
 
     return (
-      <div className="space-y-6">
+      <div className="workspace-stack">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-lg font-bold text-gray-900">{selectedTemplate.name}</h3>
@@ -484,7 +484,7 @@ export default function CourtFormsManager({ caseId, clientId, role, accent = '#4
         </div>
 
         {/* Dynamic Form */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-4">
+        <div className="space-y-4 workspace-panel">
           {Object.entries(selectedTemplate.template_fields).map(([fieldName, fieldConfig]) =>
             renderField(fieldName, fieldConfig)
           )}
@@ -507,7 +507,7 @@ export default function CourtFormsManager({ caseId, clientId, role, accent = '#4
 
   // List View (Default)
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -567,7 +567,7 @@ export default function CourtFormsManager({ caseId, clientId, role, accent = '#4
             {filteredTemplates.map(template => (
               <div
                 key={template.id}
-                className="border border-gray-200 rounded-xl p-4 hover:border-purple-300 hover:shadow-md transition-all cursor-pointer bg-white"
+                className="hover:border-purple-300 hover:shadow-md transition-all cursor-pointer workspace-panel"
                 onClick={() => handleSelectTemplate(template)}
               >
                 <div className="flex items-start gap-3">
@@ -599,7 +599,7 @@ export default function CourtFormsManager({ caseId, clientId, role, accent = '#4
           {filledTemplates.map(filled => (
             <div
               key={filled.id}
-              className="bg-white rounded-xl border border-gray-200 p-4 hover:border-purple-300 transition-all"
+              className="hover:border-purple-300 transition-all workspace-panel"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3 flex-1">

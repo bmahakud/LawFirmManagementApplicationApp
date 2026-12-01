@@ -8,7 +8,8 @@ import {
   PanelLeftClose, PanelLeftOpen, Bookmark, FileText,
   Folder, FolderOpen, Loader2, ArrowLeftRight, ArrowUpDown,
   Filter, Check, ExternalLink, Calendar, Plus, BookmarkPlus,
-  Edit2, Trash2, GripVertical, FolderPlus, FolderInput
+  Edit2, Trash2, FolderPlus, FolderInput,
+  Bold, Italic, Underline, Layers, CheckSquare
 } from 'lucide-react';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
@@ -21,7 +22,11 @@ interface OutlineItem {
   items?: OutlineItem[];
   level: number;
   fullPath?: string;
+  bold: boolean;
+  italic: boolean;
 }
+
+export type CompiledMasterDocument = { id: string; file_url: string; updated_at: string };
 
 interface CustomPDFViewerProps {
   url: string;
@@ -32,7 +37,10 @@ interface CustomPDFViewerProps {
   caseId?: string;
   caseTitle?: string;
   isMasterPdf?: boolean;
-  onBookmarksUpdated?: () => void;
+  showPageLabels?: boolean;
+  initialZoomMode?: 'fit-width' | 'fit-page';
+  initialSidebarOpen?: boolean;
+  onBookmarksUpdated?: (master?: CompiledMasterDocument) => void;
 }
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -46,6 +54,9 @@ export default function CustomPDFViewer({
   caseId,
   caseTitle,
   isMasterPdf = false,
+  showPageLabels = false,
+  initialZoomMode = 'fit-width',
+  initialSidebarOpen = true,
   onBookmarksUpdated
 }: CustomPDFViewerProps) {
   // Document state
@@ -57,30 +68,43 @@ export default function CustomPDFViewer({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
 
-  // Direct Bookmarks Management & Drag/Drop state
+  // Direct Bookmarks Management & Drag/Drop state (Document-to-Document sub-bookmarks, No folders)
   const [filingItems, setFilingItems] = useState<any[]>([]);
   const [isUpdatingBookmarks, setIsUpdatingBookmarks] = useState<boolean>(false);
-  const [draggedDoc, setDraggedDoc] = useState<{ id: string; title: string } | null>(null);
-  const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
-  const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
-  const [editingFolderVal, setEditingFolderVal] = useState<string>('');
-  const [isAddingFolder, setIsAddingFolder] = useState<boolean>(false);
-  const [newFolderVal, setNewFolderVal] = useState<string>('');
-  const [parentFolderSelection, setParentFolderSelection] = useState<string>('');
-  const [addingSubFolderParent, setAddingSubFolderParent] = useState<string | null>(null);
-  const [newSubFolderVal, setNewSubFolderVal] = useState<string>('');
-  const [customFolders, setCustomFolders] = useState<string[]>([]);
-  const [quickMoveMenuDocId, setQuickMoveMenuDocId] = useState<string | null>(null);
+  const [draggedDocIds, setDraggedDocIds] = useState<string[] | null>(null);
+  const [dragOverTargetId, setDragOverTargetId] = useState<string | null>(null);
+
+  // Multi-document selection & Bulk Nesting state
+  const [selectedDocIds, setSelectedDocIds] = useState<Set<string>>(new Set());
+  const [isBulkNestOpen, setIsBulkNestOpen] = useState<boolean>(false);
+
+  // Bookmark styles map { [docId]: { bold?: boolean; italic?: boolean; underline?: boolean } }
+  const [bookmarkStyles, setBookmarkStyles] = useState<Record<string, { bold?: boolean; italic?: boolean; underline?: boolean }>>({});
+
+  // Right-click context menu state
+  const [contextMenu, setContextMenu] = useState<{
+    isOpen: boolean;
+    x: number;
+    y: number;
+    docId: string;
+    title: string;
+    isBold: boolean;
+    isItalic: boolean;
+    isUnderline: boolean;
+    isSubBookmark: boolean;
+    isMultiSelect?: boolean;
+    selectedCount?: number;
+  } | null>(null);
 
   // Layout & UI state
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [sidebarOpen, setSidebarOpen] = useState(initialSidebarOpen);
   const [sidebarWidth, setSidebarWidth] = useState<number>(340); // Generous default so bookmarks lie in one line
   const [activeTab, setActiveTab] = useState<'outline' | 'thumbnails'>('outline');
   const [isResizing, setIsResizing] = useState<boolean>(false);
 
   // Zoom & View state
   const [scale, setScale] = useState<number>(1.2);
-  const [zoomMode, setZoomMode] = useState<'custom' | 'fit-width' | 'fit-page'>('fit-width');
+  const [zoomMode, setZoomMode] = useState<'custom' | 'fit-width' | 'fit-page'>(initialZoomMode);
   const [rotation, setRotation] = useState<number>(0);
   const [isHandTool, setIsHandTool] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -88,6 +112,8 @@ export default function CustomPDFViewer({
   // Outlines & Bookmarks
   const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [outlineSearch, setOutlineSearch] = useState<string>('');
+  const [collapsedSearchBranches, setCollapsedSearchBranches] = useState<Set<string>>(new Set());
+  const searchingOutline = Boolean(outlineSearch.trim());
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
 
   // Search in document
@@ -123,14 +149,29 @@ export default function CustomPDFViewer({
   const isPanningRef = useRef(false);
   const panStartRef = useRef({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0 });
 
-  // Fetch filing items to map outline elements to real DB items
-  const fetchFilingItems = useCallback(async () => {
+  // Fetch filing items to map outline elements to real DB items and sync styles
+  const fetchFilingItems = useCallback(async (signal: AbortSignal) => {
     if (!caseId) return;
     try {
-      const res = await customFetch(API.DOCUMENTS.FILING_PACK_ITEMS(caseId));
+      const res = await customFetch(API.DOCUMENTS.FILING_PACK_ITEMS(caseId), { signal, cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        setFilingItems(Array.isArray(data) ? data : []);
+        if (signal.aborted) return;
+        const items = Array.isArray(data) ? data : [];
+        setFilingItems(items);
+
+        // Prepopulate local styling cache
+        const stylesMap: Record<string, { bold?: boolean; italic?: boolean; underline?: boolean }> = {};
+        items.forEach((item: any) => {
+          if (item && item.id) {
+            stylesMap[item.id] = {
+              bold: Boolean(item.is_bold),
+              italic: Boolean(item.is_italic),
+              underline: Boolean(item.is_underline),
+            };
+          }
+        });
+        setBookmarkStyles(stylesMap);
       }
     } catch (err) {
       console.warn('Failed to fetch filing pack items for bookmark sync:', err);
@@ -138,39 +179,40 @@ export default function CustomPDFViewer({
   }, [caseId]);
 
   useEffect(() => {
-    if (caseId) {
-      fetchFilingItems();
+    const controller = new AbortController();
+    fetchFilingItems(controller.signal);
+    return () => controller.abort();
+  }, [fetchFilingItems, reloadNonce, url]);
+
+  const refreshBookmarkDocument = async (response: Response) => {
+    const data = await response.json().catch(() => null);
+    if (isMasterPdf && onBookmarksUpdated && data?.master_document?.file_url) {
+      onBookmarksUpdated(data.master_document);
+    } else {
+      setReloadNonce(n => n + 1);
+      onBookmarksUpdated?.();
     }
-  }, [caseId, fetchFilingItems, reloadNonce]);
+  };
 
   // Match outline leaf item to database filing item
   const getFilingItemForOutline = useCallback(
     (item: OutlineItem) => {
       if (!filingItems.length) return null;
 
-      // 1. Match by sequence number at the start: "1. 📄 others (Page 2)" -> 1
-      const seqMatch = item.title.match(/^(\d+)\./);
-      if (seqMatch) {
-        const seq = parseInt(seqMatch[1], 10);
-        const found = filingItems.find(
-          (fi) => fi.sequence === seq || fi.order_index === seq
-        );
-        if (found) return found;
-      }
-
-      // 2. Match by start page
-      if (item.pageNumber) {
-        const found = filingItems.find((fi) => fi.start_page === item.pageNumber);
-        if (found) return found;
-      }
-
-      // 3. Fallback: match by title text
+      // Older compiled PDFs can still use their previous sequence until rebuilt.
       const cleanTitle = item.title
         .replace(/^\d+\.\s*/, '')
         .replace(/\(Page\s*\d+\)/i, '')
         .replace(/\[[^\]]*\]/g, '')
         .trim()
         .toLowerCase();
+      const sameTitle = filingItems.filter(fi => fi.title.trim().toLowerCase() === cleanTitle);
+      if (sameTitle.length === 1) return sameTitle[0];
+      const candidates = sameTitle.length ? sameTitle : filingItems;
+      const seq = Number(item.title.match(/^(\d+)\./)?.[1]);
+      const byPosition = candidates.find(fi => fi.order_index === seq)
+        ?? candidates.find(fi => item.pageNumber && fi.start_page === item.pageNumber);
+      if (byPosition) return byPosition;
 
       return (
         filingItems.find(
@@ -183,256 +225,280 @@ export default function CustomPDFViewer({
     [filingItems]
   );
 
-  // Collect all unique folder titles present in the tree or custom folders
-  const allFolderTitles = useMemo(() => {
-    const set = new Set<string>();
-    const extractFolders = (items: OutlineItem[], parentPath: string = '') => {
-      items.forEach((it) => {
-        const isFolder =
-          it.title.startsWith('📅') ||
-          it.title.startsWith('📁') ||
-          it.title.startsWith('📂') ||
-          it.title.toLowerCase().startsWith('date:') ||
-          Boolean(it.items && it.items.length > 0 && it.level > 0);
-
-        if (isFolder && !it.title.includes('Case Filings & Evidence Pack')) {
-          const clean = it.title
-            .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-            .replace(/\s*\(Page\s*\d+\)\s*$/i, '')
-            .trim();
-          const currentPath = parentPath ? `${parentPath} / ${clean}` : clean;
-          set.add(currentPath);
-          if (it.items) extractFolders(it.items, currentPath);
-        } else if (it.items) {
-          extractFolders(it.items, parentPath);
-        }
-      });
-    };
-    extractFolders(outline);
-    customFolders.forEach((cf) => {
-      const clean = cf
-        .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-        .trim();
-      if (!clean.includes('Case Filings & Evidence Pack')) {
-        set.add(clean);
+  // Helper to read current styling for any bookmark item
+  const getDocStyles = useCallback(
+    (docId: string | null | undefined, matchingDoc?: any) => {
+      if (docId && bookmarkStyles[docId]) {
+        return bookmarkStyles[docId];
       }
-    });
-    return Array.from(set);
-  }, [outline, customFolders]);
+      if (matchingDoc) {
+        return {
+          bold: Boolean(matchingDoc.is_bold),
+          italic: Boolean(matchingDoc.is_italic),
+          underline: Boolean(matchingDoc.is_underline),
+        };
+      }
+      return { bold: false, italic: false, underline: false };
+    },
+    [bookmarkStyles]
+  );
 
-  // Move document to folder directly (drag & drop or quick move)
-  const handleMoveItemToFolder = async (docId: string, folderTitle: string) => {
-    if (!caseId || isUpdatingBookmarks) return;
-    let cleanGroup = folderTitle.replace(/^📅\s*/, '').trim();
-    if (
-      cleanGroup.toLowerCase().includes('case filings & evidence pack') ||
-      cleanGroup.toLowerCase().includes('no sub-bookmark') ||
-      cleanGroup === 'NONE' ||
-      cleanGroup === '__NONE__'
-    ) {
-      cleanGroup = 'NONE';
-    }
+  // Multi-document selection helpers
+  const toggleSelectDoc = useCallback((docId: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setSelectedDocIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(docId)) {
+        next.delete(docId);
+      } else {
+        next.add(docId);
+      }
+      return next;
+    });
+  }, []);
+
+  const clearSelectedDocs = useCallback(() => {
+    setSelectedDocIds(new Set());
+    setIsBulkNestOpen(false);
+  }, []);
+
+  // Bulk style toggling
+  const handleBulkToggleStyle = async (
+    itemIds: string[],
+    styleType: 'bold' | 'italic' | 'underline'
+  ) => {
+    if (!caseId || !itemIds.length) return;
+
+    // Optimistic UI update
+    setBookmarkStyles((prev) => {
+      const next = { ...prev };
+      itemIds.forEach((id) => {
+        const cur = next[id] || {};
+        next[id] = { ...cur, [styleType]: !cur[styleType] };
+      });
+      return next;
+    });
 
     try {
       setIsUpdatingBookmarks(true);
-      const isNone = cleanGroup === 'NONE';
-      const toastId = toast.loading(
-        isNone
-          ? 'Moving file directly under Case Filings (No Sub-Bookmark)...'
-          : `Moving file into "${cleanGroup || 'Auto Date'}"...`
-      );
       const res = await customFetch(API.DOCUMENTS.SET_BOOKMARK_GROUP, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           case_id: caseId,
-          bookmark_group: cleanGroup,
-          item_ids: [docId]
-        })
+          item_ids: itemIds,
+          toggle_style: styleType,
+        }),
       });
+
+      if (res.ok) {
+        toast.success(
+          `Updated ${styleType} for ${itemIds.length} file${itemIds.length > 1 ? 's' : ''}`
+        );
+        await refreshBookmarkDocument(res);
+      } else {
+        toast.error('Failed to update bookmark style');
+      }
+    } catch (err) {
+      console.error('Error toggling bulk style:', err);
+      toast.error('Network error updating style');
+    } finally {
+      setIsUpdatingBookmarks(false);
+    }
+  };
+
+  // Toggle bold, italic, underline styling on a bookmark with instant optimistic update
+  const handleToggleStyle = async (docId: string, styleType: 'bold' | 'italic' | 'underline') => {
+    if (selectedDocIds.has(docId) && selectedDocIds.size > 1) {
+      return handleBulkToggleStyle(Array.from(selectedDocIds), styleType);
+    }
+    return handleBulkToggleStyle([docId], styleType);
+  };
+
+  // Clear all text styles (bold, italic, underline) on a bookmark
+  const handleClearFormatting = async (docId?: string) => {
+    if (!caseId) return;
+    const targetIds = (docId && selectedDocIds.has(docId) && selectedDocIds.size > 1)
+      ? Array.from(selectedDocIds)
+      : docId
+      ? [docId]
+      : Array.from(selectedDocIds);
+
+    if (!targetIds.length) return;
+
+    setBookmarkStyles((prev) => {
+      const next = { ...prev };
+      targetIds.forEach((id) => {
+        next[id] = { bold: false, italic: false, underline: false };
+      });
+      return next;
+    });
+    setContextMenu(null);
+
+    try {
+      setIsUpdatingBookmarks(true);
+      const res = await customFetch(API.DOCUMENTS.SET_BOOKMARK_GROUP, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          case_id: caseId,
+          item_ids: targetIds,
+          style: { bold: false, italic: false, underline: false },
+        }),
+      });
+      if (res.ok) {
+        toast.success('Cleared bookmark formatting');
+        await refreshBookmarkDocument(res);
+      }
+    } catch (err) {
+      console.error('Error clearing formatting:', err);
+    } finally {
+      setIsUpdatingBookmarks(false);
+    }
+  };
+
+  // Handle right-click on any bookmark item: toggle off if clicked again, or open context menu
+  const handleBookmarkContextMenu = (
+    e: React.MouseEvent,
+    item: OutlineItem,
+    matchingDoc: any,
+    parsed: any
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!matchingDoc) return;
+
+    const docId = matchingDoc.id;
+
+    // IF CLICKING RIGHT CLICK AGAIN ON THE SAME OPEN MENU:
+    // Smoothly toggle it closed!
+    if (contextMenu && contextMenu.isOpen && contextMenu.docId === docId) {
+      setContextMenu(null);
+      return;
+    }
+
+    const isMulti = selectedDocIds.has(docId) && selectedDocIds.size > 1;
+    const styles = getDocStyles(docId, matchingDoc);
+    const isSub = Boolean(
+      matchingDoc.parent_id &&
+        matchingDoc.parent_id !== 'NONE' &&
+        matchingDoc.parent_id !== 'root'
+    );
+
+    // Clamp coordinates within viewport
+    const menuWidth = 240;
+    const menuHeight = isMulti ? 300 : 250;
+    const x = Math.min(e.clientX, window.innerWidth - menuWidth - 12);
+    const y = Math.min(e.clientY, window.innerHeight - menuHeight - 12);
+
+    setContextMenu({
+      isOpen: true,
+      x: Math.max(10, x),
+      y: Math.max(10, y),
+      docId,
+      title: isMulti
+        ? `${selectedDocIds.size} files selected`
+        : (parsed.docName || matchingDoc.title),
+      isBold: Boolean(styles.bold),
+      isItalic: Boolean(styles.italic),
+      isUnderline: Boolean(styles.underline),
+      isSubBookmark: isSub,
+      isMultiSelect: isMulti,
+      selectedCount: selectedDocIds.size,
+    });
+  };
+
+  // Dismiss context menu on outside click or escape
+  useEffect(() => {
+    const handleCloseMenu = () => {
+      setContextMenu(null);
+      setIsBulkNestOpen(false);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setContextMenu(null);
+        setIsBulkNestOpen(false);
+      }
+    };
+
+    window.addEventListener('click', handleCloseMenu);
+    window.addEventListener('contextmenu', handleCloseMenu);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('click', handleCloseMenu);
+      window.removeEventListener('contextmenu', handleCloseMenu);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  // Set or remove parent for MULTIPLE documents at once (Document-to-Document nesting)
+  const handleSetMultipleParentDocuments = async (
+    itemIds: string[],
+    parentDocIdOrTitle: string
+  ) => {
+    if (!caseId || isUpdatingBookmarks || !itemIds.length) return;
+    try {
+      setIsUpdatingBookmarks(true);
+      const isNone =
+        !parentDocIdOrTitle ||
+        parentDocIdOrTitle === 'NONE' ||
+        parentDocIdOrTitle.toLowerCase() === 'root' ||
+        parentDocIdOrTitle.toLowerCase() === 'none';
+
+      const isIndex =
+        parentDocIdOrTitle === 'INDEX' ||
+        parentDocIdOrTitle.toLowerCase() === 'index';
+
+      const count = itemIds.length;
+      const toastId = toast.loading(
+        isNone
+          ? `Moving ${count} file${count > 1 ? 's' : ''} to Top-Level...`
+          : `Nesting ${count} file${count > 1 ? 's' : ''} under parent...`
+      );
+
+      const targetGroup = isNone
+        ? 'NONE'
+        : isIndex
+        ? 'INDEX'
+        : `parent:${parentDocIdOrTitle}`;
+
+      const res = await customFetch(API.DOCUMENTS.SET_BOOKMARK_GROUP, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          case_id: caseId,
+          parent_id: isNone ? 'NONE' : parentDocIdOrTitle,
+          bookmark_group: targetGroup,
+          item_ids: itemIds,
+        }),
+      });
+
       if (res.ok) {
         toast.success(
           isNone
-            ? 'Moved directly under Case Filings (No Sub-Bookmark)! Master PDF updated.'
-            : `Moved to "${cleanGroup || 'Auto Date'}"! Master PDF updated.`,
+            ? `${count} file${count > 1 ? 's are' : ' is'} now Top-Level!`
+            : `Nested ${count} file${count > 1 ? 's' : ''} successfully! Master PDF updated.`,
           { id: toastId }
         );
-        setReloadNonce((n) => n + 1);
-        if (onBookmarksUpdated) onBookmarksUpdated();
+        setSelectedDocIds(new Set());
+        await refreshBookmarkDocument(res);
       } else {
-        toast.error('Failed to move bookmark item.', { id: toastId });
+        toast.error('Failed to update bookmark structure.', { id: toastId });
       }
     } catch (err) {
-      console.error('Error moving bookmark item:', err);
-      toast.error('Network error moving bookmark item.');
+      console.error('Error updating multiple bookmarks:', err);
+      toast.error('Network error updating bookmarks.');
     } finally {
       setIsUpdatingBookmarks(false);
-      setDragOverFolder(null);
-      setQuickMoveMenuDocId(null);
+      setDragOverTargetId(null);
+      setDraggedDocIds(null);
+      setIsBulkNestOpen(false);
     }
   };
 
-  // Rename folder directly inline
-  const handleRenameFolder = async (oldFolderTitle: string, newFolderTitle: string, itemIds: string[]) => {
-    if (!caseId || !newFolderTitle.trim() || isUpdatingBookmarks) return;
-    const cleanNew = newFolderTitle.replace(/^📅\s*/, '').trim();
-    const cleanOld = oldFolderTitle.replace(/^📅\s*/, '').trim();
-    if (cleanNew === cleanOld) {
-      setEditingFolderId(null);
-      return;
-    }
-
-    try {
-      setIsUpdatingBookmarks(true);
-      const toastId = toast.loading(`Renaming folder to "${cleanNew}"...`);
-      const res = await customFetch(API.DOCUMENTS.SET_BOOKMARK_GROUP, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          case_id: caseId,
-          old_bookmark_group: oldFolderTitle,
-          bookmark_group: cleanNew,
-          item_ids: itemIds
-        })
-      });
-      if (res.ok) {
-        toast.success(`Renamed to "${cleanNew}"! Master PDF updated.`, { id: toastId });
-        setEditingFolderId(null);
-        setCustomFolders((prev) =>
-          prev.map((f) => (f === oldFolderTitle || f === `📅 ${cleanOld}` ? `📅 ${cleanNew}` : f))
-        );
-        setReloadNonce((n) => n + 1);
-        if (onBookmarksUpdated) onBookmarksUpdated();
-      } else {
-        toast.error('Failed to rename bookmark folder.', { id: toastId });
-      }
-    } catch (err) {
-      console.error('Error renaming bookmark folder:', err);
-      toast.error('Network error renaming bookmark folder.');
-    } finally {
-      setIsUpdatingBookmarks(false);
-    }
-  };
-
-  // Delete bookmark folder directly
-  const handleDeleteFolder = async (folderTitle: string, itemIds?: string[]) => {
-    if (!caseId || isUpdatingBookmarks) return;
-    const clean = folderTitle.replace(/^📅\s*/, '').trim();
-    if (!window.confirm(`Delete "${clean}" bookmark? Files inside will be moved to root without a sub-bookmark.`)) return;
-
-    try {
-      setIsUpdatingBookmarks(true);
-      const toastId = toast.loading(`Deleting bookmark "${clean}"...`);
-      const res = await customFetch(API.DOCUMENTS.SET_BOOKMARK_GROUP, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          case_id: caseId,
-          delete_bookmark_group: folderTitle,
-          item_ids: itemIds || []
-        })
-      });
-      if (res.ok) {
-        toast.success(`Bookmark "${clean}" deleted! Master PDF updated.`, { id: toastId });
-        setCustomFolders((prev) =>
-          prev.filter((f) => f !== folderTitle && f !== clean && f !== `📅 ${clean}`)
-        );
-        setReloadNonce((n) => n + 1);
-        if (onBookmarksUpdated) onBookmarksUpdated();
-      } else {
-        toast.error('Failed to delete bookmark.', { id: toastId });
-      }
-    } catch (err) {
-      console.error('Error deleting bookmark:', err);
-      toast.error('Network error deleting bookmark.');
-    } finally {
-      setIsUpdatingBookmarks(false);
-    }
-  };
-
-  // Create new folder directly in bookmark UI
-  const handleCreateNewFolder = () => {
-    const trimmed = newFolderVal.trim();
-    if (!trimmed) return;
-    const cleanChild = trimmed
-      .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-      .trim();
-
-    let fullPath = cleanChild;
-    if (parentFolderSelection) {
-      const cleanParent = parentFolderSelection
-        .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-        .trim();
-      fullPath = `${cleanParent} / ${cleanChild}`;
-    }
-
-    if (!customFolders.includes(fullPath)) {
-      setCustomFolders((prev) => [...prev, fullPath]);
-    }
-    setNewFolderVal('');
-    setParentFolderSelection('');
-    setIsAddingFolder(false);
-    toast.success(
-      parentFolderSelection
-        ? `Sub-bookmark "${cleanChild}" added under "${parentFolderSelection}"! Drag files into it below.`
-        : `Sub-bookmark "${cleanChild}" created! Drag files into it below.`
-    );
-  };
-
-  // Add sub-bookmark directly inside an existing folder
-  const handleCreateNestedFolder = (parentItem: OutlineItem) => {
-    const trimmed = newSubFolderVal.trim();
-    if (!trimmed) return;
-    const cleanParent = (parentItem.fullPath || parentItem.title)
-      .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-      .replace(/\s*\(Page\s*\d+\)\s*$/i, '')
-      .trim();
-    const cleanChild = trimmed
-      .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-      .trim();
-
-    const nestedPath = `${cleanParent} / ${cleanChild}`;
-    if (!customFolders.includes(nestedPath)) {
-      setCustomFolders((prev) => [...prev, nestedPath]);
-    }
-    setNewSubFolderVal('');
-    setAddingSubFolderParent(null);
-    setExpandedKeys((prev) => new Set(prev).add(parentItem.id));
-    toast.success(`Sub-bookmark "${cleanChild}" added under "${cleanParent}"! Drag files into it below.`);
-  };
-
-  // Save renamed folder name (preserves full parent path for nested folders)
-  const saveFolderRename = (item: OutlineItem) => {
-    const cleanNewNode = editingFolderVal
-      .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-      .trim();
-    if (!cleanNewNode) {
-      setEditingFolderId(null);
-      return;
-    }
-    const fullOldPath = (item.fullPath || item.title)
-      .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-      .replace(/\s*\(Page\s*\d+\)\s*$/i, '')
-      .trim();
-
-    let fullNewPath = cleanNewNode;
-    if (fullOldPath.includes(' / ')) {
-      const parts = fullOldPath.split(' / ');
-      parts[parts.length - 1] = cleanNewNode;
-      fullNewPath = parts.join(' / ');
-    }
-
-    const collectChildIds = (it: OutlineItem): string[] => {
-      const ids: string[] = [];
-      const match = getFilingItemForOutline(it);
-      if (match?.id) ids.push(match.id);
-      if (it.items) {
-        it.items.forEach((child) => ids.push(...collectChildIds(child)));
-      }
-      return ids;
-    };
-    const childIds = collectChildIds(item);
-    handleRenameFolder(fullOldPath, fullNewPath, childIds);
+  // Set or remove document parent (Document-to-Document nesting matching Photo 3)
+  const handleSetParentDocument = (docId: string, parentDocIdOrTitle: string) => {
+    return handleSetMultipleParentDocuments([docId], parentDocIdOrTitle);
   };
 
   // 1. Initialize PDF.js and Load Document
@@ -599,6 +665,8 @@ export default function CustomPDFViewer({
       results.push({
         id,
         title: it.title || 'Untitled Section',
+        bold: Boolean(it.bold),
+        italic: Boolean(it.italic),
         pageNumber: pageNum,
         items: children,
         level,
@@ -870,9 +938,14 @@ export default function CustomPDFViewer({
           computedScale = Math.max(0.4, Math.min(3.0, (availableWidth - 32) / vp.width));
           setZoomMode('fit-width');
         } else if (mode === 'fit-page') {
-          const widthRatio = (availableWidth - 32) / vp.width;
-          const heightRatio = (availableHeight - 32) / vp.height;
-          computedScale = Math.max(0.4, Math.min(3.0, Math.min(widthRatio, heightRatio)));
+          const style = window.getComputedStyle(container);
+          const widthRatio = (container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) / vp.width;
+          const page = pageRefs.current.get(1);
+          const pageStyle = page && window.getComputedStyle(page);
+          const margins = pageStyle ? parseFloat(pageStyle.marginTop) + parseFloat(pageStyle.marginBottom) : 0;
+          const labelHeight = showPageLabels ? page?.previousElementSibling?.getBoundingClientRect().height ?? 0 : 0;
+          const heightRatio = (container.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - margins - labelHeight) / vp.height;
+          computedScale = Math.max(0.01, Math.min(3, widthRatio, heightRatio));
           setZoomMode('fit-page');
         }
 
@@ -886,7 +959,7 @@ export default function CustomPDFViewer({
         console.warn('Error computing fit scale:', err);
       }
     },
-    [pdfDoc, rotation, scale, capturePageAnchor, restorePageAnchor]
+    [pdfDoc, rotation, scale, capturePageAnchor, restorePageAnchor, showPageLabels]
   );
 
   // Recalculate fit-scale when zoom mode, sidebar open, or width settles
@@ -908,17 +981,29 @@ export default function CustomPDFViewer({
     return () => clearTimeout(timer);
   }, [zoomMode, sidebarWidth, sidebarOpen, rotation, isFullscreen, isResizing, calculateFitScale, restorePageAnchor]);
 
-  // Window resize handler to maintain fit-width/fit-page
+  // The available space can change without a window resize, for example when a preview panel opens.
   useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container || isResizing) return;
+    let timer: ReturnType<typeof setTimeout>;
     const handleResize = () => {
-      capturePageAnchor();
-      if (zoomMode === 'fit-width') calculateFitScale('fit-width');
-      else if (zoomMode === 'fit-page') calculateFitScale('fit-page');
-      else restorePageAnchor();
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (zoomMode === 'custom') {
+          capturePageAnchor();
+          restorePageAnchor();
+        } else {
+          calculateFitScale(zoomMode);
+        }
+      }, 150);
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [zoomMode, calculateFitScale, capturePageAnchor, restorePageAnchor]);
+    const observer = new ResizeObserver(handleResize);
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+      clearTimeout(timer);
+    };
+  }, [zoomMode, calculateFitScale, capturePageAnchor, restorePageAnchor, isResizing]);
 
   // 5. Page Navigation & Smooth Scrolling
   const scrollToPage = useCallback((pageNum: number, smooth: boolean = true) => {
@@ -933,7 +1018,8 @@ export default function CustomPDFViewer({
       const isFarJump = Math.abs(currentPageRef.current - pageNum) > 2;
       const behavior = smooth && !isFarJump ? 'smooth' : 'auto';
 
-      targetEl.scrollIntoView({
+      const scrollTarget = showPageLabels ? targetEl.parentElement ?? targetEl : targetEl;
+      scrollTarget.scrollIntoView({
         behavior,
         block: 'start'
       });
@@ -950,7 +1036,7 @@ export default function CustomPDFViewer({
         pendingScrollToPageRef.current = null;
       }, isFarJump ? 100 : 400);
     }
-  }, []);
+  }, [showPageLabels]);
 
   const handlePageInputSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1181,10 +1267,21 @@ export default function CustomPDFViewer({
     };
   };
 
+  const bookmarkCount = useMemo(() => {
+    const count = (items: OutlineItem[]): number =>
+      items.reduce((total, item) => total + 1 + (item.items ? count(item.items) : 0), 0);
+    return count(outline);
+  }, [outline]);
+
   // Bookmark tree toggle
-  const toggleExpand = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setExpandedKeys((prev) => {
+  const updateOutlineSearch = (query: string) => {
+    setOutlineSearch(query);
+    setCollapsedSearchBranches(new Set());
+  };
+
+  const toggleExpand = (id: string) => {
+    const updateKeys = searchingOutline ? setCollapsedSearchBranches : setExpandedKeys;
+    updateKeys((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -1195,7 +1292,7 @@ export default function CustomPDFViewer({
   // Filtered bookmarks
   const filteredOutline = useMemo(() => {
     if (!outlineSearch.trim()) return outline;
-    const q = outlineSearch.toLowerCase();
+    const q = outlineSearch.trim().toLowerCase();
 
     const filterItem = (item: OutlineItem): OutlineItem | null => {
       const matchSelf = item.title.toLowerCase().includes(q);
@@ -1214,54 +1311,32 @@ export default function CustomPDFViewer({
     return outline.map(filterItem).filter(Boolean) as OutlineItem[];
   }, [outline, outlineSearch]);
 
-  // Helper to parse clean Google-style outline labels
-  const parseBookmarkDisplay = useCallback((rawTitle: string, isFolder: boolean = false) => {
-    // 1. Table of Contents
-    if (rawTitle.toLowerCase().includes('case overview & table of contents')) {
-      return {
-        type: 'toc' as const,
-        docName: 'Case Overview & Table of Contents'
-      };
-    }
-
-    // 2. Root filing pack
-    if (rawTitle.toLowerCase().includes('case filings & evidence pack')) {
-      return {
-        type: 'root' as const,
-        docName: 'Case Filings & Evidence Pack'
-      };
-    }
-
-    // 3. Folder (Date or custom sub-bookmark folder)
-    const isFolderTitle =
-      isFolder ||
-      rawTitle.startsWith('📅') ||
-      rawTitle.startsWith('📁') ||
-      rawTitle.startsWith('📂') ||
-      rawTitle.toLowerCase().startsWith('date:');
-
-    if (isFolderTitle) {
-      const cleanFolder = rawTitle
-        .replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '')
-        .replace(/\s*\(Page\s*\d+\)\s*$/i, '')
-        .trim();
-      return {
-        type: 'date' as const,
-        docName: cleanFolder || 'Bookmark Folder'
-      };
-    }
-
-    // 4. Leaf Document
-    const isForm = rawTitle.includes('🏛️') || rawTitle.toLowerCase().includes('form');
-    const isPhoto = rawTitle.includes('🖼️') || rawTitle.toLowerCase().includes('photo');
-
-    // Strip emojis and trailing (Page X)
-    let clean = rawTitle
+  // Helper to parse clean document bookmark labels
+  const parseBookmarkDisplay = useCallback((rawTitle: string) => {
+    let clean = (rawTitle || '')
       .replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '')
       .replace(/\s*\(Page\s*\d+\)\s*$/i, '')
       .trim();
 
-    // Extract sequence number e.g. "4. Annexure 2 [The true copy...]"
+    if (clean.toLowerCase() === 'index' || clean.toLowerCase().includes('case overview')) {
+      return {
+        type: 'index' as const,
+        seqNumber: '',
+        docName: 'INDEX',
+        annexureText: ''
+      };
+    }
+
+    if (clean.toLowerCase().includes('case filings & evidence pack')) {
+      return {
+        type: 'pack' as const,
+        seqNumber: '',
+        docName: 'Case Filings & Evidence Pack',
+        annexureText: ''
+      };
+    }
+
+    // Extract sequence number e.g. "1. Orissa_High_Court_Petition_Template [Annexure 1]"
     const seqMatch = clean.match(/^(\d+)\.\s*(.*)$/);
     let seqNumber = '';
     let rest = clean;
@@ -1283,520 +1358,164 @@ export default function CustomPDFViewer({
       type: 'doc' as const,
       seqNumber,
       docName,
-      annexureText,
-      isForm,
-      isPhoto
+      annexureText
     };
   }, []);
 
-  // Outline Tree Item Component with Direct Drag & Drop, Inline Rename, Sub-Bookmark Creator & Quick Move
-  const renderOutlineItem = (item: OutlineItem) => {
-    const isRootFilingFolder = item.title.includes('Case Filings & Evidence Pack');
-    const isFolder =
-      !isRootFilingFolder &&
-      (Boolean(item.items && item.items.length > 0) ||
-        item.title.startsWith('📅') ||
-        item.title.startsWith('📁') ||
-        item.title.startsWith('📂') ||
-        item.title.toLowerCase().startsWith('date:') ||
-        customFolders.includes(item.fullPath || item.title));
+  const handleBookmarkDragOver = (event: React.DragEvent, parentId: string | null) => {
+    if (!draggedDocIds) return;
+    event.stopPropagation();
+    setDragOverTargetId(parentId);
+    if (parentId) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    }
+  };
 
-    const isDateFolder =
-      isFolder && (item.title.startsWith('📅') || item.title.toLowerCase().startsWith('date:'));
-    const isSubFolder = isFolder && !isDateFolder;
+  const handleBookmarkDrop = (event: React.DragEvent, parentId: string | null) => {
+    if (!draggedDocIds) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDragOverTargetId(null);
+    setDraggedDocIds(null);
+    if (parentId) handleSetMultipleParentDocuments(draggedDocIds, parentId);
+  };
 
-    // Clean path of this item for matching children
-    const myCleanPath = (item.fullPath || item.title)
-      .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-      .replace(/\s*\(Page\s*\d+\)\s*$/i, '')
-      .trim();
+  const renderOutlineItem = (item: OutlineItem, insideDraggedBranch: boolean) => {
+    const hasChildren = Boolean(item.items && item.items.length > 0);
+    const isExpanded = searchingOutline ? !collapsedSearchBranches.has(item.id) : expandedKeys.has(item.id);
 
-    // Any empty custom sub-folders nested inside this folder
-    const matchingCustomSubFolders = isFolder
-      ? customFolders.filter((cf) => {
-          const parent = cf.includes(' / ') ? cf.substring(0, cf.lastIndexOf(' / ')).trim() : '';
-          return (
-            parent === myCleanPath &&
-            !item.items?.some((ch) => (ch.fullPath || ch.title).includes(cf.split(' / ').pop()!))
-          );
-        })
-      : [];
+    const parsed = parseBookmarkDisplay(item.title);
+    const matchingDoc = parsed.type === 'doc' ? getFilingItemForOutline(item) : null;
+    const inDraggedBranch = insideDraggedBranch || Boolean(matchingDoc && draggedDocIds?.includes(matchingDoc.id));
+    const parentId = parsed.type === 'index' ? 'INDEX' : matchingDoc?.id;
+    const dropParentId = inDraggedBranch ? null : parentId ?? null;
+    const isDropTarget = Boolean(dropParentId && dragOverTargetId === dropParentId);
+    const isSelected = Boolean(matchingDoc && selectedDocIds.has(matchingDoc.id));
 
-    const hasChildren = Boolean((item.items && item.items.length > 0) || matchingCustomSubFolders.length > 0);
-    const isExpanded = expandedKeys.has(item.id);
-    const isCurrentPage = item.pageNumber === currentPage;
-    const targetKey = item.fullPath || item.title;
-    const isDropTarget = dragOverFolder === targetKey;
+    // Can this item be dragged? Any document item
+    const isDraggable = Boolean(caseId && matchingDoc);
+    const startPage = item.pageNumber;
+    const endPage = isMasterPdf && startPage && matchingDoc?.start_page === startPage &&
+      Number.isInteger(matchingDoc.end_page) && matchingDoc.end_page > startPage && matchingDoc.end_page <= numPages
+      ? matchingDoc.end_page : startPage;
+    const isCurrentPage = startPage !== null && endPage !== null && currentPage >= startPage && currentPage <= endPage;
 
-    const parsed = parseBookmarkDisplay(item.title, isFolder);
-    const isToc = parsed.type === 'toc';
-    const isBookmarkNode = isRootFilingFolder || isFolder || isToc;
-
-    // Is this a leaf document?
-    const isLeafDocument = !isBookmarkNode;
-    const matchingDoc = isLeafDocument ? getFilingItemForOutline(item) : null;
-    const isQuickMoveOpen = Boolean(matchingDoc && quickMoveMenuDocId === matchingDoc.id);
+    // Styling properties for this bookmark
+    const docStyles = getDocStyles(matchingDoc?.id, matchingDoc);
+    const isDocBold = matchingDoc ? Boolean(docStyles.bold) : item.bold;
+    const isDocItalic = matchingDoc ? Boolean(docStyles.italic) : item.italic;
+    const isDocUnderline = Boolean(docStyles.underline);
 
     return (
-      <div key={item.id} className="select-none text-xs relative group/item">
+      <li key={item.id} className="min-w-0">
         <div
-          draggable={Boolean(caseId && isLeafDocument && matchingDoc)}
+          draggable={isDraggable}
           onDragStart={(e) => {
             if (matchingDoc) {
-              e.dataTransfer.setData('text/plain', matchingDoc.id);
+              const isItemInSelection = selectedDocIds.has(matchingDoc.id);
+              const draggingItemIds =
+                isItemInSelection && selectedDocIds.size > 1
+                  ? Array.from(selectedDocIds)
+                  : [matchingDoc.id];
+
+              e.dataTransfer.setData('text/plain', JSON.stringify(draggingItemIds));
               e.dataTransfer.effectAllowed = 'move';
-              setDraggedDoc({ id: matchingDoc.id, title: item.title });
+              setDraggedDocIds(draggingItemIds);
             }
           }}
           onDragEnd={() => {
-            setDraggedDoc(null);
-            setDragOverFolder(null);
+            setDraggedDocIds(null);
+            setDragOverTargetId(null);
           }}
-          onDragOver={(e) => {
-            if (draggedDoc && (isFolder || isRootFilingFolder)) {
+          onDragOver={(event) => handleBookmarkDragOver(event, dropParentId)}
+          onDrop={(event) => handleBookmarkDrop(event, dropParentId)}
+          onContextMenu={(e) => handleBookmarkContextMenu(e, item, matchingDoc, parsed)}
+          onClick={(e) => {
+            // Cmd / Ctrl click toggles multi-selection
+            if (matchingDoc && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               e.stopPropagation();
-              if (dragOverFolder !== targetKey) {
-                setDragOverFolder(targetKey);
-              }
+              toggleSelectDoc(matchingDoc.id);
+              return;
             }
-          }}
-          onDragLeave={(e) => {
-            if (dragOverFolder === targetKey) {
-              setDragOverFolder(null);
-            }
-          }}
-          onDrop={(e) => {
-            if (isFolder || isRootFilingFolder) {
-              e.preventDefault();
-              e.stopPropagation();
-              const docId = e.dataTransfer.getData('text/plain') || draggedDoc?.id;
-              if (docId) {
-                handleMoveItemToFolder(docId, isRootFilingFolder ? 'NONE' : targetKey);
-              }
-            }
-          }}
-          onClick={() => {
-            if (editingFolderId === item.id) return;
+
             if (item.pageNumber) {
               scrollToPage(item.pageNumber);
             } else if (hasChildren) {
-              setExpandedKeys((prev) => {
-                const next = new Set(prev);
-                if (next.has(item.id)) next.delete(item.id);
-                else next.add(item.id);
-                return next;
-              });
+              toggleExpand(item.id);
             }
           }}
-          className={`flex items-center gap-2 py-1 px-2 mx-1 rounded-md cursor-pointer transition-colors ${
-            isDropTarget
-              ? 'bg-[#630515]/10 ring-2 ring-[#630515] font-bold'
-              : isCurrentPage
-                ? 'bg-zinc-100 text-black font-semibold'
-                : 'text-black hover:bg-zinc-50'
+          className={`group/row flex min-h-6 items-start gap-1 px-1 py-0.5 text-[13px] text-slate-900 cursor-pointer ${
+            isDropTarget ? 'bg-blue-100 outline-1 -outline-offset-1 outline-blue-600'
+              : isSelected ? 'bg-blue-100'
+              : isCurrentPage ? 'bg-sky-100 outline-1 -outline-offset-1 outline-sky-300'
+              : 'hover:bg-slate-100'
           }`}
-          style={{ paddingLeft: `${Math.max(6, item.level * 14 + 6)}px` }}
         >
-          {/* Grip Icon for draggable documents */}
-          {caseId && isLeafDocument && matchingDoc && (
-            <div
-              className="w-3.5 h-3.5 flex items-center justify-center text-zinc-400 opacity-0 group-hover/item:opacity-100 hover:text-black cursor-grab active:cursor-grabbing shrink-0 transition-opacity"
-              title="Drag and drop to move"
-            >
-              <GripVertical className="w-3 h-3 text-black" />
-            </div>
-          )}
-
-          {/* Chevron for expand/collapse */}
           {hasChildren ? (
             <button
-              onClick={(e) => toggleExpand(item.id, e)}
-              className="w-4 h-4 flex items-center justify-center rounded hover:bg-zinc-200 text-[#630515] shrink-0 transition-transform"
-            >
-              {isExpanded ? (
-                <ChevronDown className="w-3.5 h-3.5 text-[#630515]" />
-              ) : (
-                <ChevronRight className="w-3.5 h-3.5 text-[#630515]" />
-              )}
-            </button>
-          ) : !isLeafDocument ? (
-            <span className="w-4 shrink-0" />
-          ) : null}
-
-          {/* Icons: Bookmark & Sub-Bookmark in #630515, Documents in black */}
-          {isToc ? (
-            <Bookmark className="w-4 h-4 text-[#630515] shrink-0" />
-          ) : isRootFilingFolder ? (
-            isExpanded ? (
-              <FolderOpen className="w-4 h-4 text-[#630515] shrink-0" />
-            ) : (
-              <Folder className="w-4 h-4 text-[#630515] shrink-0" />
-            )
-          ) : isDateFolder ? (
-            <Calendar className="w-4 h-4 text-[#630515] shrink-0" />
-          ) : isSubFolder ? (
-            <Folder className="w-4 h-4 text-[#630515] shrink-0" />
-          ) : (
-            <FileText className="w-4 h-4 text-black shrink-0" />
-          )}
-
-          {/* Title or Inline Edit Form */}
-          {editingFolderId === item.id ? (
-            <div
-              className="flex items-center gap-1 flex-1 min-w-0"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <input
-                type="text"
-                autoFocus
-                value={editingFolderVal}
-                onChange={(e) => setEditingFolderVal(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    saveFolderRename(item);
-                  } else if (e.key === 'Escape') {
-                    setEditingFolderId(null);
-                  }
-                }}
-                className="w-full text-xs font-semibold px-2 py-1 bg-white border border-[#630515] rounded text-[#630515] outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => saveFolderRename(item)}
-                className="p-1 rounded text-[#630515] hover:bg-[#630515]/10 transition-colors shrink-0"
-                title="Save name"
-              >
-                <Check className="w-3.5 h-3.5 text-[#630515]" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditingFolderId(null)}
-                className="p-1 rounded text-zinc-500 hover:text-black hover:bg-zinc-200 transition-colors shrink-0"
-                title="Cancel"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            <div
-              onDoubleClick={(e) => {
-                if (caseId && isFolder) {
-                  e.stopPropagation();
-                  setEditingFolderId(item.id);
-                  const nodeTitle =
-                    (item.fullPath ? item.fullPath.split(' / ').pop() : item.title) || item.title;
-                  setEditingFolderVal(
-                    nodeTitle
-                      .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-                      .trim()
-                  );
-                }
+              type="button"
+              aria-expanded={isExpanded}
+              aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${parsed.docName}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleExpand(item.id);
               }}
-              className="flex flex-col min-w-0 flex-1 leading-snug"
+              className="flex size-5 shrink-0 items-center justify-center text-slate-700 hover:text-blue-700"
             >
-              <div className="flex items-center gap-1.5 min-w-0">
-                {parsed.seqNumber && (
-                  <span className="text-xs font-bold font-mono shrink-0 text-black">
-                    {parsed.seqNumber}.
-                  </span>
-                )}
-                <span
-                  className={`text-xs tracking-tight truncate ${
-                    isBookmarkNode
-                      ? 'font-bold text-[#630515]'
-                      : 'font-semibold text-black'
-                  }`}
-                >
-                  {parsed.docName}
-                </span>
-                {isFolder && (item.items || matchingCustomSubFolders.length > 0) && (
-                  <span className="text-[11px] text-[#630515] font-semibold font-mono shrink-0">
-                    ({(item.items?.length || 0) + matchingCustomSubFolders.length})
-                  </span>
-                )}
-              </div>
-              {parsed.annexureText && (
-                <span
-                  className="text-xs text-black font-normal truncate block text-left mt-0.5 tracking-tight"
-                  title={parsed.annexureText}
-                >
-                  [{parsed.annexureText}]
-                </span>
-              )}
-            </div>
-          )}
+              <span aria-hidden="true" className="flex size-3 items-center justify-center rounded-xs border border-slate-400 bg-white font-mono leading-none">
+                {isExpanded ? '−' : '+'}
+              </span>
+            </button>
+          ) : <span aria-hidden="true" className="w-5 shrink-0" />}
 
-          {/* Drop target badge */}
-          {isDropTarget && (
-            <span className="text-[10px] bg-[#630515] text-white px-2 py-0.5 rounded font-medium shrink-0">
-              {isRootFilingFolder ? 'Drop here (No Sub-Bookmark)' : 'Drop here'}
+          <span className="relative flex h-5 w-4 shrink-0 items-center justify-center">
+            <FileText aria-hidden="true" className="size-3.5 text-sky-700" />
+            {matchingDoc && (
+              <button
+                type="button"
+                aria-label={`Select ${parsed.docName}`}
+                aria-pressed={isSelected}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleSelectDoc(matchingDoc.id);
+                }}
+                className={`absolute inset-x-0 top-0.5 flex size-4 items-center justify-center rounded-xs border focus-visible:opacity-100 ${
+                  isSelected ? 'border-blue-700 bg-blue-700 text-white'
+                    : `border-slate-400 bg-white ${selectedDocIds.size ? '' : 'opacity-0 group-hover/row:opacity-100'}`
+                }`}
+              >
+                {isSelected && <Check className="size-3" />}
+              </button>
+            )}
+          </span>
+
+          <button
+            type="button"
+            aria-current={isCurrentPage ? 'location' : undefined}
+            className="flex flex-1 min-w-0 items-baseline gap-2 text-left leading-5"
+          >
+            <span className={`flex-1 min-w-0 [overflow-wrap:anywhere] ${
+              isDocBold ? 'font-bold' : 'font-normal'
+            } ${isDocItalic ? 'italic' : ''} ${isDocUnderline ? 'underline underline-offset-2' : ''}`}>
+              {parsed.seqNumber && `${parsed.seqNumber}. `}{parsed.docName}
+              {parsed.annexureText && <span className="text-slate-600"> [{parsed.annexureText}]</span>}
             </span>
-          )}
-
-          {/* Action on Folder Hover: Add Sub-Bookmark (+), Rename (Edit2), Delete (Trash2) */}
-          {caseId && isFolder && editingFolderId !== item.id && (
-            <div className="opacity-0 group-hover/item:opacity-100 flex items-center gap-1 shrink-0 transition-opacity">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setAddingSubFolderParent(addingSubFolderParent === item.id ? null : item.id);
-                  setNewSubFolderVal('');
-                  setExpandedKeys((prev) => new Set(prev).add(item.id));
-                }}
-                className="p-1 text-[#630515] hover:bg-[#630515]/10 rounded transition-colors"
-                title="Add sub-bookmark inside this folder"
-              >
-                <Plus className="w-3 h-3 text-[#630515] stroke-[2.5]" />
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setEditingFolderId(item.id);
-                  const nodeTitle =
-                    (item.fullPath ? item.fullPath.split(' / ').pop() : item.title) || item.title;
-                  setEditingFolderVal(
-                    nodeTitle
-                      .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-                      .trim()
-                  );
-                }}
-                className="p-1 text-[#630515] hover:bg-[#630515]/10 rounded transition-colors"
-                title="Rename bookmark folder"
-              >
-                <Edit2 className="w-3 h-3 text-[#630515]" />
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const collectChildIds = (it: OutlineItem): string[] => {
-                    const ids: string[] = [];
-                    const match = getFilingItemForOutline(it);
-                    if (match?.id) ids.push(match.id);
-                    if (it.items) it.items.forEach((child) => ids.push(...collectChildIds(child)));
-                    return ids;
-                  };
-                  const childIds = collectChildIds(item);
-                  handleDeleteFolder(item.fullPath || item.title, childIds);
-                }}
-                className="p-1 text-[#630515] hover:text-red-700 hover:bg-red-50 rounded transition-colors"
-                title="Delete bookmark folder"
-              >
-                <Trash2 className="w-3 h-3" />
-              </button>
-            </div>
-          )}
-
-          {/* Action on Document Leaf Hover: Simple Move button */}
-          {caseId && isLeafDocument && matchingDoc && (
-            <div className="opacity-0 group-hover/item:opacity-100 flex items-center shrink-0 transition-opacity">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setQuickMoveMenuDocId(
-                    quickMoveMenuDocId === matchingDoc.id ? null : matchingDoc.id
-                  );
-                }}
-                className="px-2 py-0.5 text-[10px] font-medium text-black bg-white hover:bg-zinc-100 border border-zinc-300 rounded shadow-2xs transition-colors"
-                title="Move document into another Date Sub-Bookmark"
-              >
-                Move
-              </button>
-            </div>
-          )}
-
-          {/* Simple Page Badge */}
-          {item.pageNumber && (
-            <span className="text-[11px] font-mono font-medium px-1.5 py-0.5 rounded bg-zinc-100 text-black border border-zinc-200 shrink-0">
-              p. {item.pageNumber}
-            </span>
-          )}
+            {startPage !== null && (
+              <span className="shrink-0 text-[11px] tabular-nums text-slate-600">
+                <span className="sr-only">{endPage === startPage ? 'Page ' : 'Pages '}</span>
+                ({startPage}{endPage !== startPage && `–${endPage}`})
+              </span>
+            )}
+          </button>
         </div>
-
-        {/* Inline Sub-Bookmark Creator under this folder */}
-        {addingSubFolderParent === item.id && (
-          <div
-            className="my-1.5 ml-6 mr-1 p-2.5 bg-[#630515]/5 border border-[#630515]/20 rounded-lg space-y-1.5 animate-in fade-in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-[#630515] flex items-center gap-1">
-                <FolderPlus className="w-3.5 h-3.5 text-[#630515]" />
-                Add sub-bookmark under &quot;{parsed.docName}&quot;
-              </span>
-              <button
-                type="button"
-                onClick={() => setAddingSubFolderParent(null)}
-                className="text-zinc-400 hover:text-[#630515] p-0.5 rounded"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                autoFocus
-                placeholder="e.g. Pleadings, Annexures, Evidence..."
-                value={newSubFolderVal}
-                onChange={(e) => setNewSubFolderVal(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleCreateNestedFolder(item);
-                  if (e.key === 'Escape') setAddingSubFolderParent(null);
-                }}
-                className="flex-1 text-xs px-2.5 py-1 bg-white border border-zinc-300 rounded text-black placeholder:text-zinc-400 outline-none focus:border-[#630515] font-medium"
-              />
-              <button
-                type="button"
-                onClick={() => handleCreateNestedFolder(item)}
-                disabled={!newSubFolderVal.trim()}
-                className="px-2.5 py-1 text-xs font-semibold bg-[#630515] text-white rounded hover:bg-[#4d0410] disabled:opacity-40 transition-colors shadow-2xs active:scale-95"
-              >
-                Add
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Quick Move Dropdown Popover */}
-        {isQuickMoveOpen && matchingDoc && (
-          <div
-            className="my-1 ml-6 p-2 bg-white rounded-xl shadow-lg border border-zinc-200 z-30 animate-in fade-in space-y-1"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-1 border-b border-zinc-100">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-black">
-                Move Document:
-              </span>
-              <button
-                type="button"
-                onClick={() => setQuickMoveMenuDocId(null)}
-                className="text-black hover:text-zinc-600 p-0.5"
-              >
-                <X className="w-3 h-3 text-black" />
-              </button>
-            </div>
-            <div className="max-h-52 overflow-y-auto space-y-0.5 custom-scrollbar">
-              {/* Option: No Sub-Bookmark (Direct under Case Filings root) */}
-              <button
-                type="button"
-                onClick={() => handleMoveItemToFolder(matchingDoc.id, 'NONE')}
-                className="w-full text-left px-2 py-1.5 text-xs font-semibold text-black hover:bg-zinc-100 rounded-lg transition-colors flex items-center gap-2 border border-zinc-200"
-                title="Remove from any sub-bookmark folder and place directly under Case Filings"
-              >
-                <Folder className="w-3.5 h-3.5 text-black shrink-0" />
-                <div className="flex flex-col min-w-0">
-                  <span className="truncate font-bold text-black">No Sub-Bookmark</span>
-                  <span className="text-[10px] text-zinc-600 font-normal">
-                    Directly under Case Filings root
-                  </span>
-                </div>
-              </button>
-
-              <div className="my-1 border-t border-zinc-100" />
-              <div className="text-[9px] font-bold uppercase tracking-wider text-[#630515] px-1 pb-0.5">
-                Sub-Bookmarks:
-              </div>
-
-              {allFolderTitles.map((fTitle) => {
-                const parts = fTitle.split(' / ');
-                const isNested = parts.length > 1;
-                const leafName = parts[parts.length - 1];
-                const parentName = parts.slice(0, -1).join(' / ');
-                return (
-                  <button
-                    key={fTitle}
-                    type="button"
-                    onClick={() => handleMoveItemToFolder(matchingDoc.id, fTitle)}
-                    style={{ paddingLeft: `${Math.max(8, (parts.length - 1) * 14 + 8)}px` }}
-                    className="w-full text-left py-1 pr-2 text-xs font-semibold text-black hover:bg-[#630515]/5 rounded-lg transition-colors flex items-center gap-1.5"
-                  >
-                    {isNested ? (
-                      <Folder className="w-3 h-3 text-[#630515] shrink-0" />
-                    ) : (
-                      <Calendar className="w-3 h-3 text-[#630515] shrink-0" />
-                    )}
-                    <span className="truncate text-black">
-                      {isNested ? `↳ ${leafName}` : fTitle}
-                    </span>
-                    {isNested && (
-                      <span className="text-[10px] text-zinc-500 font-normal shrink-0 truncate ml-auto">
-                        ({parentName})
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-              <div className="my-1 border-t border-zinc-100" />
-              <button
-                type="button"
-                onClick={() => handleMoveItemToFolder(matchingDoc.id, '')}
-                className="w-full text-left px-2 py-1 text-xs font-semibold text-black hover:bg-zinc-100 rounded-lg transition-colors"
-              >
-                Reset to Auto Date Grouping
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Children items with simple hierarchy guide line */}
         {hasChildren && isExpanded && (
-          <div className="ml-3 pl-2 border-l border-zinc-200 space-y-0.5 my-0.5">
-            {/* Any empty custom sub-folders nested inside this folder */}
-            {matchingCustomSubFolders.map((cf) => {
-              const subTitle = cf.split(' / ').pop()!;
-              const isDropTarget = dragOverFolder === cf;
-              return (
-                <div
-                  key={cf}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (dragOverFolder !== cf) setDragOverFolder(cf);
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverFolder === cf) setDragOverFolder(null);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const docId = e.dataTransfer.getData('text/plain') || draggedDoc?.id;
-                    if (docId) handleMoveItemToFolder(docId, cf);
-                  }}
-                  className={`my-1 p-1.5 rounded-lg border border-dashed transition-all flex items-center justify-between gap-2 ${
-                    isDropTarget
-                      ? 'bg-[#630515]/10 ring-2 ring-[#630515] border-[#630515]'
-                      : 'bg-[#630515]/5 border-[#630515]/30 hover:bg-[#630515]/10 text-[#630515]'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Folder className="w-3.5 h-3.5 text-[#630515] shrink-0" />
-                    <span className="text-xs font-semibold text-[#630515] truncate">{subTitle}</span>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <span className="text-[10px] font-semibold text-[#630515] bg-white border border-[#630515]/30 px-1.5 py-0.5 rounded shadow-2xs">
-                      Drop file here
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setCustomFolders((prev) => prev.filter((f) => f !== cf))}
-                      className="p-1 text-zinc-400 hover:text-red-700 rounded"
-                      title="Remove empty sub-bookmark"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-            {item.items && item.items.map(renderOutlineItem)}
-          </div>
+          <ul className="ml-3.5 border-l border-dotted border-slate-300">
+            {item.items?.map(child => renderOutlineItem(child, inDraggedBranch))}
+          </ul>
         )}
-      </div>
+      </li>
     );
   };
 
@@ -2016,7 +1735,7 @@ export default function CustomPDFViewer({
           {/* Download */}
           <button
             onClick={onDownload || (() => window.open(url, '_blank'))}
-            className="p-1.5 rounded-lg bg-[#0e2340] text-white hover:opacity-90 shadow-xs transition-opacity flex items-center gap-1 text-[11px] font-semibold px-2.5"
+            className="p-1.5 rounded-lg bg-[#0e2340] advocate:bg-advocate-brand text-white hover:opacity-90 shadow-xs transition-opacity flex items-center gap-1 text-[11px] font-semibold px-2.5"
             title="Download PDF"
           >
             <Download className="w-3.5 h-3.5" />
@@ -2162,7 +1881,7 @@ export default function CustomPDFViewer({
                     <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
                       activeTab === 'outline' ? 'bg-zinc-200 text-black' : 'bg-zinc-100 text-zinc-600'
                     }`}>
-                      {outline.length}
+                      {bookmarkCount}
                     </span>
                   )}
                 </button>
@@ -2232,123 +1951,27 @@ export default function CustomPDFViewer({
             {/* Tab 1: Bookmarks / Outline Tree */}
             {activeTab === 'outline' && (
               <div className="flex-1 min-h-0 flex flex-col bg-white overflow-hidden">
-                {/* Bookmarks Search / Filter Bar & Sub-Bookmark Creator */}
+                {/* Bookmarks Search / Filter Bar */}
                 <div className="px-3 py-2 border-b border-zinc-200 bg-white shrink-0 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1 flex items-center">
-                      <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 pointer-events-none" />
-                      <input
-                        type="text"
-                        placeholder="Search bookmarks..."
-                        value={outlineSearch}
-                        onChange={(e) => setOutlineSearch(e.target.value)}
-                        className="w-full text-xs pl-8 pr-7 py-1.5 bg-white border border-zinc-300 rounded-lg text-black placeholder:text-zinc-400 focus:outline-none focus:border-black focus:ring-1 focus:ring-black transition-all font-medium"
-                      />
-                      {outlineSearch && (
-                        <button
-                          onClick={() => setOutlineSearch('')}
-                          className="absolute right-2 text-zinc-400 hover:text-black"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                    {caseId && (
+                  <div className="relative flex items-center">
+                    <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      placeholder="Search bookmarks..."
+                      value={outlineSearch}
+                      onChange={(e) => updateOutlineSearch(e.target.value)}
+                      className="w-full text-xs pl-8 pr-7 py-1.5 bg-white border border-zinc-300 rounded-lg text-black placeholder:text-zinc-400 focus:outline-none focus:border-black focus:ring-1 focus:ring-black transition-all font-medium"
+                    />
+                    {outlineSearch && (
                       <button
-                        type="button"
-                        onClick={() => setIsAddingFolder((prev) => !prev)}
-                        className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-2xs active:scale-95 ${
-                          isAddingFolder
-                            ? 'bg-[#630515] text-white'
-                            : 'bg-white hover:bg-[#630515]/5 text-[#630515] border border-[#630515]/30'
-                        }`}
-                        title="Create a new Date Sub-Bookmark folder directly in the bookmark tree"
+                        aria-label="Clear bookmark search"
+                        onClick={() => updateOutlineSearch('')}
+                        className="absolute right-2 text-zinc-400 hover:text-black"
                       >
-                        <Plus className="w-3.5 h-3.5 text-current" />
-                        <span>Sub-Bookmark</span>
+                        <X className="w-3 h-3" />
                       </button>
                     )}
                   </div>
-
-                  {/* Inline Add Sub-Bookmark Bar */}
-                  {isAddingFolder && (
-                    <div className="p-3 bg-[#630515]/5 border border-[#630515]/20 rounded-xl space-y-2 animate-in fade-in shadow-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold text-[#630515] flex items-center gap-1.5">
-                          <FolderPlus className="w-3.5 h-3.5 text-[#630515]" />
-                          New Sub-Bookmark Folder
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsAddingFolder(false);
-                            setParentFolderSelection('');
-                          }}
-                          className="text-zinc-400 hover:text-black p-0.5 rounded"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      {allFolderTitles.length > 0 && (
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold uppercase tracking-wider text-black block">
-                            Nest Under Parent (Optional):
-                          </label>
-                          <select
-                            value={parentFolderSelection}
-                            onChange={(e) => setParentFolderSelection(e.target.value)}
-                            className="w-full text-xs px-2.5 py-1.5 bg-white border border-zinc-300 rounded-lg text-black outline-none font-medium focus:border-[#630515]"
-                          >
-                            <option value="">📁 Case Filings & Evidence Pack (Root level)</option>
-                            {allFolderTitles.map((fTitle) => {
-                              const depth = fTitle.split('/').length - 1;
-                              return (
-                                <option key={fTitle} value={fTitle}>
-                                  {'\u00A0\u00A0'.repeat(depth)}↳ Sub-bookmark in: {fTitle}
-                                </option>
-                              );
-                            })}
-                          </select>
-                        </div>
-                      )}
-
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="text"
-                          autoFocus
-                          placeholder={
-                            parentFolderSelection
-                              ? `Sub-bookmark name in "${parentFolderSelection.split('/').pop()?.trim()}"...`
-                              : "e.g. Order Dated 07.12.2024, Pleadings..."
-                          }
-                          value={newFolderVal}
-                          onChange={(e) => setNewFolderVal(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') handleCreateNewFolder();
-                            if (e.key === 'Escape') {
-                              setIsAddingFolder(false);
-                              setParentFolderSelection('');
-                            }
-                          }}
-                          className="flex-1 text-xs px-3 py-1.5 bg-white border border-zinc-300 rounded-lg text-black placeholder:text-zinc-400 outline-none focus:border-[#630515] font-medium"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleCreateNewFolder}
-                          disabled={!newFolderVal.trim()}
-                          className="px-3.5 py-1.5 text-xs font-semibold bg-[#630515] text-white rounded-lg hover:bg-[#4d0410] disabled:opacity-40 transition-colors shadow-xs active:scale-95"
-                        >
-                          Add
-                        </button>
-                      </div>
-                      <span className="text-[10px] text-zinc-500 block leading-tight">
-                        {parentFolderSelection
-                          ? `Creates a sub-bookmark nested inside "${parentFolderSelection}". Drag or move files into it.`
-                          : "Type folder name or date, click Add, then drag or move files into it."}
-                      </span>
-                    </div>
-                  )}
 
                   {/* Real-time PDF recompilation banner */}
                   {isUpdatingBookmarks && (
@@ -2359,100 +1982,145 @@ export default function CustomPDFViewer({
                   )}
                 </div>
 
-                {/* Bookmark Items List (Independently scrollable!) */}
-                <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-0.5 custom-scrollbar">
-                  {/* Empty Custom Folders Waiting for Files (Top level or unattached) */}
-                  {customFolders
-                    .filter((cf) => {
-                      const parent = cf.includes(' / ') ? cf.substring(0, cf.lastIndexOf(' / ')).trim() : '';
-                      const parentExistsInTree =
-                        parent &&
-                        outline.some(function check(it): boolean {
-                          const itPath = (it.fullPath || it.title)
-                            .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-                            .replace(/\s*\(Page\s*\d+\)\s*$/i, '')
-                            .trim();
-                          return itPath === parent || Boolean(it.items && it.items.some(check));
-                        });
-                      if (parentExistsInTree) return false;
+                {/* Multi-Select Floating Bulk Action Bar */}
+                {selectedDocIds.size > 0 && (
+                  <div className="mx-2 my-1.5 p-2 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/90 rounded-xl shadow-xs animate-in fade-in slide-in-from-top-1 duration-150 flex flex-col gap-1.5 shrink-0">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold">
+                          {selectedDocIds.size}
+                        </span>
+                        <span className="text-xs font-bold text-slate-800">
+                          {selectedDocIds.size === 1 ? '1 file selected' : `${selectedDocIds.size} files selected`}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={clearSelectedDocs}
+                        className="text-[11px] font-medium text-slate-500 hover:text-slate-800 hover:bg-white/80 px-1.5 py-0.5 rounded transition-colors"
+                      >
+                        Deselect
+                      </button>
+                    </div>
 
-                      return !outline.some(function checkSelf(it): boolean {
-                        const itPath = (it.fullPath || it.title)
-                          .replace(/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]\s*/gu, '')
-                          .replace(/\s*\(Page\s*\d+\)\s*$/i, '')
-                          .trim();
-                        return itPath === cf || Boolean(it.items && it.items.some(checkSelf));
-                      });
-                    })
-                    .map((cf) => {
-                      const isDropTarget = dragOverFolder === cf;
-                      const isNested = cf.includes(' / ');
-                      const parts = cf.split(' / ');
-                      const leaf = parts[parts.length - 1];
-                      const parent = parts.slice(0, -1).join(' / ');
-                      return (
-                        <div
-                          key={cf}
-                          onDragOver={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            if (dragOverFolder !== cf) setDragOverFolder(cf);
-                          }}
-                          onDragLeave={() => {
-                            if (dragOverFolder === cf) setDragOverFolder(null);
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            const docId = e.dataTransfer.getData('text/plain') || draggedDoc?.id;
-                            if (docId) handleMoveItemToFolder(docId, cf);
-                          }}
-                          className={`my-1 mx-1.5 p-2 rounded-lg border border-dashed transition-all flex items-center justify-between gap-2 ${
-                            isDropTarget
-                              ? 'bg-[#630515]/10 ring-2 ring-[#630515] border-[#630515]'
-                              : 'bg-[#630515]/5 border-[#630515]/30 hover:bg-[#630515]/10 text-[#630515]'
-                          }`}
+                    {/* Actions: Nest Under, Top-Level, Styles */}
+                    <div className="flex items-center gap-1 pt-1 border-t border-blue-100 flex-wrap">
+                      {/* Nest Under Button */}
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setIsBulkNestOpen((prev) => !prev)}
+                          className="px-2 py-1 bg-blue-600 advocate:advocate-action hover:bg-blue-700 text-white text-[11px] font-semibold rounded-lg shadow-2xs flex items-center gap-1 transition-colors"
+                          title="Add all selected files under one document"
                         >
-                          <div className="flex items-center gap-2 min-w-0">
-                            {isNested ? (
-                              <Folder className="w-4 h-4 text-[#630515] shrink-0" />
-                            ) : (
-                              <Calendar className="w-4 h-4 text-[#630515] shrink-0" />
-                            )}
-                            <div className="flex flex-col min-w-0">
-                              <span className="text-xs font-semibold text-[#630515] truncate">{leaf}</span>
-                              {isNested && (
-                                <span className="text-[10px] text-zinc-500 truncate">
-                                  under {parent}
-                                </span>
-                              )}
+                          <FolderInput className="w-3.5 h-3.5" />
+                          <span>Nest Under...</span>
+                          <ChevronDown className="w-3 h-3 ml-0.5" />
+                        </button>
+
+                        {/* Dropdown list of target documents */}
+                        {isBulkNestOpen && (
+                          <div
+                            className="absolute left-0 top-full mt-1 w-64 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 animate-in fade-in zoom-in-95 max-h-60 overflow-y-auto custom-scrollbar"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100">
+                              Choose Parent Document:
                             </div>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <span className="text-[10px] font-semibold text-[#630515] bg-white border border-[#630515]/30 px-2 py-0.5 rounded shadow-2xs">
-                              Drop file here
-                            </span>
+
+                            {/* Option: INDEX */}
                             <button
                               type="button"
-                              onClick={() => setCustomFolders((prev) => prev.filter((f) => f !== cf))}
-                              className="p-1 text-zinc-400 hover:text-red-600 rounded"
-                              title="Remove empty folder"
+                              onClick={() => handleSetMultipleParentDocuments(Array.from(selectedDocIds), 'INDEX')}
+                              className="w-full text-left px-2.5 py-1.5 text-xs text-slate-700 hover:bg-blue-50 flex items-center gap-2 transition-colors font-medium"
                             >
-                              <X className="w-3 h-3" />
+                              <FileText className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                              <span>INDEX (Case Overview)</span>
                             </button>
-                          </div>
-                        </div>
-                      );
-                    })}
 
+                            {/* Other document targets */}
+                            {filingItems
+                              .filter((fi) => !selectedDocIds.has(fi.id))
+                              .map((fi, idx) => (
+                                <button
+                                  key={fi.id}
+                                  type="button"
+                                  onClick={() => handleSetMultipleParentDocuments(Array.from(selectedDocIds), fi.id)}
+                                  className="w-full text-left px-2.5 py-1.5 text-xs text-slate-700 hover:bg-blue-50 flex items-center gap-2 transition-colors"
+                                >
+                                  <FileText className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                  <span className="truncate">
+                                    {idx + 1}. {fi.title} {fi.annexure ? `[${fi.annexure}]` : ''}
+                                  </span>
+                                </button>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Make Top-Level */}
+                      <button
+                        type="button"
+                        onClick={() => handleSetMultipleParentDocuments(Array.from(selectedDocIds), 'NONE')}
+                        className="px-2 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold rounded-lg shadow-2xs transition-colors"
+                        title="Make all selected files Top-Level (no parent)"
+                      >
+                        Top-Level
+                      </button>
+
+                      {/* Bulk Bold */}
+                      <button
+                        type="button"
+                        onClick={() => handleBulkToggleStyle(Array.from(selectedDocIds), 'bold')}
+                        className="p-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg shadow-2xs transition-colors font-bold text-xs w-6 h-6 flex items-center justify-center"
+                        title="Bold selected bookmarks"
+                      >
+                        <Bold className="w-3 h-3" />
+                      </button>
+
+                      {/* Bulk Italic */}
+                      <button
+                        type="button"
+                        onClick={() => handleBulkToggleStyle(Array.from(selectedDocIds), 'italic')}
+                        className="p-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg shadow-2xs transition-colors italic text-xs w-6 h-6 flex items-center justify-center"
+                        title="Italicize selected bookmarks"
+                      >
+                        <Italic className="w-3 h-3" />
+                      </button>
+
+                      {/* Bulk Underline */}
+                      <button
+                        type="button"
+                        onClick={() => handleBulkToggleStyle(Array.from(selectedDocIds), 'underline')}
+                        className="p-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg shadow-2xs transition-colors underline text-xs w-6 h-6 flex items-center justify-center"
+                        title="Underline selected bookmarks"
+                      >
+                        <Underline className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div
+                  className={`flex-1 min-h-0 overflow-y-auto px-1.5 py-2 custom-scrollbar ${dragOverTargetId === 'NONE' ? 'ring-1 ring-inset ring-blue-400' : ''}`}
+                  onDragOver={(event) => handleBookmarkDragOver(event, 'NONE')}
+                  onDrop={(event) => handleBookmarkDrop(event, 'NONE')}
+                  onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                      setDragOverTargetId(null);
+                    }
+                  }}
+                >
                   {filteredOutline.length > 0 ? (
-                    filteredOutline.map(renderOutlineItem)
+                    <ul aria-label="Document bookmarks">{filteredOutline.map(item => renderOutlineItem(item, false))}</ul>
                   ) : (
                     <div className="text-center py-10 px-4">
                       <Bookmark className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                      <p className="text-xs font-semibold text-slate-700">No Bookmarks Found</p>
+                      <p className="text-xs font-semibold text-slate-700">
+                        {searchingOutline ? 'No matching bookmarks' : 'No bookmarks found'}
+                      </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        This PDF doesn&apos;t contain an index outline. You can use page thumbnails instead.
+                        {searchingOutline ? 'Try a different bookmark title.' : 'Use page thumbnails to browse this PDF.'}
                       </p>
                       <button
                         onClick={() => setActiveTab('thumbnails')}
@@ -2539,7 +2207,7 @@ export default function CustomPDFViewer({
           onMouseDown={handleMouseDownPan}
           onMouseMove={handleMouseMovePan}
           onMouseUp={handleMouseUpPan}
-          className={`flex-1 min-h-0 h-full overflow-y-auto overflow-x-auto p-4 sm:p-6 flex flex-col items-center gap-6 relative ${isHandTool ? 'cursor-grab' : 'cursor-default'
+          className={`flex-1 min-h-0 min-w-0 h-full overflow-y-auto overflow-x-auto p-4 sm:p-6 flex flex-col items-center gap-6 relative ${isHandTool ? 'cursor-grab' : 'cursor-default'
             }`}
         >
           {/* Cold initial load */}
@@ -2586,9 +2254,10 @@ export default function CustomPDFViewer({
 
           {!loadError &&
             pdfDoc &&
-            Array.from({ length: numPages }, (_, i) => i + 1).map((pageNum) => (
-              <PDFPageCanvas
-                key={`${reloadNonce}-${pageNum}`}
+            Array.from({ length: numPages }, (_, i) => i + 1).map((pageNum) => {
+              const pageKey = `${reloadNonce}-${pageNum}`;
+              const page = <PDFPageCanvas
+                key={pageKey}
                 ref={(el) => {
                   if (el) pageRefs.current.set(pageNum, el);
                   else pageRefs.current.delete(pageNum);
@@ -2598,10 +2267,235 @@ export default function CustomPDFViewer({
                 scale={scale}
                 rotation={rotation}
                 scrollContainer={scrollContainerRef.current}
-              />
-            ))}
+              />;
+              return showPageLabels ? (
+                <div key={pageKey} className="flex shrink-0 flex-col items-start">
+                  <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600">
+                    Page {pageNum} of {numPages}
+                  </span>
+                  {page}
+                </div>
+              ) : page;
+            })}
         </div>
       </div>
+
+      {/* ========================================================================= */}
+      {/* 4. FLOATING RIGHT-CLICK CONTEXT MENU (Bookmark Text Styling & Nesting)     */}
+      {/* ========================================================================= */}
+      {contextMenu && contextMenu.isOpen && (
+        <>
+          {/* Transparent Backdrop: smoothly dismiss on click or right-click anywhere */}
+          <div
+            className="fixed inset-0 z-[99998] cursor-default bg-black/0"
+            onClick={() => setContextMenu(null)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setContextMenu(null);
+            }}
+          />
+
+          <div
+            style={{
+              position: 'fixed',
+              top: `${contextMenu.y}px`,
+              left: `${contextMenu.x}px`,
+              zIndex: 99999,
+            }}
+            className="w-64 bg-white/98 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200/90 py-2 px-1.5 animate-in fade-in zoom-in-95 duration-150 select-none text-slate-800"
+            onClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setContextMenu(null);
+            }}
+          >
+            {/* Context Menu Header */}
+            {contextMenu.isMultiSelect ? (
+              <div className="px-2.5 py-1 text-[11px] font-bold text-blue-700 uppercase tracking-wider flex items-center justify-between border-b border-slate-100 mb-1.5">
+                <span className="flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-blue-600" />
+                  <span>{contextMenu.selectedCount} Files Selected</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearSelectedDocs();
+                    setContextMenu(null);
+                  }}
+                  className="text-[10px] lowercase font-semibold text-slate-400 hover:text-slate-700 hover:bg-slate-100 px-1.5 py-0.5 rounded transition-colors"
+                >
+                  clear
+                </button>
+              </div>
+            ) : (
+              <div className="px-2.5 py-1 text-[11px] font-bold text-slate-600 uppercase tracking-wider truncate border-b border-slate-100 mb-1.5 flex items-center justify-between">
+                <span className="truncate" title={contextMenu.title}>{contextMenu.title}</span>
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-normal lowercase shrink-0">options</span>
+              </div>
+            )}
+
+            {/* Style Options */}
+            <div className="space-y-0.5">
+              <button
+                type="button"
+                onClick={() => handleToggleStyle(contextMenu.docId, 'bold')}
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg transition-colors ${
+                  contextMenu.isBold
+                    ? 'bg-blue-50 text-blue-700 font-bold'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <span className="flex items-center gap-2 font-bold">
+                  <Bold className="w-3.5 h-3.5 text-slate-700" />
+                  <span>Bold {contextMenu.isMultiSelect ? '(All Selected)' : ''}</span>
+                </span>
+                {contextMenu.isBold && <Check className="w-3.5 h-3.5 text-blue-600" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToggleStyle(contextMenu.docId, 'italic')}
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg transition-colors ${
+                  contextMenu.isItalic
+                    ? 'bg-blue-50 text-blue-700 italic font-semibold'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <span className="flex items-center gap-2 italic">
+                  <Italic className="w-3.5 h-3.5 text-slate-700" />
+                  <span>Italic {contextMenu.isMultiSelect ? '(All Selected)' : ''}</span>
+                </span>
+                {contextMenu.isItalic && <Check className="w-3.5 h-3.5 text-blue-600" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToggleStyle(contextMenu.docId, 'underline')}
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg transition-colors ${
+                  contextMenu.isUnderline
+                    ? 'bg-blue-50 text-blue-700 underline font-semibold'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <span className="flex items-center gap-2 underline">
+                  <Underline className="w-3.5 h-3.5 text-slate-700" />
+                  <span>Underline {contextMenu.isMultiSelect ? '(All Selected)' : ''}</span>
+                </span>
+                {contextMenu.isUnderline && <Check className="w-3.5 h-3.5 text-blue-600" />}
+              </button>
+            </div>
+
+            <div className="my-1 border-t border-slate-100" />
+
+            {/* Nesting & Structural Actions */}
+            {contextMenu.isMultiSelect ? (
+              <div className="space-y-0.5">
+                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Nest Selected Files Under:
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSetMultipleParentDocuments(Array.from(selectedDocIds), 'INDEX');
+                    setContextMenu(null);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-blue-50 rounded-lg transition-colors font-medium text-left"
+                >
+                  <FileText className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span>INDEX (Case Overview)</span>
+                </button>
+
+                {filingItems
+                  .filter((fi) => !selectedDocIds.has(fi.id))
+                  .slice(0, 4)
+                  .map((fi, idx) => (
+                    <button
+                      key={fi.id}
+                      type="button"
+                      onClick={() => {
+                        handleSetMultipleParentDocuments(Array.from(selectedDocIds), fi.id);
+                        setContextMenu(null);
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-blue-50 rounded-lg transition-colors text-left"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span className="truncate">{idx + 1}. {fi.title}</span>
+                    </button>
+                  ))}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSetMultipleParentDocuments(Array.from(selectedDocIds), 'NONE');
+                    setContextMenu(null);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg transition-colors text-left"
+                >
+                  <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>Make All Top-Level (No Parent)</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-0.5">
+                {contextMenu.isSubBookmark ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSetParentDocument(contextMenu.docId, 'NONE');
+                      setContextMenu(null);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Make Top-Level Document</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSetParentDocument(contextMenu.docId, 'INDEX');
+                      setContextMenu(null);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-blue-500" />
+                    <span>Nest under INDEX</span>
+                  </button>
+                )}
+
+                {/* Quick Toggle Select for multi-nest */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleSelectDoc(contextMenu.docId);
+                    setContextMenu(null);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-blue-600 hover:bg-blue-50 rounded-lg transition-colors font-medium text-left"
+                >
+                  <CheckSquare className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span>{selectedDocIds.has(contextMenu.docId) ? 'Deselect File' : 'Select File for Multi-Nest'}</span>
+                </button>
+              </div>
+            )}
+
+            {(contextMenu.isBold || contextMenu.isItalic || contextMenu.isUnderline) && (
+              <>
+                <div className="my-1 border-t border-slate-100" />
+                <button
+                  type="button"
+                  onClick={() => handleClearFormatting(contextMenu.docId)}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                >
+                  <X className="w-3.5 h-3.5 text-red-500" />
+                  <span>Clear Formatting</span>
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

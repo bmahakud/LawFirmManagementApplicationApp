@@ -67,15 +67,15 @@ export default function ParalegalDashboard() {
   const { cards } = data;
 
   return (
-    <div className="space-y-8">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+    <div className="workspace-stack">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           { label: 'Cases Assigned', val: cards?.cases_assigned || 0,    icon: Briefcase, color: 'bg-[#0a6c74]' },
           { label: 'Drafts to Review',val: cards?.drafts_to_review || 0, icon: PenTool,   color: 'bg-emerald-500' },
           { label: 'Files Logged',   val: cards?.files_logged || 0,      icon: FileText,  color: 'bg-blue-600' },
           { label: 'Tasks Done',     val: cards?.tasks_done || 0,        icon: CheckCircle,color: 'bg-teal-600' },
         ].map((stat, i) => (
-          <div key={i} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+          <div key={i} className="workspace-panel">
             <div className={`w-10 h-10 ${stat.color} rounded-xl flex items-center justify-center mb-4 text-white shadow-sm`}>
               <stat.icon className="w-5 h-5" />
             </div>
@@ -85,7 +85,7 @@ export default function ParalegalDashboard() {
         ))}
       </div>
 
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 text-center mt-6">
+      <div className="text-center mt-6 workspace-panel">
         <h2 className="text-lg font-bold text-[#0a6c74] mb-2">Welcome to your Paralegal Hub</h2>
         <p className="text-sm text-gray-500 max-w-lg mx-auto">
           Here you will assist advocates with draft reviews and timeline tracking. Note that client communication and draft approvals are restricted out of your scope.

@@ -179,7 +179,7 @@ export default function InvoiceViewModal({ invoice, onClose, loading = false, ty
             <button
               onClick={handleDownload}
               disabled={loading || !invoice}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-bold rounded-xl hover:bg-blue-700 transition-all shadow-sm disabled:opacity-50"
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 advocate:advocate-action text-white text-sm font-bold rounded-xl hover:bg-blue-700 transition-all shadow-sm disabled:opacity-50"
             >
               <Download className="w-4 h-4" />
               Download PDF

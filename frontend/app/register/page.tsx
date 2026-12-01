@@ -222,7 +222,7 @@ export default function RegisterWizard() {
               <p className="text-gray-500 text-sm">Tell us about yourself.</p>
             </div>
           </div>
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div className="workspace-panel grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">First Name</label>
               <input name="first_name" type="text" required value={formData.first_name} onChange={handleInputChange} className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-[#0e2340]/20 focus:border-[#0e2340] text-[15px] font-medium text-slate-900 placeholder-slate-400" placeholder="John" />
@@ -260,7 +260,7 @@ export default function RegisterWizard() {
               <p className="text-gray-500 text-sm">Verify your legal standing and expertise.</p>
             </div>
           </div>
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div className="workspace-panel grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">Bar Council ID / Enrollment Number</label>
               <input name="bar_council_id" type="text" required value={formData.bar_council_id} onChange={handleInputChange} className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-[#0e2340]/20 focus:border-[#0e2340] text-[15px] font-medium text-slate-900 placeholder-slate-400" placeholder="KAR/1234/2026" />
@@ -298,7 +298,7 @@ export default function RegisterWizard() {
               <p className="text-gray-500 text-sm">Set up your organizational hierarchy.</p>
             </div>
           </div>
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 grid grid-cols-1 gap-5">
+          <div className="workspace-panel grid grid-cols-1 gap-5">
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">Registered Firm Name</label>
               <input name="firm_name" type="text" required value={formData.firm_name} onChange={handleInputChange} className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-[#0e2340]/20 focus:border-[#0e2340] text-[15px] font-medium text-slate-900 placeholder-slate-400" placeholder="Smith & Associates Law Firm" />
@@ -328,7 +328,7 @@ export default function RegisterWizard() {
               <p className="text-gray-500 text-sm">Where can we reach you physically?</p>
             </div>
           </div>
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div className="workspace-panel grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">Address Line 1</label>
               <input name="address_line_1" type="text" required value={formData.address_line_1} onChange={handleInputChange} className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-[#0e2340]/20 focus:border-[#0e2340] text-[15px] font-medium text-slate-900 placeholder-slate-400" placeholder="Floor 4, Block B" />
@@ -413,7 +413,7 @@ export default function RegisterWizard() {
               <p className="text-gray-500 text-sm">Secure your account credentials.</p>
             </div>
           </div>
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 space-y-6">
+          <div className="workspace-panel space-y-6">
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <div className="sm:col-span-2">
@@ -476,7 +476,7 @@ export default function RegisterWizard() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-dvh bg-slate-50 flex">
       {/* Left side - Dynamic Progress */}
       <div className="hidden lg:flex w-[400px] bg-[#0e2340] flex-col justify-between p-12 relative overflow-hidden border-r border-[#1a3a5c]">
         <div className="absolute top-0 right-0 -mr-32 -mt-32 w-96 h-96 bg-[#1a3a5c] rounded-full blur-3xl opacity-50" />
@@ -536,8 +536,8 @@ export default function RegisterWizard() {
       </div>
 
       {/* Right side - Form */}
-      <div className="flex-1 flex flex-col py-8 sm:py-10 px-4 sm:px-8 xl:px-16 justify-center relative overflow-y-auto min-h-screen">
-        <div className="lg:hidden flex items-center gap-2.5 mb-8">
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col justify-center px-4 py-6 sm:px-6">
+        <div className="mx-auto mb-5 flex w-full max-w-2xl items-center gap-2.5 lg:hidden">
           <div className="w-8 h-8 bg-[#0e2340] rounded-lg flex items-center justify-center shadow-md">
             <Scale className="w-4 h-4 text-white" />
           </div>

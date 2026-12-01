@@ -73,10 +73,10 @@ export default function FirmAdminSidebar() {
   };
   const userSectionActive = pathname.startsWith('/firm-admin/users');
 
-  const sidebarContent = (
-    <aside className={`${isCollapsed ? 'w-20' : 'w-64'} h-full bg-white border-r border-gray-100 flex flex-col overflow-hidden transition-all duration-300`}>
-      <div className={`px-4 py-5 border-b border-gray-100 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
-        {!isCollapsed && (
+  const renderSidebar = (collapsed: boolean) => (
+    <aside className="h-full w-full bg-white lg:rounded-xl lg:border lg:border-gray-200 flex flex-col overflow-hidden transition-all duration-300">
+      <div className={`px-4 py-5 border-b border-gray-100 flex items-center ${collapsed ? 'justify-center' : 'justify-between'}`}>
+        {!collapsed && (
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 bg-[#1a2a40] rounded-lg flex items-center justify-center shadow-md shrink-0">
               <Scale className="w-4 h-4 text-white" />
@@ -89,19 +89,19 @@ export default function FirmAdminSidebar() {
 
         <button
           onClick={toggleCollapse}
-          title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+          title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
           className="hidden lg:flex p-2 rounded-xl text-gray-700 hover:text-gray-950 hover:bg-gray-100 transition-colors"
         >
-          {isCollapsed ? <PanelLeftOpen className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
+          {collapsed ? <PanelLeftOpen className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
         </button>
 
-        <button onClick={closeSidebar} className="lg:hidden p-2 text-gray-700 hover:text-gray-950">
+        <button type="button" aria-label="Close navigation" onClick={closeSidebar} className="lg:hidden p-2 text-gray-700 hover:text-gray-950">
           <X className="w-5 h-5" />
         </button>
       </div>
 
       <nav className="flex-1 px-3 py-5 space-y-0.5 overflow-y-auto">
-        {!isCollapsed && (
+        {!collapsed && (
           <div className="px-3 mb-3 lg:hidden">
             <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-gray-800">
               Firm Admin
@@ -112,16 +112,16 @@ export default function FirmAdminSidebar() {
         {topNavItems.map(({ label, path, icon: Icon }) => {
           const active = isActive(path);
           return (
-            <Link key={path} href={path} onClick={closeSidebar} title={isCollapsed ? label : undefined}>
-              <div className={`group relative flex items-center ${isCollapsed ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 cursor-pointer ${active ? 'bg-[#1a2a40]/10 text-[#1a2a40]' : 'text-gray-900 hover:bg-gray-50 hover:text-black'}`}>
+            <Link key={path} href={path} onClick={closeSidebar} title={collapsed ? label : undefined}>
+              <div className={`group relative flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 cursor-pointer ${active ? 'bg-[#1a2a40]/10 text-[#1a2a40]' : 'text-gray-900 hover:bg-gray-50 hover:text-black'}`}>
                 {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#1a2a40]" />}
-                <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+                <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
                   <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${active ? 'bg-[#1a2a40]/15' : 'bg-gray-100 group-hover:bg-gray-200'}`}>
                     <Icon className={`w-4 h-4 ${active ? 'text-[#1a2a40]' : 'text-gray-700 group-hover:text-gray-900'}`} />
                   </div>
-                  {!isCollapsed && <span className="text-sm font-semibold">{label}</span>}
+                  {!collapsed && <span className="text-sm font-semibold">{label}</span>}
                 </div>
-                {active && !isCollapsed && <ChevronRight className="w-3.5 h-3.5 text-[#1a2a40]/40" />}
+                {active && !collapsed && <ChevronRight className="w-3.5 h-3.5 text-[#1a2a40]/40" />}
               </div>
             </Link>
           );
@@ -131,35 +131,35 @@ export default function FirmAdminSidebar() {
         <div>
           <button
             type="button"
-            title={isCollapsed ? "User Management" : undefined}
+            title={collapsed ? "User Management" : undefined}
             onClick={(e) => { e.preventDefault(); setUserMenuOpen((o) => !o); }}
-            className={`group relative flex items-center ${isCollapsed ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 cursor-pointer w-full ${userSectionActive ? 'bg-[#1a2a40]/10 text-[#1a2a40]' : 'text-gray-900 hover:bg-gray-50 hover:text-black'}`}
+            className={`group relative flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 cursor-pointer w-full ${userSectionActive ? 'bg-[#1a2a40]/10 text-[#1a2a40]' : 'text-gray-900 hover:bg-gray-50 hover:text-black'}`}
           >
             {userSectionActive && (
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#1a2a40]" />
             )}
-            <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+            <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${userSectionActive ? 'bg-[#1a2a40]/15' : 'bg-gray-100 group-hover:bg-gray-200'}`}>
                 <Users className={`w-4 h-4 ${userSectionActive ? 'text-[#1a2a40]' : 'text-gray-700 group-hover:text-gray-900'}`} />
               </div>
-              {!isCollapsed && <span className="text-sm font-semibold">User Management</span>}
+              {!collapsed && <span className="text-sm font-semibold">User Management</span>}
             </div>
-            {!isCollapsed && (
+            {!collapsed && (
               <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-300 ${userMenuOpen ? 'rotate-180 text-[#1a2a40]' : 'text-gray-400'}`} />
             )}
           </button>
 
           <div className={`overflow-hidden transition-all duration-300 ease-in-out ${userMenuOpen ? 'max-h-52 opacity-100' : 'max-h-0 opacity-0'}`}>
-            <div className={`${isCollapsed ? 'pl-0 border-none' : 'ml-[22px] border-l-2 border-[#1a2a40]/15 pl-3.5'} mt-1 mb-1 space-y-0.5`}>
+            <div className={`${collapsed ? 'pl-0 border-none' : 'ml-[22px] border-l-2 border-[#1a2a40]/15 pl-3.5'} mt-1 mb-1 space-y-0.5`}>
               {userSubItems.map(({ label, path, icon: Icon }) => {
                 const active = pathname.startsWith(path);
                 return (
-                  <Link key={path} href={path} onClick={closeSidebar} title={isCollapsed ? label : undefined}>
-                    <div className={`group flex items-center ${isCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-lg transition-all duration-150 cursor-pointer ${active ? 'bg-[#1a2a40]/10 text-[#1a2a40]' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                  <Link key={path} href={path} onClick={closeSidebar} title={collapsed ? label : undefined}>
+                    <div className={`group flex items-center ${collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-lg transition-all duration-150 cursor-pointer ${active ? 'bg-[#1a2a40]/10 text-[#1a2a40]' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                       }`}>
                       <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#1a2a40]' : 'text-gray-400 group-hover:text-gray-600'}`} />
-                      {!isCollapsed && <span className={`text-[13px] font-semibold ${active ? 'text-[#1a2a40]' : ''}`}>{label}</span>}
-                      {active && !isCollapsed && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#1a2a40]" />}
+                      {!collapsed && <span className={`text-[13px] font-semibold ${active ? 'text-[#1a2a40]' : ''}`}>{label}</span>}
+                      {active && !collapsed && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#1a2a40]" />}
                     </div>
                   </Link>
                 );
@@ -174,30 +174,30 @@ export default function FirmAdminSidebar() {
           return (
             <div>
               <button type="button"
-                title={isCollapsed ? "Billing" : undefined}
+                title={collapsed ? "Billing" : undefined}
                 onClick={(e) => { e.preventDefault(); setBillingMenuOpen(o => !o); }}
-                className={`group relative flex items-center ${isCollapsed ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 cursor-pointer w-full ${billingSectionActive ? 'bg-[#1a2a40]/10 text-[#1a2a40]' : 'text-gray-900 hover:bg-gray-50 hover:text-black'}`}>
+                className={`group relative flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 cursor-pointer w-full ${billingSectionActive ? 'bg-[#1a2a40]/10 text-[#1a2a40]' : 'text-gray-900 hover:bg-gray-50 hover:text-black'}`}>
                 {billingSectionActive && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#1a2a40]" />}
-                <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+                <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
                   <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${billingSectionActive ? 'bg-[#1a2a40]/15' : 'bg-gray-100 group-hover:bg-gray-200'}`}>
                     <CreditCard className={`w-4 h-4 ${billingSectionActive ? 'text-[#1a2a40]' : 'text-gray-700 group-hover:text-gray-900'}`} />
                   </div>
-                  {!isCollapsed && <span className="text-sm font-semibold">Billing</span>}
+                  {!collapsed && <span className="text-sm font-semibold">Billing</span>}
                 </div>
-                {!isCollapsed && (
+                {!collapsed && (
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-300 ${billingMenuOpen ? 'rotate-180 text-[#1a2a40]' : 'text-gray-500'}`} />
                 )}
               </button>
               <div className={`overflow-hidden transition-all duration-300 ease-in-out ${billingMenuOpen ? 'max-h-48 opacity-100' : 'max-h-0 opacity-0'}`}>
-                <div className={`${isCollapsed ? 'pl-0 border-none' : 'ml-[22px] border-l-2 border-[#1a2a40]/15 pl-3.5'} mt-1 mb-1 space-y-0.5`}>
+                <div className={`${collapsed ? 'pl-0 border-none' : 'ml-[22px] border-l-2 border-[#1a2a40]/15 pl-3.5'} mt-1 mb-1 space-y-0.5`}>
                   {billingSubItems.map(({ label, path, icon: Icon }) => {
                     const active = path === '/firm-admin/billing' ? pathname === '/firm-admin/billing' : pathname.startsWith(path);
                     return (
-                      <Link key={path} href={path} onClick={closeSidebar} title={isCollapsed ? label : undefined}>
-                        <div className={`group flex items-center ${isCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-lg transition-all duration-150 cursor-pointer ${active ? 'bg-[#1a2a40]/8 text-[#1a2a40]' : 'text-gray-700 hover:bg-gray-50 hover:text-gray-950'}`}>
+                      <Link key={path} href={path} onClick={closeSidebar} title={collapsed ? label : undefined}>
+                        <div className={`group flex items-center ${collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-lg transition-all duration-150 cursor-pointer ${active ? 'bg-[#1a2a40]/8 text-[#1a2a40]' : 'text-gray-700 hover:bg-gray-50 hover:text-gray-950'}`}>
                           <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#1a2a40]' : 'text-gray-600 group-hover:text-gray-900'}`} />
-                          {!isCollapsed && <span className={`text-[13px] font-semibold ${active ? 'text-[#1a2a40]' : ''}`}>{label}</span>}
-                          {active && !isCollapsed && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#1a2a40]" />}
+                          {!collapsed && <span className={`text-[13px] font-semibold ${active ? 'text-[#1a2a40]' : ''}`}>{label}</span>}
+                          {active && !collapsed && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#1a2a40]" />}
                         </div>
                       </Link>
                     );
@@ -211,16 +211,16 @@ export default function FirmAdminSidebar() {
         {bottomNavItems.map(({ label, path, icon: Icon }) => {
           const active = isActive(path);
           return (
-            <Link key={path} href={path} onClick={closeSidebar} title={isCollapsed ? label : undefined}>
-              <div className={`group relative flex items-center ${isCollapsed ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 cursor-pointer ${active ? 'bg-[#1a2a40]/10 text-[#1a2a40]' : 'text-gray-900 hover:bg-gray-50 hover:text-black'}`}>
+            <Link key={path} href={path} onClick={closeSidebar} title={collapsed ? label : undefined}>
+              <div className={`group relative flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 cursor-pointer ${active ? 'bg-[#1a2a40]/10 text-[#1a2a40]' : 'text-gray-900 hover:bg-gray-50 hover:text-black'}`}>
                 {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#1a2a40]" />}
-                <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+                <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
                   <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${active ? 'bg-[#1a2a40]/15' : 'bg-gray-100 group-hover:bg-gray-200'}`}>
                     <Icon className={`w-4 h-4 ${active ? 'text-[#1a2a40]' : 'text-gray-700 group-hover:text-gray-900'}`} />
                   </div>
-                  {!isCollapsed && <span className="text-sm font-semibold">{label}</span>}
+                  {!collapsed && <span className="text-sm font-semibold">{label}</span>}
                 </div>
-                {active && !isCollapsed && <ChevronRight className="w-3.5 h-3.5 text-[#1a2a40]/40" />}
+                {active && !collapsed && <ChevronRight className="w-3.5 h-3.5 text-[#1a2a40]/40" />}
               </div>
             </Link>
           );
@@ -230,7 +230,7 @@ export default function FirmAdminSidebar() {
         {(isActive('/firm-admin/profile') || isActive('/firm-admin/settings')) && (
           <>
             <div className="my-3 border-t border-gray-100" />
-            {!isCollapsed && (
+            {!collapsed && (
               <div className="px-3 mb-1">
                 <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-gray-800">Account Context</span>
               </div>
@@ -241,16 +241,16 @@ export default function FirmAdminSidebar() {
             ].map(({ label, path, icon: Icon }) => {
               const active = isActive(path);
               return (
-                <Link key={path} href={path} onClick={closeSidebar} title={isCollapsed ? label : undefined}>
-                  <div className={`group relative flex items-center ${isCollapsed ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 cursor-pointer ${active ? 'bg-[#1a2a40]/10 text-[#1a2a40]' : 'text-gray-900 hover:bg-gray-50 hover:text-black'}`}>
+                <Link key={path} href={path} onClick={closeSidebar} title={collapsed ? label : undefined}>
+                  <div className={`group relative flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 cursor-pointer ${active ? 'bg-[#1a2a40]/10 text-[#1a2a40]' : 'text-gray-900 hover:bg-gray-50 hover:text-black'}`}>
                     {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#1a2a40]" />}
-                    <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+                    <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
                       <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${active ? 'bg-[#1a2a40]/15' : 'bg-gray-100 group-hover:bg-gray-200'}`}>
                         <Icon className={`w-4 h-4 ${active ? 'text-[#1a2a40]' : 'text-gray-700 group-hover:text-gray-900'}`} />
                       </div>
-                      {!isCollapsed && <span className="text-sm font-semibold">{label}</span>}
+                      {!collapsed && <span className="text-sm font-semibold">{label}</span>}
                     </div>
-                    {active && !isCollapsed && <ChevronRight className="w-3.5 h-3.5 text-[#1a2a40]/40" />}
+                    {active && !collapsed && <ChevronRight className="w-3.5 h-3.5 text-[#1a2a40]/40" />}
                   </div>
                 </Link>
               );
@@ -260,9 +260,9 @@ export default function FirmAdminSidebar() {
       </nav>
 
       <div className="border-t border-gray-100 px-3 py-3 flex justify-center">
-        <button onClick={handleLogout} title={isCollapsed ? "Sign Out" : undefined} className={`flex items-center ${isCollapsed ? 'justify-center w-full' : 'gap-2 px-2'} text-[#2a4365] hover:opacity-75 transition-opacity`}>
+        <button onClick={handleLogout} title={collapsed ? "Sign Out" : undefined} className={`flex items-center ${collapsed ? 'justify-center w-full' : 'gap-2 px-2'} text-[#2a4365] hover:opacity-75 transition-opacity`}>
           <LogOut className="w-4 h-4 shrink-0" />
-          {!isCollapsed && <span className="text-[13px] font-semibold">Sign Out</span>}
+          {!collapsed && <span className="text-[13px] font-semibold">Sign Out</span>}
         </button>
       </div>
     </aside>
@@ -270,8 +270,8 @@ export default function FirmAdminSidebar() {
 
   return (
     <>
-      <div className={`hidden lg:flex ${isCollapsed ? 'w-20' : 'w-64'} h-screen shrink-0 sticky top-0 transition-all duration-300`}>
-        {sidebarContent}
+      <div className={`hidden lg:flex ${isCollapsed ? 'w-20' : 'w-64'} workspace-sidebar-frame h-full shrink-0 transition-[width] duration-300`}>
+        {renderSidebar(isCollapsed)}
       </div>
 
       <AnimatePresence>
@@ -289,9 +289,9 @@ export default function FirmAdminSidebar() {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="absolute inset-y-0 left-0 w-64 shadow-2xl"
+              className="absolute inset-y-0 left-0 w-64 max-w-[85vw] shadow-2xl"
             >
-              {sidebarContent}
+              {renderSidebar(false)}
             </motion.div>
           </div>
         )}

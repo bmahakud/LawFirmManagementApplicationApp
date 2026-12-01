@@ -115,7 +115,7 @@ export default function MyFirmsPage() {
 
       {/* ── FULL MODE ── */}
       {viewMode === 'full' && (
-        <div className="w-full max-w-[1600px] mx-auto h-[calc(100vh-120px)] flex flex-col">
+        <div className="w-full h-[calc(100vh-120px)] flex flex-col">
 
           {/* Header */}
           <div className="shrink-0 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-3 px-2 pt-4">
@@ -135,7 +135,7 @@ export default function MyFirmsPage() {
           <div className="flex-1 min-h-0">
             <motion.div
               initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-              className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-full"
+              className="overflow-hidden flex flex-col h-full workspace-card"
             >
               {/* Filter bar */}
               <div className="shrink-0 p-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3 bg-slate-50/50">
@@ -422,7 +422,7 @@ export default function MyFirmsPage() {
                 <div className="flex-1 overflow-y-auto p-6 space-y-6">
 
                   {/* Admin section */}
-                  <div className="bg-white rounded-2xl border border-slate-200 p-6">
+                  <div className="workspace-panel">
                     <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest mb-4 flex items-center gap-2">
                       <User className="w-4 h-4 text-[#311042]" /> Branch Administration
                     </h3>
@@ -458,7 +458,7 @@ export default function MyFirmsPage() {
                   </div>
 
                   {/* Address / Info */}
-                  <div className="bg-white rounded-2xl border border-slate-200 p-6">
+                  <div className="workspace-panel">
                     <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest mb-4 flex items-center gap-2">
                       <MapPin className="w-4 h-4 text-[#311042]" /> Branch Details
                     </h3>

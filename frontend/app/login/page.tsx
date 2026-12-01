@@ -152,7 +152,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="h-screen w-full flex bg-white font-['DM_Sans',sans-serif] overflow-hidden">
+    <div className="h-dvh w-full flex bg-white font-['DM_Sans',sans-serif] overflow-hidden">
       <style jsx global>{`
         @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@400;500;600;700&display=swap');
         .font-serif { font-family: 'DM Serif Display', serif; }
@@ -245,7 +245,7 @@ export default function LoginPage() {
           style={{ background: 'radial-gradient(circle at bottom left, #f2ece1 0%, transparent 40%)' }}></div>
 
         {/* FLOATING CARD */}
-        <div className="relative z-10 w-full max-w-[400px] xl:max-w-[400px] bg-white rounded-[20px] sm:rounded-[24px] p-5 sm:p-6 xl:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-100 my-auto shrink max-h-[calc(100vh-48px)] overflow-y-auto">
+        <div className="workspace-panel relative z-10 my-auto max-h-[calc(100dvh-48px)] w-full max-w-[400px] shrink overflow-y-auto">
 
           <motion.div
             initial={{ opacity: 0, y: 15 }}

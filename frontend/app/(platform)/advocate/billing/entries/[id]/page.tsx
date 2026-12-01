@@ -149,7 +149,7 @@ export default function TimeEntryDetailsPage({ params }: { params: Promise<{ id:
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 pb-10">
+    <div className="max-w-4xl mx-auto pb-10 workspace-stack">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <button 
@@ -168,7 +168,7 @@ export default function TimeEntryDetailsPage({ params }: { params: Promise<{ id:
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col overflow-hidden relative"
+        className="flex flex-col overflow-hidden relative workspace-card"
       >
         {loading ? (
           <div className="p-32 flex flex-col items-center justify-center gap-6 text-gray-400">
@@ -184,7 +184,7 @@ export default function TimeEntryDetailsPage({ params }: { params: Promise<{ id:
               <h3 className="text-xl font-bold text-gray-900">Connection Failed</h3>
               <p className="text-gray-500">{error || "The record could not be loaded."}</p>
             </div>
-            <button onClick={() => router.back()} className="px-8 py-3 bg-gray-900 text-white rounded-[1.2rem] font-bold shadow-xl">Back to Billing Hub</button>
+            <button onClick={() => router.back()} className="px-8 py-3 advocate-action rounded-[1.2rem] font-bold shadow-xl">Back to Billing Hub</button>
           </div>
         ) : (
           <>
@@ -230,7 +230,7 @@ export default function TimeEntryDetailsPage({ params }: { params: Promise<{ id:
                         type="date"
                         value={editData.date}
                         onChange={(e) => setEditData({...editData, date: e.target.value})}
-                        className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-gray-900 shadow-sm"
+                        className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent text-gray-900 shadow-sm"
                       />
                     </div>
                     <div className="space-y-2">
@@ -239,29 +239,29 @@ export default function TimeEntryDetailsPage({ params }: { params: Promise<{ id:
                         type="text"
                         value={editData.activity_type}
                         onChange={(e) => setEditData({...editData, activity_type: e.target.value})}
-                        className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-gray-900 shadow-sm"
+                        className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent text-gray-900 shadow-sm"
                       />
                     </div>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="space-y-2 text-gray-800">
                       <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider px-1">Hours</label>
-                      <input type="number" step="0.1" value={editData.hours} onChange={(e) => setEditData({...editData, hours: e.target.value})} className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-gray-900 shadow-sm" />
+                      <input type="number" step="0.1" value={editData.hours} onChange={(e) => setEditData({...editData, hours: e.target.value})} className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent text-gray-900 shadow-sm" />
                     </div>
                     <div className="space-y-2 text-gray-800">
                       <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider px-1">Hourly Rate</label>
-                      <input type="number" step="0.1" value={editData.hourly_rate} onChange={(e) => setEditData({...editData, hourly_rate: e.target.value})} className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-gray-900 shadow-sm" />
+                      <input type="number" step="0.1" value={editData.hourly_rate} onChange={(e) => setEditData({...editData, hourly_rate: e.target.value})} className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent text-gray-900 shadow-sm" />
                     </div>
                   </div>
                   <div className="space-y-2 text-gray-800">
                     <label className="text-sm font-semibold text-gray-600 flex items-center gap-2 mt-2">
-                       <input type="checkbox" checked={editData.billable} onChange={e => setEditData({...editData, billable: e.target.checked})} className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer" /> Billable Entry
+                       <input type="checkbox" checked={editData.billable} onChange={e => setEditData({...editData, billable: e.target.checked})} className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-advocate-brand-accent cursor-pointer" /> Billable Entry
                     </label>
                   </div>
                     <div className="space-y-2 text-gray-800">
                       <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider px-1">Status</label>
                       <div className="relative group">
-                        <select value={editData.status} onChange={e => setEditData({...editData, status: e.target.value})} className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-gray-900 shadow-sm appearance-none cursor-pointer">
+                        <select value={editData.status} onChange={e => setEditData({...editData, status: e.target.value})} className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent text-gray-900 shadow-sm appearance-none cursor-pointer">
                           <option value="draft">Draft</option>
                           <option value="submitted">Submitted</option>
                           <option value="approved">Approved</option>
@@ -272,14 +272,14 @@ export default function TimeEntryDetailsPage({ params }: { params: Promise<{ id:
                     </div>
                   <div className="space-y-2 text-gray-800">
                     <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider px-1">Description</label>
-                    <textarea rows={3} value={editData.description} onChange={(e) => setEditData({...editData, description: e.target.value})} className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-none text-gray-900 shadow-sm" />
+                    <textarea rows={3} value={editData.description} onChange={(e) => setEditData({...editData, description: e.target.value})} className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent resize-none text-gray-900 shadow-sm" />
                   </div>
                   <div className="space-y-2 text-gray-800">
                     <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider px-1 flex items-center gap-2"><StickyNote className="w-3.5 h-3.5" /> Internal Notes (Optional)</label>
-                    <textarea rows={2} value={editData.notes} onChange={(e) => setEditData({...editData, notes: e.target.value})} className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-none text-gray-900 shadow-sm placeholder:text-gray-400" placeholder="Private notes..." />
+                    <textarea rows={2} value={editData.notes} onChange={(e) => setEditData({...editData, notes: e.target.value})} className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg text-sm font-medium outline-none focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent resize-none text-gray-900 shadow-sm placeholder:text-gray-400" placeholder="Private notes..." />
                   </div>
                   <div className="flex gap-3 pt-4">
-                    <button onClick={handleUpdate} disabled={actionLoading} className="px-6 py-2.5 bg-gray-900 text-white rounded-lg text-sm font-semibold hover:bg-black shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50 min-w-[140px]">
+                    <button onClick={handleUpdate} disabled={actionLoading} className="px-6 py-2.5 advocate-action rounded-lg text-sm font-semibold shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50 min-w-[140px]">
                       {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Check className="w-4 h-4" /> Save Changes</>}
                     </button>
                     <button onClick={() => setIsEditing(false)} className="px-6 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-semibold hover:bg-gray-50 transition-colors shadow-sm">Cancel</button>

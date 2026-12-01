@@ -1,16 +1,17 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter, useParams } from 'next/navigation';
-import { 
-  Briefcase, Save, X, Loader2, AlertCircle, 
-  ChevronRight, Calendar, Hash, Scale, 
+import { useRouter, useParams, useSearchParams } from 'next/navigation';
+import {
+  Briefcase, Save, X, Loader2, AlertCircle,
+  ChevronRight, Calendar, Hash, Scale,
   Building2, Users, CreditCard, FileText,
   User, CheckCircle2, Info, Trash2, AlertTriangle
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
+import { caseRegisterHref, getCaseDirectory, withCaseDirectory } from '@/lib/caseWorkspace';
 import { useTopbarTitle } from './TopbarContext';
 import CaseTypeSelect from './CaseTypeSelect';
 
@@ -62,9 +63,9 @@ const Input = ({ label, required, ...props }: any) => (
     <label className="text-xs font-semibold text-gray-700 flex items-center gap-1">
       {label} {required && <span className="text-red-500 font-bold">*</span>}
     </label>
-    <input 
-      {...props} 
-      className="h-11 w-full rounded-xl border border-gray-200 bg-white px-4 text-sm font-medium text-gray-900 outline-none transition-all focus:border-[#311042] focus:ring-4 focus:ring-purple-50 placeholder:text-gray-400"
+    <input
+      {...props}
+      className="h-11 w-full rounded-xl border border-gray-200 bg-white px-4 text-sm font-medium text-gray-900 outline-none transition-all focus:border-[#311042] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-purple-50 placeholder:text-gray-400"
     />
   </div>
 );
@@ -74,9 +75,9 @@ const Select = ({ label, required, options, ...props }: any) => (
     <label className="text-xs font-semibold text-gray-700 flex items-center gap-1">
       {label} {required && <span className="text-red-500 font-bold">*</span>}
     </label>
-    <select 
+    <select
       {...props}
-      className="h-11 w-full appearance-none rounded-xl border border-gray-200 bg-white px-4 text-sm font-medium text-gray-900 outline-none transition-all focus:border-[#311042] focus:ring-4 focus:ring-purple-50"
+      className="h-11 w-full appearance-none rounded-xl border border-gray-200 bg-white px-4 text-sm font-medium text-gray-900 outline-none transition-all focus:border-[#311042] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-purple-50"
     >
       <option value="">Select {label}</option>
       {options.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -87,20 +88,43 @@ const Select = ({ label, required, options, ...props }: any) => (
 const TextArea = ({ label, ...props }: any) => (
   <div className="flex flex-col gap-1.5 w-full">
     <label className="text-xs font-semibold text-gray-700">{label}</label>
-    <textarea 
+    <textarea
       {...props}
       rows={3}
-      className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-900 outline-none transition-all focus:border-[#311042] focus:ring-4 focus:ring-purple-50 resize-none placeholder:text-gray-400"
+      className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-900 outline-none transition-all focus:border-[#311042] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-purple-50 resize-none placeholder:text-gray-400"
     />
   </div>
 );
 
-const SectionHeader = ({ title, icon: Icon }: { title: string, icon: any }) => (
-  <div className="flex items-center gap-2 mb-6 border-b border-gray-100 pb-3">
-    <div className="w-8 h-8 rounded-lg bg-purple-50 flex items-center justify-center text-purple-800">
-      <Icon className="w-4 h-4" />
+const SectionCard = ({
+  title,
+  subtitle,
+  icon: Icon,
+  badge,
+  children,
+  className = ""
+}: {
+  title: string;
+  subtitle?: string;
+  icon: any;
+  badge?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+}) => (
+  <div className={`bg-white p-6 md:p-8 rounded-2xl border border-gray-100 shadow-xs hover:border-gray-200 transition-all ${className}`}>
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-gray-100">
+      <div className="flex items-center gap-3">
+        <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center text-[#311042] advocate:text-advocate-brand border border-purple-100/60 shadow-2xs shrink-0">
+          <Icon className="w-5 h-5" />
+        </div>
+        <div>
+          <h3 className="text-base font-bold text-gray-900 tracking-tight">{title}</h3>
+          {subtitle && <p className="text-xs text-gray-500 font-normal mt-0.5">{subtitle}</p>}
+        </div>
+      </div>
+      {badge && <div className="shrink-0">{badge}</div>}
     </div>
-    <h3 className="text-sm font-bold text-gray-900 uppercase tracking-widest">{title}</h3>
+    {children}
   </div>
 );
 
@@ -109,6 +133,9 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
   const router = useRouter();
   const params = useParams();
   const caseId = params?.caseId as string;
+  const directory = getCaseDirectory(useSearchParams());
+  const caseHref = withCaseDirectory(`${viewBase}/${caseId}`, directory);
+  const registerHref = caseRegisterHref(viewBase, directory);
 
   const [form, setForm] = useState<any>(null);
   const [options, setOptions] = useState<any>({ clients: [], advocates: [], paralegals: [], branches: [] });
@@ -133,9 +160,16 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
         if (!caseRes.ok) throw new Error(data.detail || 'Failed to fetch case.');
 
         const isUnreg = data.is_registered === false;
+        const initialStage = data.filing_stage || (data.is_registered ? 'registered' : data.unregistered_no ? 'checking' : 'filing');
         setForm({
           case_title: data.case_title ?? '',
           case_number: data.case_number ?? '',
+          advocate_ref_no: data.advocate_ref_no ?? data.case_number ?? '',
+          unregistered_no: data.unregistered_no ?? '',
+          registered_case_no: data.registered_case_no ?? (data.is_registered ? data.registration_number : '') ?? '',
+          case_no: data.case_no ?? '',
+          case_year: data.case_year ?? (data.filing_date ? data.filing_date.substring(0, 4) : '2026'),
+          filing_stage: initialStage,
           is_registered: !isUnreg,
           registration_number: data.registration_number ?? '',
           case_type: data.case_type ?? '',
@@ -186,11 +220,25 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
     setError(null);
 
     try {
-      const payload = { ...form };
+      const payload: any = { ...form };
+      payload.advocate_ref_no = form.advocate_ref_no || form.case_number;
+      payload.case_number = form.advocate_ref_no || form.case_number;
+      payload.is_registered = form.filing_stage === 'registered';
+      if (form.filing_stage === 'registered') {
+        payload.registration_number = form.registered_case_no || '';
+      } else if (form.filing_stage === 'checking') {
+        payload.registration_number = form.unregistered_no || '';
+      } else {
+        payload.registration_number = '';
+      }
+
       // Clean up empty strings for nullable backend fields
       Object.keys(payload).forEach(key => {
-        if (payload[key] === '') payload[key] = null;
+        if (payload[key] === '' && key !== 'description' && key !== 'case_number' && key !== 'filing_stage') {
+          payload[key] = null;
+        }
       });
+      payload.description = payload.description || '';
 
       const res = await customFetch(API.CASES.DETAIL(caseId), {
         method: 'PATCH',
@@ -198,12 +246,13 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
         body: JSON.stringify(payload),
       });
 
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.detail || 'Failed to update case.');
-      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to update case.');
 
-      router.push(`${viewBase}/${caseId}`);
+      if (form.category === 'pre_litigation' && data.category === 'court_case') {
+        toast.success('Matter moved to Court Cases');
+      }
+      router.push(caseHref);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -224,7 +273,7 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
         try {
           const data = await res.json();
           if (data?.detail) errMessage = data.detail;
-        } catch {}
+        } catch { }
         throw new Error(errMessage);
       }
 
@@ -233,7 +282,7 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
 
       // Auto redirect to cases list after confirmation dialog
       setTimeout(() => {
-        router.push(viewBase);
+        router.push(registerHref);
       }, 1500);
     } catch (err: any) {
       toast.error(err.message || 'Failed to delete case.');
@@ -249,21 +298,21 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
   );
 
   return (
-    <div className="flex flex-col w-full max-w-[1600px] mx-auto p-6 min-h-screen bg-[#f8f9fc]">
-      
+    <div className="w-full">
+
       {/* Breadcrumbs */}
-      <div className="flex items-center text-sm text-gray-500 mb-6">
-        <span className="hover:text-gray-900 cursor-pointer" onClick={() => router.push(viewBase)}>Cases</span>
+      <div className="mb-3 flex flex-wrap items-center text-sm text-gray-500 advocate:workspace-text-inset">
+        <span className="hover:text-gray-900 cursor-pointer" onClick={() => router.push(registerHref)}>Cases</span>
         <ChevronRight className="w-4 h-4 mx-2" />
-        <span className="hover:text-gray-900 cursor-pointer" onClick={() => router.push(`${viewBase}/${caseId}`)}>Case Detail</span>
+        <span className="hover:text-gray-900 cursor-pointer" onClick={() => router.push(caseHref)}>Case Detail</span>
         <ChevronRight className="w-4 h-4 mx-2" />
         <span className="text-gray-900 font-medium">Edit Case</span>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        
+      <form onSubmit={handleSubmit} className="workspace-stack">
+
         {/* Header Section */}
-        <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm flex items-center justify-between mb-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 workspace-panel">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 bg-purple-50 rounded-xl flex items-center justify-center text-purple-700">
               <Briefcase className="w-6 h-6" />
@@ -274,8 +323,8 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <button 
-              type="button" 
+            <button
+              type="button"
               onClick={() => {
                 setDeleteSuccess(false);
                 setShowDeleteModal(true);
@@ -285,17 +334,17 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
               <Trash2 className="w-4 h-4 text-red-600" />
               Delete Case
             </button>
-            <button 
-              type="button" 
-              onClick={() => router.push(`${viewBase}/${caseId}`)}
+            <button
+              type="button"
+              onClick={() => router.push(caseHref)}
               className="px-6 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-50 transition-all"
             >
               Cancel
             </button>
-            <button 
+            <button
               type="submit"
               disabled={saving}
-              className="px-8 py-2.5 bg-[#311042] text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-[#461a5e] transition-all disabled:opacity-50 shadow-lg shadow-purple-900/10"
+              className="px-8 py-2.5 bg-[#311042] advocate:bg-advocate-brand text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-[#461a5e] advocate:hover:bg-advocate-brand-hover transition-all disabled:opacity-50 shadow-lg shadow-purple-900/10"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               Save Changes
@@ -310,176 +359,253 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
           </div>
         )}
 
-        {/* --- FORM SECTIONS --- */}
-        <div className="space-y-8 bg-white p-8 rounded-3xl border border-gray-100 shadow-sm">
-          
-          {/* Section: Case Information */}
-          <div className="space-y-6">
-            <SectionHeader title="Case Information" icon={Info} />
-            <div className="p-4 bg-purple-50/40 rounded-2xl border border-purple-100/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        {/* --- FORM SECTIONS (Modular Clean Cards) --- */}
+        <div className="space-y-6">
+
+          {/* CARD 1: CASE NUMBER & LIFECYCLE */}
+          <SectionCard
+            title="Case Number & Lifecycle Stage"
+            subtitle="Track case numbers across filing, court scrutiny, and formal registration"
+            icon={Hash}
+            badge={
+              <span className={`px-3 py-1 rounded-full text-xs font-bold border ${form.filing_stage === 'registered'
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : form.filing_stage === 'checking'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-blue-50 text-blue-800 border-blue-200'
+                }`}>
+                {form.filing_stage === 'registered' ? 'Court Registered' : form.filing_stage === 'checking' ? 'Checking by Court (Diary)' : 'When Filing (Temp Ref)'}
+              </span>
+            }
+          >
+            {/* Stage Switcher */}
+            <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/80 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <span className="text-xs font-bold text-gray-800 uppercase tracking-wider block">Registration Status</span>
-                <span className="text-xs text-gray-500">Specify whether this matter is formally registered in court or at unregistered diary stage.</span>
+                <span className="text-xs font-bold text-gray-800 uppercase tracking-wider block">Filing Stage Switcher</span>
+                <span className="text-xs text-gray-500">Click to switch between filing, diary scrutiny, and registered status</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="grid grid-cols-3 gap-1.5 bg-slate-200/60 p-1 rounded-xl">
                 <button
                   type="button"
-                  onClick={() => {
-                    setForm({
-                      ...form,
-                      is_registered: true,
-                      registration_number: form.registration_number?.startsWith('D_') ? '' : form.registration_number
-                    });
-                  }}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
-                    form.is_registered
-                      ? 'bg-[#311042] text-white border-[#311042] shadow-sm'
-                      : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                  }`}
+                  onClick={() => setForm({ ...form, filing_stage: 'filing', is_registered: false })}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all text-center cursor-pointer ${form.filing_stage === 'filing'
+                      ? 'bg-[#0e2340] advocate:bg-advocate-brand text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                    }`}
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Registered Case
+                  1. When Filing
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    const year = new Date().getFullYear();
-                    const baseRef = form.case_number?.trim() || '101';
+                    const cType = (form.case_type || 'Case').trim();
+                    const cNo = (form.advocate_ref_no || form.case_number || '101').trim();
+                    const cYear = (form.case_year || '2026').trim();
                     setForm({
                       ...form,
+                      filing_stage: 'checking',
                       is_registered: false,
-                      registration_number: form.registration_number && form.registration_number.startsWith('D_')
-                        ? form.registration_number
-                        : `D_${baseRef}_${year}`
+                      unregistered_no: form.unregistered_no || `D_${cType}_${cNo}_${cYear}`
                     });
                   }}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
-                    !form.is_registered
-                      ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
-                      : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                  }`}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all text-center cursor-pointer ${form.filing_stage === 'checking'
+                      ? 'bg-amber-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                    }`}
                 >
-                  <Hash className="w-3.5 h-3.5" />
-                  Unregistered (Diary)
+                  2. Checking (Diary)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, filing_stage: 'registered', is_registered: true })}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all text-center cursor-pointer ${form.filing_stage === 'registered'
+                      ? 'bg-emerald-700 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                >
+                  3. Registered
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-              <CaseTypeSelect
-                required
-                value={form.case_type}
-                onChange={(val: string) => setForm({ ...form, case_type: val })}
-              />
-              <Input label="Case Title" required value={form.case_title} onChange={(e: any) => setForm({...form, case_title: e.target.value})} />
-            </div>
-
+            {/* The 3 Numbers + Year */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {/* Field 1: Advocate Case Number */}
               <div className="flex flex-col gap-1 w-full">
-                <Input 
-                  label="Case Number (Advocate Ref)" 
-                  value={form.case_number} 
-                  placeholder="e.g. 2026-TS-67 or MURD999"
+                <Input
+                  label="Advocate Case Ref No"
+                  value={form.advocate_ref_no || form.case_number}
+                  placeholder="e.g. 2023 or ADV/2026/832"
                   onChange={(e: any) => {
                     const val = e.target.value;
-                    const year = new Date().getFullYear();
-                    const isAutoDiary = !form.is_registered && (!form.registration_number || form.registration_number.startsWith('D_'));
                     setForm({
-                      ...form, 
+                      ...form,
+                      advocate_ref_no: val,
                       case_number: val,
-                      registration_number: isAutoDiary ? `D_${val.trim() || '101'}_${year}` : form.registration_number
+                      case_no: val,
                     });
-                  }} 
+                  }}
                 />
                 <span className="text-[10px] text-gray-400 pl-1">
-                  Advocate internal case / matter reference number
+                  Advocate temporary matter reference
                 </span>
               </div>
 
-              {/* Field 2: Court Registration / Diary Number */}
               <div className="flex flex-col gap-1 w-full">
-                <Input 
-                  label={form.is_registered ? "Court Registration No. (Optional)" : "Diary / Unregistered No."} 
-                  value={form.registration_number} 
-                  placeholder={form.is_registered ? "e.g. WP/452/2026 or leave blank" : `D_${form.case_number?.trim() || '101'}_${new Date().getFullYear()}`}
-                  onChange={(e: any) => setForm({ ...form, registration_number: e.target.value })} 
+                <Input
+                  label="Case Year"
+                  value={form.case_year}
+                  placeholder="e.g. 2026"
+                  onChange={(e: any) => setForm({ ...form, case_year: e.target.value })}
                 />
                 <span className="text-[10px] text-gray-400 pl-1">
-                  {form.is_registered ? 'Official court case number (optional)' : 'Auto-formatted as (D_case no_case year), editable'}
+                  Registration or filing year
                 </span>
               </div>
-              <Select label="Category" required value={form.category} onChange={(e: any) => setForm({...form, category: e.target.value})} options={[{value: 'court_case', label: 'Court Case'}, {value: 'pre_litigation', label: 'Pre-litigation'}]} />
-              <Select label="Stage" required value={form.stage} onChange={(e: any) => setForm({...form, stage: e.target.value})} options={[{value: 'case_filing', label: 'Case Filing'}, {value: 'notice', label: 'Notice'}, {value: 'evidence', label: 'Evidence'}, {value: 'arguments', label: 'Arguments'}, {value: 'judgment', label: 'Judgment'}]} />
-              <div className="lg:col-span-2">
-                <Input label="Description" value={form.description} onChange={(e: any) => setForm({...form, description: e.target.value})} />
+
+              <div className="flex flex-col gap-1 w-full">
+                <Input
+                  label="Unregistered No. (Diary)"
+                  value={form.unregistered_no}
+                  placeholder={form.case_type ? `e.g. D_${form.case_type}_${form.advocate_ref_no || form.case_number || '2023'}_${form.case_year || '2026'}` : "e.g. D_CMP_2023_2026"}
+                  onChange={(e: any) => setForm({ ...form, unregistered_no: e.target.value })}
+                />
+
               </div>
-              <Select label="Status" required value={form.status} onChange={(e: any) => setForm({...form, status: e.target.value})} options={[{value: 'open', label: 'Open'}, {value: 'in_progress', label: 'In Progress'}, {value: 'closed', label: 'Closed'}]} />
-              <Select label="Priority" required value={form.priority} onChange={(e: any) => setForm({...form, priority: e.target.value})} options={[{value: 'low', label: 'Low'}, {value: 'medium', label: 'Medium'}, {value: 'high', label: 'High'}]} />
-            </div>
-          </div>
 
-          {/* Section: Parties Information */}
-          <div className="space-y-6">
-            <SectionHeader title="Parties Information" icon={Users} />
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <Select label="Client" required value={form.client} onChange={(e: any) => setForm({...form, client: e.target.value})} options={options.clients} />
-              <Input label="Petitioner Name" value={form.petitioner_name} onChange={(e: any) => setForm({...form, petitioner_name: e.target.value})} />
-              <Input label="Respondent Name" value={form.respondent_name} onChange={(e: any) => setForm({...form, respondent_name: e.target.value})} />
-              <Input label="Opposing Counsel" value={form.opposing_counsel} onChange={(e: any) => setForm({...form, opposing_counsel: e.target.value})} />
-              <Select label="Representing" required value={form.representing} onChange={(e: any) => setForm({...form, representing: e.target.value})} options={[{value: 'petitioner', label: 'Petitioner'}, {value: 'respondent', label: 'Respondent'}]} />
+              <div className="flex flex-col gap-1 w-full">
+                <Input
+                  label="Registered Case No. (Formal)"
+                  value={form.registered_case_no}
+                  placeholder="Provided by court (e.g. WP(C) No. 832 of 2026)"
+                  onChange={(e: any) => setForm({ ...form, registered_case_no: e.target.value })}
+                />
+                <span className="text-[10px] text-gray-400 pl-1">
+                  Provided by the court upon registration
+                </span>
+              </div>
             </div>
-          </div>
+          </SectionCard>
 
-          {/* Section: Court Information */}
-          <div className="space-y-6">
-            <SectionHeader title="Court Information" icon={Building2} />
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <Input label="Court Name" required value={form.court_name} onChange={(e: any) => setForm({...form, court_name: e.target.value})} />
-              <Input label="Court No." required value={form.court_no} onChange={(e: any) => setForm({...form, court_no: e.target.value})} />
-              <Input label="Judge Name" value={form.judge_name} onChange={(e: any) => setForm({...form, judge_name: e.target.value})} />
-              <Input label="District" value={form.district} onChange={(e: any) => setForm({...form, district: e.target.value})} />
-              <Select label="State" value={form.state} onChange={(e: any) => setForm({...form, state: e.target.value})} options={STATE_OPTIONS.map(s => ({value: s, label: s}))} />
-              <Input label="CNR Number" value={form.cnr_number} onChange={(e: any) => setForm({...form, cnr_number: e.target.value})} />
-              <Input label="Filing Date" type="date" value={form.filing_date} onChange={(e: any) => setForm({...form, filing_date: e.target.value})} />
-              <Input label="Next Hearing Date" type="date" value={form.next_hearing_date} onChange={(e: any) => setForm({...form, next_hearing_date: e.target.value})} />
+          {/* CARD 2: MATTER DETAILS */}
+          <SectionCard
+            title="Matter Details"
+            subtitle="Case classification, title remarks, status, and priority"
+            icon={Briefcase}
+          >
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <CaseTypeSelect
+                  required
+                  value={form.case_type}
+                  onChange={(val: string) => setForm({ ...form, case_type: val })}
+                />
+                <Input
+                  label="Remarks (Case Title)"
+                  required
+                  value={form.case_title}
+                  onChange={(e: any) => setForm({ ...form, case_title: e.target.value })}
+                  placeholder="e.g. Property Dispute - Saroj Das vs State of Odisha"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <Select label="Category" required disabled={form.filing_stage !== 'filing'}
+                  value={form.filing_stage === 'filing' ? form.category : 'court_case'} onChange={(e: any) => setForm({ ...form, category: e.target.value })} options={[{ value: 'court_case', label: 'Court Case' }, { value: 'pre_litigation', label: 'Pre-litigation' }]} />
+                <Select label="Process Stage" required value={form.stage} onChange={(e: any) => setForm({ ...form, stage: e.target.value })} options={[{ value: 'case_filing', label: 'Case Filing' }, { value: 'notice', label: 'Notice' }, { value: 'evidence', label: 'Evidence' }, { value: 'arguments', label: 'Arguments' }, { value: 'judgment', label: 'Judgment' }]} />
+                <Select label="Status" required value={form.status} onChange={(e: any) => setForm({ ...form, status: e.target.value })} options={[{ value: 'open', label: 'Open' }, { value: 'in_progress', label: 'In Progress' }, { value: 'closed', label: 'Closed' }]} />
+                <Select label="Priority" required value={form.priority} onChange={(e: any) => setForm({ ...form, priority: e.target.value })} options={[{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }]} />
+              </div>
+
+              <Input
+                label="Description (Optional)"
+                value={form.description}
+                onChange={(e: any) => setForm({ ...form, description: e.target.value })}
+                placeholder="Brief notes or matter description..."
+              />
             </div>
-          </div>
+          </SectionCard>
 
-          {/* Section: Assignment */}
-          <div className="space-y-6">
-            <SectionHeader title="Assignment" icon={User} />
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <Select label="Branch" required value={form.branch} onChange={(e: any) => setForm({...form, branch: e.target.value})} options={options.branches} />
-              <Select label="Assigned Advocate" required value={form.assigned_advocate} onChange={(e: any) => setForm({...form, assigned_advocate: e.target.value})} options={options.advocates} />
-              <Select label="Assigned Paralegal" value={form.assigned_paralegal} onChange={(e: any) => setForm({...form, assigned_paralegal: e.target.value})} options={options.paralegals} />
-              <Select label="Solo Advocate" value={form.solo_advocate} onChange={(e: any) => setForm({...form, solo_advocate: e.target.value})} options={options.advocates} />
+          {/* CARD 3: PARTIES INFORMATION */}
+          <SectionCard
+            title="Parties Information"
+            subtitle="Client representation, petitioner, respondent, and opposing counsel"
+            icon={Users}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <Select label="Client" required value={form.client} onChange={(e: any) => setForm({ ...form, client: e.target.value })} options={options.clients} />
+              <Input label="Petitioner Name" value={form.petitioner_name} onChange={(e: any) => setForm({ ...form, petitioner_name: e.target.value })} placeholder="e.g. Saroj Das" />
+              <Input label="Respondent Name" value={form.respondent_name} onChange={(e: any) => setForm({ ...form, respondent_name: e.target.value })} placeholder="e.g. State of Odisha & Others" />
+              <Input label="Opposing Counsel" value={form.opposing_counsel} onChange={(e: any) => setForm({ ...form, opposing_counsel: e.target.value })} placeholder="e.g. Adv. R.K. Mohapatra" />
+              <Select label="Representing" required value={form.representing} onChange={(e: any) => setForm({ ...form, representing: e.target.value })} options={[{ value: 'petitioner', label: 'Petitioner' }, { value: 'respondent', label: 'Respondent' }]} />
             </div>
-          </div>
+          </SectionCard>
 
-          {/* Section: Financial Information */}
-          <div className="space-y-6">
-            <SectionHeader title="Financial Information" icon={CreditCard} />
+          {/* CARD 4: COURT & JURISDICTION */}
+          <SectionCard
+            title="Court & Jurisdiction"
+            subtitle="Court details, judge, CNR number, and hearing schedule"
+            icon={Building2}
+          >
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <Select label="Billing Type" required value={form.billing_type} onChange={(e: any) => setForm({...form, billing_type: e.target.value})} options={[{value: 'hourly', label: 'Hourly'}, {value: 'flat_fee', label: 'Flat Fee'}]} />
-              <Input label="Estimated Value (₹)" type="number" value={form.estimated_value} onChange={(e: any) => setForm({...form, estimated_value: e.target.value})} />
-              <Input label="Total Fee (₹)" type="number" value={form.total_fee} onChange={(e: any) => setForm({...form, total_fee: e.target.value})} />
-              <Input label="Hearing Fee (₹)" type="number" value={form.hearing_fee} onChange={(e: any) => setForm({...form, hearing_fee: e.target.value})} />
-              <Input label="Additional Expenses (₹)" type="number" value={form.additional_expenses} onChange={(e: any) => setForm({...form, additional_expenses: e.target.value})} />
+              <Input label="Court Name" required value={form.court_name} onChange={(e: any) => setForm({ ...form, court_name: e.target.value })} placeholder="e.g. High Court of Orissa" />
+              <Input label="Court No." required value={form.court_no} onChange={(e: any) => setForm({ ...form, court_no: e.target.value })} placeholder="e.g. Courtroom 3" />
+              <Input label="Judge Name" value={form.judge_name} onChange={(e: any) => setForm({ ...form, judge_name: e.target.value })} placeholder="e.g. Hon'ble Justice S. Mishra" />
+              <Input label="District" value={form.district} onChange={(e: any) => setForm({ ...form, district: e.target.value })} placeholder="e.g. Cuttack" />
+              <Select label="State" value={form.state} onChange={(e: any) => setForm({ ...form, state: e.target.value })} options={STATE_OPTIONS.map(s => ({ value: s, label: s }))} />
+              <Input label="CNR Number" value={form.cnr_number} onChange={(e: any) => setForm({ ...form, cnr_number: e.target.value })} placeholder="e.g. ORHC010023452026" />
+              <Input label="Filing Date" type="date" value={form.filing_date} onChange={(e: any) => setForm({ ...form, filing_date: e.target.value })} />
+              <Input label="Next Hearing Date" type="date" value={form.next_hearing_date} onChange={(e: any) => setForm({ ...form, next_hearing_date: e.target.value })} />
+            </div>
+          </SectionCard>
+
+          {/* CARD 5: ASSIGNMENT & TEAM */}
+          <SectionCard
+            title="Assignment & Team"
+            subtitle="Branch assignment and designated advocates/paralegals"
+            icon={User}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <Select label="Branch" required value={form.branch} onChange={(e: any) => setForm({ ...form, branch: e.target.value })} options={options.branches} />
+              <Select label="Assigned Advocate" required value={form.assigned_advocate} onChange={(e: any) => setForm({ ...form, assigned_advocate: e.target.value })} options={options.advocates} />
+              <Select label="Assigned Paralegal" value={form.assigned_paralegal} onChange={(e: any) => setForm({ ...form, assigned_paralegal: e.target.value })} options={options.paralegals} />
+              <Select label="Solo Advocate" value={form.solo_advocate} onChange={(e: any) => setForm({ ...form, solo_advocate: e.target.value })} options={options.advocates} />
+            </div>
+          </SectionCard>
+
+          {/* CARD 6: FINANCIAL & ENGAGEMENT */}
+          <SectionCard
+            title="Financial & Engagement Terms"
+            subtitle="Fee structure, estimated values, and engagement notes"
+            icon={CreditCard}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <Select label="Billing Type" required value={form.billing_type} onChange={(e: any) => setForm({ ...form, billing_type: e.target.value })} options={[{ value: 'hourly', label: 'Hourly' }, { value: 'flat_fee', label: 'Flat Fee' }]} />
+              <Input label="Estimated Value (₹)" type="number" value={form.estimated_value} onChange={(e: any) => setForm({ ...form, estimated_value: e.target.value })} />
+              <Input label="Total Fee (₹)" type="number" value={form.total_fee} onChange={(e: any) => setForm({ ...form, total_fee: e.target.value })} />
+              <Input label="Hearing Fee (₹)" type="number" value={form.hearing_fee} onChange={(e: any) => setForm({ ...form, hearing_fee: e.target.value })} />
+              <Input label="Additional Expenses (₹)" type="number" value={form.additional_expenses} onChange={(e: any) => setForm({ ...form, additional_expenses: e.target.value })} />
               <div className="lg:col-span-1">
-                <Input label="Payment Terms" value={form.payment_terms} onChange={(e: any) => setForm({...form, payment_terms: e.target.value})} />
+                <Input label="Payment Terms" value={form.payment_terms} onChange={(e: any) => setForm({ ...form, payment_terms: e.target.value })} />
               </div>
               <div className="lg:col-span-2">
-                <Input label="LOE Notes" value={form.loe_notes} onChange={(e: any) => setForm({...form, loe_notes: e.target.value})} />
+                <Input label="LOE Notes" value={form.loe_notes} onChange={(e: any) => setForm({ ...form, loe_notes: e.target.value })} />
               </div>
             </div>
-          </div>
+          </SectionCard>
 
-          {/* Section: Additional Notes */}
-          <div className="space-y-6">
-            <SectionHeader title="Additional Notes" icon={FileText} />
-            <TextArea label="Case Summary / Notes (Optional)" placeholder="Enter case summary or any additional notes..." value={form.case_summary} onChange={(e: any) => setForm({...form, case_summary: e.target.value})} />
-          </div>
+          {/* CARD 7: ADDITIONAL NOTES */}
+          <SectionCard
+            title="Additional Notes & Summary"
+            subtitle="Internal matter summary and notes"
+            icon={FileText}
+          >
+            <TextArea
+              label="Case Summary / Notes (Optional)"
+              placeholder="Enter detailed background, grounds, or case notes..."
+              value={form.case_summary}
+              onChange={(e: any) => setForm({ ...form, case_summary: e.target.value })}
+            />
+          </SectionCard>
 
         </div>
       </form>
@@ -563,8 +689,8 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
                 <div className="pt-2">
                   <button
                     type="button"
-                    onClick={() => router.push(viewBase)}
-                    className="w-full px-6 py-2.5 rounded-xl bg-[#311042] text-white text-sm font-bold hover:bg-[#461a5e] transition-colors cursor-pointer"
+                    onClick={() => router.push(registerHref)}
+                    className="w-full px-6 py-2.5 rounded-xl bg-[#311042] advocate:bg-advocate-brand text-white text-sm font-bold hover:bg-[#461a5e] advocate:hover:bg-advocate-brand-hover transition-colors cursor-pointer"
                   >
                     Back to Cases
                   </button>

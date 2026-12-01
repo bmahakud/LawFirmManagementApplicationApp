@@ -2,7 +2,7 @@ import { DocuMindIntegration } from '@/components/platform/DocuMindIntegration';
 
 export default function AdvocateDraftDetailPage({ params }: { params: { caseId: string } }) {
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       <DocuMindIntegration caseId={params.caseId} />
     </div>
   );

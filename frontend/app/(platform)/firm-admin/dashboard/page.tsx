@@ -15,7 +15,6 @@ import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
 
 // ─── STYLING CONSTANTS ──────────────────────────────────────────────────────
-const BLUE_GRADIENT = 'linear-gradient(135deg, #3B82F6 0%, #2563EB 100%)';
 const ICON_COLORS = {
   clients: '#22C55E',
   documents: '#8B5CF6',
@@ -110,48 +109,41 @@ export default function FirmAdminDashboard() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] p-4 font-sans text-slate-800">
-      <div className="max-w-[1600px] mx-auto space-y-5">
+    <div className="font-sans text-slate-800">
+      <div className="workspace-stack">
 
         {/* ── TOP HEADER ── */}
-        <header className="flex justify-between items-center bg-white rounded-2xl border border-slate-100 shadow-sm px-6 py-4">
+        <header className="workspace-panel flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Dashboard Overview</p>
-            <h1 className="text-xl font-black text-slate-900 mt-0.5">Welcome, {user_name}</h1>
+            <h1 className="text-xl font-semibold text-slate-900">Welcome, {user_name}</h1>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="text-right hidden md:block">
-              <p className="text-[10px] font-bold text-slate-400 uppercase">Current Session</p>
-              <p className="text-sm font-bold text-slate-700">{role_display}</p>
-            </div>
-            <div className="flex items-center gap-3 pl-4 border-l border-slate-100">
-
-
-            </div>
+          <div className="hidden text-right sm:block">
+            <p className="text-xs text-slate-500">Current Session</p>
+            <p className="text-sm font-medium text-slate-700">{role_display}</p>
           </div>
         </header>
 
-        <div className="grid lg:grid-cols-12 gap-5">
+        <div className="grid items-start gap-3 lg:grid-cols-12">
 
           {/* ── LEFT COLUMN (Main Content) ── */}
-          <div className="lg:col-span-9 space-y-5">
+          <div className="workspace-stack min-w-0 lg:col-span-9">
 
             {/* Firm & Branch Info Card */}
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 flex flex-col md:flex-row items-center gap-6">
-              <div className="w-16 h-16 rounded-2xl bg-slate-900 flex items-center justify-center text-white text-xl font-bold shrink-0">
+            <div className="workspace-panel flex flex-col items-center gap-4 md:flex-row">
+              <div className="grid size-12 shrink-0 place-items-center rounded-lg bg-slate-900 text-lg font-bold text-white">
                 {firm_info.name.substring(0, 2).toUpperCase()}
               </div>
               <div className="flex-1 text-center md:text-left">
                 <h2 className="text-lg font-bold text-slate-900">{firm_info.name}</h2>
                 <p className="text-xs text-slate-400 font-medium mt-0.5">Firm Code: {firm_info.code}</p>
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-x-8 gap-y-3 w-full md:w-auto pt-4 md:pt-0 border-t md:border-t-0 md:border-l md:pl-8 border-slate-100">
-                <div>
+              <div className="grid w-full min-w-0 grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-3 md:w-auto md:grid-cols-3 md:border-l md:border-t-0 md:pl-4 md:pt-0">
+                <div className="min-w-0 break-words">
                   <p className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">Branch</p>
                   <p className="text-xs font-bold text-slate-800">{branch_info.name}</p>
                   <p className="text-[10px] text-slate-500 font-medium">{branch_info.city}, {branch_info.state}</p>
                 </div>
-                <div>
+                <div className="min-w-0 break-words">
                   <p className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">Contact</p>
                   <p className="text-xs font-bold text-slate-800">{branch_info.phone_number}</p>
                   <p className="text-[10px] text-slate-500 font-medium">{branch_info.email}</p>
@@ -166,21 +158,21 @@ export default function FirmAdminDashboard() {
             </div>
 
             {/* Stats Grid */}
-            <div className="grid md:grid-cols-3 gap-4">
+            <div className="grid gap-3 md:grid-cols-3">
               {/* Total Cases Big Card */}
-              <div className="md:col-span-1 rounded-2xl p-6 text-white relative overflow-hidden shadow-lg shadow-blue-500/10" style={{ background: BLUE_GRADIENT }}>
+              <div className="workspace-panel md:col-span-1">
                 <div className="relative z-10 flex flex-col h-full justify-between">
                   <div>
                     <div className="flex justify-between items-start">
-                      <p className="text-xs font-bold opacity-80 uppercase tracking-widest">Total Cases</p>
-                      <Briefcase size={18} className="opacity-40" />
+                      <p className="text-sm font-semibold text-slate-700">Total Cases</p>
+                      <Briefcase className="size-4 text-blue-700" />
                     </div>
                     <p className="text-5xl font-black mt-2 tracking-tighter">{cards.total_cases.total}</p>
                   </div>
-                  <div className="mt-8 grid grid-cols-3 gap-2">
+                  <div className="mt-3 grid grid-cols-3 gap-2">
                     {caseStatusData.map(s => (
-                      <div key={s.name} className="bg-white/10 backdrop-blur-md rounded-xl p-2 border border-white/5">
-                        <p className="text-[8px] font-bold opacity-60 uppercase mb-0.5">{s.name}</p>
+                      <div key={s.name} className="min-w-0 rounded-lg bg-slate-50 p-2">
+                        <p className="mb-0.5 break-words text-[10px] text-slate-500">{s.name}</p>
                         <p className="text-xs font-bold">{s.value}</p>
                       </div>
                     ))}
@@ -189,7 +181,7 @@ export default function FirmAdminDashboard() {
               </div>
 
               {/* Smaller Cards Grid */}
-              <div className="md:col-span-2 grid grid-cols-2 md:grid-cols-3 gap-4">
+              <div className="grid min-w-0 grid-cols-2 gap-3 md:col-span-2 md:grid-cols-3">
                 {[
                   { label: 'Total Clients', val: cards.total_clients, icon: Users, color: ICON_COLORS.clients, bg: '#F0FDF4' },
                   { label: 'Cloud Vault', val: cards.total_documents, icon: FileText, color: ICON_COLORS.documents, bg: '#F5F3FF' },
@@ -197,7 +189,7 @@ export default function FirmAdminDashboard() {
                   { label: 'Pending Tasks', val: cards.todos.pending, icon: Clock, color: ICON_COLORS.pending, bg: '#FEFCE8' },
                   { label: 'Upcoming', val: cards.todos.upcoming, icon: Calendar, color: ICON_COLORS.upcoming, bg: '#EFF6FF' },
                 ].map((s, idx) => (
-                  <div key={idx} className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between hover:border-blue-200 transition-all">
+                  <div key={idx} className="flex flex-col justify-between hover:border-blue-200 transition-all workspace-panel">
                     <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mb-3" style={{ background: s.bg }}>
                       <s.icon size={18} style={{ color: s.color }} />
                     </div>
@@ -219,7 +211,7 @@ export default function FirmAdminDashboard() {
             </div>
 
             {/* Analytics & Distribution */}
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="workspace-panel">
               <div className="flex justify-between items-center mb-6">
                 <h3 className="font-bold text-slate-900 text-sm uppercase tracking-widest">Matter Statistics</h3>
                 <div className="flex items-center gap-2">
@@ -227,7 +219,7 @@ export default function FirmAdminDashboard() {
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Live Sync</span>
                 </div>
               </div>
-              <div className="grid md:grid-cols-5 gap-8 items-center">
+              <div className="grid md:grid-cols-5 gap-3 items-center">
                 <div className="md:col-span-2 h-[180px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
@@ -235,7 +227,7 @@ export default function FirmAdminDashboard() {
                         {caseStatusData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} />)}
                       </Pie>
                       <Tooltip
-                        contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', fontSize: '12px', fontWeight: 'bold' }}
+                        contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', fontSize: 'calc(12px + var(--ui-font-increase))', fontWeight: 'bold' }}
                       />
                     </PieChart>
                   </ResponsiveContainer>
@@ -260,12 +252,12 @@ export default function FirmAdminDashboard() {
 
           {/* ── RIGHT COLUMN (Activity) ── */}
           <div className="lg:col-span-3">
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm h-full flex flex-col">
-              <div className="p-5 border-b border-slate-50 flex justify-between items-center">
+            <div className="workspace-card flex flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
                 <h3 className="font-bold text-slate-900 text-xs uppercase tracking-widest">Recent Activity</h3>
                 <Link href="#" className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded-md border border-blue-100">View All</Link>
               </div>
-              <div className="flex-1 overflow-y-auto p-5 space-y-6 relative max-h-[500px] lg:max-h-none">
+              <div className="workspace-stack relative max-h-[500px] overflow-y-auto p-4">
                 <div className="absolute left-8 top-8 bottom-8 w-px bg-slate-50" />
                 {recent_activity.map((act, i) => {
                   const style = getActionIcon(act.action);
@@ -295,8 +287,8 @@ export default function FirmAdminDashboard() {
         </div>
 
         {/* ── FOOTER AT A GLANCE ── */}
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-wrap items-center justify-between gap-6">
-          <div className="flex items-center gap-10">
+        <div className="flex flex-wrap items-center justify-between gap-6 workspace-panel">
+          <div className="flex flex-wrap items-center gap-4">
             {[
               { label: 'User ID', val: user_id.substring(0, 8), icon: ShieldCheck },
               { label: 'Firm Code', val: firm_info.code, icon: Building2 },

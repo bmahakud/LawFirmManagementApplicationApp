@@ -187,7 +187,7 @@ export default function RootLayout({
               color: '#fff',
               borderRadius: '16px',
               fontWeight: '600',
-              fontSize: '14px',
+              fontSize: 'calc(14px + var(--ui-font-increase))',
               padding: '16px 20px',
               boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)'
             },

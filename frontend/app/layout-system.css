@@ -1,0 +1,67 @@
+:root {
+  --workspace-gutter: calc(var(--spacing) * 2.5);
+  --workspace-gap: calc(var(--spacing) * 3);
+  --workspace-card-padding: calc(var(--spacing) * 4);
+  --workspace-topbar-height: 64px;
+}
+
+.workspace-main {
+  padding-inline: var(--workspace-gutter);
+  scrollbar-gutter: stable;
+}
+
+.workspace-content {
+  padding-block: var(--workspace-gap);
+}
+
+.workspace-sidebar-frame {
+  padding-block: var(--workspace-gutter);
+  padding-inline-start: var(--workspace-gutter);
+}
+
+.workspace-topbar-frame {
+  padding-block-start: var(--workspace-gutter);
+  padding-inline: var(--workspace-gutter);
+}
+
+.workspace-topbar-frame > .workspace-topbar {
+  min-block-size: var(--workspace-topbar-height);
+  padding-block: calc(var(--spacing) * 2);
+}
+
+@supports (scrollbar-gutter: stable) {
+  /* Reserve the scroll pane's native gutter beside the top bar, outside its menus. */
+  .workspace-topbar-frame::after {
+    content: '';
+    flex: none;
+    overflow-y: scroll;
+    visibility: hidden;
+  }
+}
+
+@utility workspace-topbar {
+  @apply relative z-45 flex min-w-0 flex-1 items-center justify-between rounded-xl border border-gray-200 bg-white px-3 sm:px-5;
+}
+
+@utility workspace-card {
+  @apply min-w-0 rounded-xl border border-gray-200 bg-white;
+}
+
+@utility workspace-panel {
+  @apply workspace-card;
+  padding: var(--workspace-card-padding);
+}
+
+@utility workspace-text-inset {
+  padding-inline-start: calc(var(--workspace-card-padding) + 1px);
+}
+
+@utility workspace-stack {
+  & > :where(:not(:last-child)) {
+    margin-block-end: var(--workspace-gap);
+  }
+}
+
+@utility site-frame {
+  @apply mx-auto w-full max-w-7xl px-4 sm:px-6;
+}

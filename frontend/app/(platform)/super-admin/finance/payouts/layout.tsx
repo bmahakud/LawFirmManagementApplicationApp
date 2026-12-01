@@ -18,7 +18,7 @@ export default function PayoutsLayout({ children }: { children: React.ReactNode 
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-[#fafafa] p-4 md:p-6 lg:p-1 font-sans">
-      <div className="w-full max-w-[1600px] mx-auto space-y-6 pb-10">
+      <div className="w-full space-y-6 pb-10">
 
         {/* Universal Payouts Text Navigation Tabs */}
         <div className="flex items-center gap-8 border-b border-slate-200 mb-6 px-2">

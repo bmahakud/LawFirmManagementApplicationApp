@@ -544,7 +544,7 @@ export default function AdvocatePaymentsPage() {
   const tabs = ['Time Entries', 'Expenses', 'History'] as const;
 
   return (
-    <div className="space-y-6 font-sans">
+    <div className="font-sans workspace-stack">
       {/* Toast */}
       {toast && (
         <div
@@ -581,7 +581,7 @@ export default function AdvocatePaymentsPage() {
 
       {/* ── HISTORY TAB ── */}
       {activeTab === 'History' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div className="overflow-hidden flex flex-col workspace-card">
           {/* Header */}
           <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50/30">
             <div>
@@ -738,7 +738,7 @@ export default function AdvocatePaymentsPage() {
 
       {/* ── TIME ENTRIES TAB ── */}
       {activeTab === 'Time Entries' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div className="overflow-hidden flex flex-col workspace-card">
           <div className="p-6 border-b border-slate-100 bg-slate-50/30">
             <h2 className="text-xl font-black text-slate-900">Advocate Time Entries</h2>
             <p className="text-sm font-medium text-slate-500 mt-1">
@@ -811,7 +811,7 @@ export default function AdvocatePaymentsPage() {
 
       {/* ── EXPENSES TAB ── */}
       {activeTab === 'Expenses' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div className="overflow-hidden flex flex-col workspace-card">
           <div className="p-6 border-b border-slate-100 bg-slate-50/30">
             <h2 className="text-xl font-black text-slate-900">Advocate Expense Claims</h2>
             <p className="text-sm font-medium text-slate-500 mt-1">

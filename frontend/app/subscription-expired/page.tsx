@@ -57,7 +57,7 @@ export default function SubscriptionExpiredPage() {
     <div className="min-h-screen bg-gradient-to-br from-red-50 via-orange-50 to-yellow-50 flex items-center justify-center p-6">
       <div className="max-w-2xl w-full">
         {/* Main Card */}
-        <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
+        <div className="workspace-card overflow-hidden">
           {/* Header */}
           <div className="bg-gradient-to-r from-red-500 to-orange-500 p-8 text-white">
             <div className="flex items-center gap-4 mb-4">

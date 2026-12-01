@@ -3,7 +3,7 @@ import { ComingSoonMask } from '@/components/platform/ui';
 
 export default function FirmAdminDraftsPage() {
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       <ComingSoonMask
         title="Drafts Management Coming Soon"
         message="Reviewing pending documents, internal drafts, and firm-wide approval workflows are currently being integrated."

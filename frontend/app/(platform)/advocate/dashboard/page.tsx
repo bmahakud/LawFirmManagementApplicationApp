@@ -87,7 +87,7 @@ export default function AdvocateDashboard() {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin text-[#4a1c40]" />
+          <Loader2 className="w-8 h-8 animate-spin text-advocate-brand" />
           <p className="text-sm text-gray-400 font-medium">Loading dashboard…</p>
         </div>
       </div>
@@ -115,23 +115,23 @@ export default function AdvocateDashboard() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       {/* Firm Name & Greeting Header */}
       {firm_info && (
-        <div className="bg-gradient-to-r from-[#4a1c40] to-[#6b2456] rounded-2xl p-6 text-white shadow-lg">
-          <p className="text-xs font-semibold uppercase tracking-wider text-white/80">{firm_info.name}</p>
-          <h1 className="text-2xl md:text-3xl font-bold mt-1">Welcome back, {data.user_name}</h1>
+        <div className="workspace-panel">
+          <p className="text-xs font-medium text-gray-500">{firm_info.name}</p>
+          <h1 className="mt-1 text-xl font-semibold text-advocate-brand-ink">Welcome back, {data.user_name}</h1>
         </div>
       )}
 
       {/* Stats Overview Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           {
             label: 'Assigned Cases',
             val: cards?.my_cases ?? cards?.assigned_cases ?? 0,
             icon: Briefcase,
-            color: 'bg-[#4a1c40]',
+            color: 'bg-advocate-brand',
             href: '/advocate/cases',
           },
           {
@@ -157,11 +157,11 @@ export default function AdvocateDashboard() {
           },
         ].map((stat, i) => (
           <Link key={i} href={stat.href} className="group block">
-            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 relative overflow-hidden transition-all hover:shadow-md hover:border-gray-200">
+            <div className="h-full workspace-panel transition-colors hover:border-advocate-brand-border">
               <div
-                className={`w-12 h-12 ${stat.color} rounded-xl flex items-center justify-center mb-4 text-white shadow-sm transition-transform group-hover:scale-105`}
+                className={`size-9 ${stat.color} rounded-lg flex items-center justify-center mb-2.5 text-white`}
               >
-                <stat.icon className="w-6 h-6" />
+                <stat.icon className="size-5" />
               </div>
               <p className="text-3xl font-bold text-gray-900">{stat.val}</p>
               <p className="text-sm font-medium text-gray-500 mt-1">{stat.label}</p>
@@ -171,29 +171,29 @@ export default function AdvocateDashboard() {
       </div>
 
       {/* Dynamic Data Grid */}
-      <div className="grid lg:grid-cols-3 gap-6">
+      <div className="grid lg:grid-cols-3 gap-3">
         {/* Recent Cases */}
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-[#4a1c40]">Recent Cases</h2>
+        <div className="lg:col-span-2 overflow-hidden workspace-card">
+          <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+            <h2 className="text-sm font-bold text-advocate-brand">Recent Cases</h2>
             <Link
               href="/advocate/cases"
-              className="text-xs font-bold text-[#4a1c40] bg-[#4a1c40]/10 px-3 py-1.5 rounded-lg hover:bg-[#4a1c40]/20 transition-colors"
+              className="text-xs font-bold text-advocate-brand bg-advocate-brand/10 px-3 py-1.5 rounded-lg hover:bg-advocate-brand/20 transition-colors"
             >
               View All
             </Link>
           </div>
-          <div className="p-6">
+          <div className="p-4">
             {recent_cases.length > 0 ? (
               <div className="space-y-4">
                 {recent_cases.map((item, itemIdx) => (
                   <Link
                     key={item.id ? `case-${item.id}` : `case-${itemIdx}`}
                     href="/advocate/cases"
-                    className="group flex items-center justify-between p-4 rounded-xl border border-gray-100 hover:border-[#4a1c40]/30 hover:bg-[#4a1c40]/5 transition-all"
+                    className="group flex items-center justify-between p-4 rounded-xl border border-gray-100 hover:border-advocate-brand/30 hover:bg-advocate-brand/5 transition-all"
                   >
                     <div>
-                      <h4 className="text-sm font-bold text-gray-900 group-hover:text-[#4a1c40] transition-colors">
+                      <h4 className="text-sm font-bold text-gray-900 group-hover:text-advocate-brand transition-colors">
                         {item.case_title}
                       </h4>
                       <div className="flex items-center gap-2 mt-1">
@@ -210,13 +210,13 @@ export default function AdvocateDashboard() {
                         </span>
                       </div>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-[#4a1c40] group-hover:translate-x-1 transition-all" />
+                    <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-advocate-brand group-hover:translate-x-1 transition-all" />
                   </Link>
                 ))}
               </div>
             ) : (
-              <div className="text-center py-12 bg-gray-50/50 rounded-xl border border-dashed border-gray-200 p-6">
-                <div className="w-12 h-12 rounded-full bg-[#4a1c40]/10 flex items-center justify-center mx-auto mb-3 text-[#4a1c40]">
+              <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50/50 p-4 py-7 text-center">
+                <div className="w-12 h-12 rounded-full bg-advocate-brand/10 flex items-center justify-center mx-auto mb-3 text-advocate-brand">
                   <Briefcase className="w-6 h-6" />
                 </div>
                 <p className="text-base font-bold text-gray-900">File Your First Case</p>
@@ -225,7 +225,7 @@ export default function AdvocateDashboard() {
                 </p>
                 <Link
                   href="/advocate/cases/new"
-                  className="inline-flex items-center gap-2 text-xs font-bold text-white bg-[#4a1c40] px-4 py-2.5 rounded-xl hover:bg-[#381530] transition-colors shadow-sm"
+                  className="inline-flex items-center gap-2 text-xs font-bold text-white bg-advocate-brand px-4 py-2.5 rounded-xl hover:bg-advocate-brand-hover transition-colors shadow-sm"
                 >
                   <Plus className="w-4 h-4" /> Create Your First Case
                 </Link>
@@ -235,17 +235,17 @@ export default function AdvocateDashboard() {
         </div>
 
         {/* Recent Clients */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-[#4a1c40]">Recent Clients</h2>
+        <div className="overflow-hidden workspace-card">
+          <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+            <h2 className="text-sm font-bold text-advocate-brand">Recent Clients</h2>
             <Link
               href="/advocate/clients"
-              className="text-xs font-bold text-[#4a1c40] bg-[#4a1c40]/10 px-3 py-1.5 rounded-lg hover:bg-[#4a1c40]/20 transition-colors"
+              className="text-xs font-bold text-advocate-brand bg-advocate-brand/10 px-3 py-1.5 rounded-lg hover:bg-advocate-brand/20 transition-colors"
             >
               View All
             </Link>
           </div>
-          <div className="p-6">
+          <div className="p-4">
             {recent_clients.length > 0 ? (
               <div className="space-y-4">
                 {recent_clients.map((client, clientIdx) => (
@@ -263,7 +263,7 @@ export default function AdvocateDashboard() {
                 ))}
               </div>
             ) : (
-              <div className="text-center py-12 bg-gray-50/50 rounded-xl border border-dashed border-gray-200 p-6">
+              <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50/50 p-4 py-7 text-center">
                 <div className="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center mx-auto mb-3 text-purple-700">
                   <Users className="w-6 h-6" />
                 </div>
@@ -284,7 +284,7 @@ export default function AdvocateDashboard() {
       </div>
 
       {/* Quick Access */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="overflow-hidden workspace-card">
         <div className="px-6 py-4 border-b border-gray-50">
           <h2 className="text-sm font-bold text-gray-900">Quick Access</h2>
           <p className="text-xs text-gray-400 mt-0.5">Jump quickly to your key workspace tools</p>
@@ -296,16 +296,16 @@ export default function AdvocateDashboard() {
               href={item.href}
               className="group flex flex-col gap-3 p-5 hover:bg-gray-50/80 transition-colors"
             >
-              <div className="w-10 h-10 rounded-xl bg-[#4a1c40]/10 flex items-center justify-center group-hover:bg-[#4a1c40]/20 transition-colors">
-                <item.icon className="w-5 h-5 text-[#4a1c40]" />
+              <div className="w-10 h-10 rounded-xl bg-advocate-brand/10 flex items-center justify-center group-hover:bg-advocate-brand/20 transition-colors">
+                <item.icon className="w-5 h-5 text-advocate-brand" />
               </div>
               <div>
-                <p className="text-sm font-bold text-gray-900 group-hover:text-[#4a1c40] transition-colors">
+                <p className="text-sm font-bold text-gray-900 group-hover:text-advocate-brand transition-colors">
                   {item.label}
                 </p>
                 <p className="text-xs text-gray-400 mt-0.5">{item.desc}</p>
               </div>
-              <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-[#4a1c40] group-hover:translate-x-1 transition-all mt-auto" />
+              <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-advocate-brand group-hover:translate-x-1 transition-all mt-auto" />
             </Link>
           ))}
 

@@ -103,7 +103,7 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
             )
         elif user_type == 'advocate':
             # Advocates see forms from their cases
-            queryset = queryset.filter(case__assigned_advocate=user)
+            queryset = queryset.filter(models.Q(case__assigned_advocate=user) | models.Q(case__solo_advocate=user))
         elif user_type == 'paralegal':
             # Paralegals see forms from their cases
             queryset = queryset.filter(case__assigned_paralegal=user)
@@ -140,6 +140,9 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
                     instance.advocate_signed = True
                     instance.advocate_signature_date = timezone.now()
                     instance.save(update_fields=['advocate_signed', 'advocate_signature_date'])
+        if 'annexure' in request.data and not instance.is_in_filing_pack:
+            self._supporting_file_form()
+            data['annexure'] = request.data['annexure']
         if 'status' in request.data:
             data['status'] = request.data['status']
         
@@ -154,6 +157,64 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
         kwargs['partial'] = True
         return self.update(request, *args, **kwargs)
     
+    def _supporting_file_form(self):
+        from rest_framework.exceptions import PermissionDenied, ValidationError
+
+        user = self.request.user
+        if user.user_type not in ('advocate', 'paralegal', 'admin', 'super_admin', 'platform_owner'):
+            raise PermissionDenied()
+        form = self.get_object()
+        if user.user_type in ('admin', 'super_admin') and (not user.firm_id or form.case.firm_id != user.firm_id):
+            raise PermissionDenied()
+        if form.is_in_filing_pack and form.status == 'draft':
+            raise ValidationError({'detail': 'Finalize the court form before transferring it.'})
+        return form
+
+    def _move_form(self, in_filing_pack):
+        from django.db import transaction
+        from .services.pdf_merger import trigger_auto_recompile_master_pack
+
+        form = self._supporting_file_form()
+        with transaction.atomic():
+            changed = FilledCourtForm.objects.filter(pk=form.pk, is_in_filing_pack=not in_filing_pack).update(
+                is_in_filing_pack=in_filing_pack, updated_at=timezone.now(),
+            )
+            if changed:
+                transaction.on_commit(lambda: trigger_auto_recompile_master_pack(str(form.case_id), self.request.user))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=['post'], url_path='move-to-other')
+    def move_to_other(self, request, pk=None):
+        return self._move_form(False)
+
+    @action(detail=True, methods=['post'], url_path='move-to-all')
+    def move_to_all(self, request, pk=None):
+        return self._move_form(True)
+
+    @action(detail=True, methods=['post'], url_path='copy-to-other')
+    def copy_to_other(self, request, pk=None):
+        from django.core.files.base import ContentFile
+        from .models import UserDocument
+        from .services.pdf_merger import generate_court_form_pdf
+
+        form = self._supporting_file_form()
+        if not form.is_in_filing_pack:
+            return Response({'detail': 'This form is already in Supporting Files.'}, status=status.HTTP_400_BAD_REQUEST)
+        if form.generated_pdf:
+            with form.generated_pdf.open('rb') as source:
+                pdf = source.read()
+        else:
+            pdf = generate_court_form_pdf(form)
+        if not pdf:
+            return Response({'detail': 'Could not generate the court form PDF.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        copy = UserDocument.objects.create(
+            case=form.case, client=form.client, firm=form.case.firm, uploaded_by=request.user,
+            document_title=f'{form.template.name} (Copy)', document_type='court_form', annexure=form.annexure,
+            document_file=ContentFile(pdf, name=f'court_form_{form.pk}.pdf'), verification_status='verified',
+            is_in_all_documents=False, is_in_other_documents=True, is_copied=True,
+        )
+        return Response({'id': str(copy.pk)}, status=status.HTTP_201_CREATED)
+
     def perform_create(self, serializer):
         instance = serializer.save()
         if instance.case_id:
@@ -244,7 +305,7 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
         # Get all drafting workspace forms for this case
         # Use custom_sequence if set (>0), otherwise fallback to template sequence
         other_forms = FilledCourtForm.objects.filter(
-            case=case,
+            case=case, is_in_filing_pack=True,
             template__category='drafting'
         ).exclude(id=filled_form.id).select_related('template').annotate(
             effective_sequence=models.Case(
@@ -432,6 +493,7 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
                 return Response({'error': f'Template HTML not found for {tpl_name}'}, status=status.HTTP_404_NOT_FOUND)
 
             response = HttpResponse(rendered_html, content_type='text/html; charset=utf-8')
+            response['Cache-Control'] = 'private, no-store'
             response['X-Frame-Options'] = 'ALLOWALL'
             response.xframe_options_exempt = True
             return response
@@ -451,6 +513,7 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
         if not pdf_bytes:
             return Response({'error': 'Could not generate form PDF'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Cache-Control'] = 'private, no-store'
         filename = f"{filled_form.template.name if filled_form.template else 'Form'}.pdf".replace(' ', '_')
         response['Content-Disposition'] = f'inline; filename="{filename}"'
         response['X-Frame-Options'] = 'ALLOWALL'

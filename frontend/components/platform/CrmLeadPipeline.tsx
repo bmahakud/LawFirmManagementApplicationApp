@@ -691,9 +691,9 @@ export default function CrmLeadPipeline({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       {/* ─── FRAMELESS TOP HEADER ─── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-1">
+      <div className="flex flex-col gap-4 pt-1 advocate:workspace-text-inset sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2.5 mb-1">
 
@@ -707,7 +707,7 @@ export default function CrmLeadPipeline({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* View Mode Toggle */}
           <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200/60">
             <button
@@ -1096,7 +1096,7 @@ export default function CrmLeadPipeline({
         </div>
       ) : (
         /* TABLE / LIST VIEW - FRAMED */
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="overflow-hidden workspace-card">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>

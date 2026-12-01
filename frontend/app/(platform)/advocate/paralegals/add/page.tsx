@@ -75,7 +75,7 @@ export default function AddParalegalPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="max-w-2xl mx-auto workspace-stack">
       {/* Back */}
       <Link href="/advocate/paralegals" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-900 transition-colors">
         <ArrowLeft className="w-4 h-4" />
@@ -84,8 +84,8 @@ export default function AddParalegalPage() {
 
       {/* Title */}
       <div className="text-center">
-        <div className="w-16 h-16 bg-[#2d0b25]/10 rounded-full flex items-center justify-center mx-auto mb-4">
-          <UserPlus className="w-8 h-8 text-[#2d0b25]" />
+        <div className="w-16 h-16 bg-advocate-brand-ink/10 rounded-full flex items-center justify-center mx-auto mb-4">
+          <UserPlus className="w-8 h-8 text-advocate-brand-ink" />
         </div>
         <h1 className="text-2xl font-bold text-gray-900 mb-1">Add Paralegal</h1>
         <p className="text-sm text-gray-500">The paralegal will be assigned to you automatically</p>
@@ -98,7 +98,7 @@ export default function AddParalegalPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-5 workspace-panel">
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">First Name *</label>
@@ -108,7 +108,7 @@ export default function AddParalegalPage() {
               value={formData.first_name}
               onChange={(e) => update('first_name', e.target.value)}
               placeholder="Ravi"
-              className="w-full h-11 px-4 rounded-xl border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-900 outline-none focus:border-[#2d0b25] focus:bg-white transition-all"
+              className="w-full h-11 px-4 rounded-xl border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-900 outline-none focus:border-advocate-brand-ink focus:bg-white transition-all"
             />
           </div>
           <div>
@@ -119,7 +119,7 @@ export default function AddParalegalPage() {
               value={formData.last_name}
               onChange={(e) => update('last_name', e.target.value)}
               placeholder="Sharma"
-              className="w-full h-11 px-4 rounded-xl border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-900 outline-none focus:border-[#2d0b25] focus:bg-white transition-all"
+              className="w-full h-11 px-4 rounded-xl border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-900 outline-none focus:border-advocate-brand-ink focus:bg-white transition-all"
             />
           </div>
         </div>
@@ -133,7 +133,7 @@ export default function AddParalegalPage() {
               value={formData.email}
               onChange={(e) => update('email', e.target.value)}
               placeholder="ravi@example.com"
-              className="w-full h-11 px-4 rounded-xl border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-900 outline-none focus:border-[#2d0b25] focus:bg-white transition-all"
+              className="w-full h-11 px-4 rounded-xl border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-900 outline-none focus:border-advocate-brand-ink focus:bg-white transition-all"
             />
           </div>
           <div>
@@ -145,7 +145,7 @@ export default function AddParalegalPage() {
               onChange={(e) => update('phone_number', e.target.value.replace(/\D/g, '').slice(0, 10))}
               maxLength={10}
               placeholder="9876543210"
-              className="w-full h-11 px-4 rounded-xl border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-900 outline-none focus:border-[#2d0b25] focus:bg-white transition-all"
+              className="w-full h-11 px-4 rounded-xl border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-900 outline-none focus:border-advocate-brand-ink focus:bg-white transition-all"
             />
           </div>
         </div>
@@ -159,7 +159,7 @@ export default function AddParalegalPage() {
             value={formData.password}
             onChange={(e) => update('password', e.target.value)}
             placeholder="Min. 8 characters"
-            className="w-full h-11 px-4 rounded-xl border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-900 outline-none focus:border-[#2d0b25] focus:bg-white transition-all"
+            className="w-full h-11 px-4 rounded-xl border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-900 outline-none focus:border-advocate-brand-ink focus:bg-white transition-all"
           />
           <p className="text-xs text-gray-400 mt-1">The paralegal can change this after first login</p>
         </div>
@@ -168,7 +168,7 @@ export default function AddParalegalPage() {
           <button
             type="submit"
             disabled={loading}
-            className="flex-1 h-11 bg-[#2d0b25] text-white rounded-xl hover:bg-[#1a0616] transition-colors font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="flex-1 h-11 bg-advocate-brand-ink text-white rounded-xl hover:bg-advocate-brand-ink transition-colors font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {loading ? (
               <>

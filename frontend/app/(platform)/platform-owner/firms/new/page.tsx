@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 
 export default function CreateNewFirmPage() {
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6">
+    <div className="w-full max-w-4xl mx-auto workspace-stack">
       <div className="flex items-center gap-4 mb-4">
         <Link href="/platform-owner/firms" className="p-2 border border-gray-200 bg-white hover:bg-gray-50 rounded-lg transition-colors">
           <ArrowLeft className="w-5 h-5 text-gray-700" />
@@ -15,7 +15,7 @@ export default function CreateNewFirmPage() {
         </div>
       </div>
       
-      <div className="bg-white p-2 rounded-xl border border-gray-200 shadow-sm">
+      <div className="p-2 workspace-card">
         <CreateFirmForm />
       </div>
     </div>

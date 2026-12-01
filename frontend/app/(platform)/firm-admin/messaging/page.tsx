@@ -3,7 +3,7 @@ import { ComingSoonMask } from '@/components/platform/ui';
 
 export default function FirmAdminMessagingPage() {
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       <ComingSoonMask
         title="Messaging Coming Soon"
         message="Centralized communication, case chat monitoring, and team collaboration features are currently being built."

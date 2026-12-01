@@ -180,7 +180,7 @@ export default function ProfessionalCalendar({
   });
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden flex flex-col min-h-[520px]">
+    <div className="overflow-hidden flex flex-col min-h-[520px] workspace-card">
       {/* Header Bar */}
       <div className="px-5 py-3 border-b border-gray-100 bg-white flex flex-wrap items-center justify-between gap-3">
         {/* Left Section: Nav buttons + Date Picker */}

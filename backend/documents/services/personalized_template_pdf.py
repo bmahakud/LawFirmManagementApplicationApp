@@ -60,7 +60,7 @@ def substitute_template_variables(content: str, template) -> str:
     return rendered
 
 
-def generate_pdf_via_weasyprint(raw_content: str, template, show_signature_block: bool, is_custom_or_imported: bool) -> bytes:
+def generate_pdf_via_weasyprint(raw_content: str, template, show_signature_block: bool, show_document_header: bool) -> bytes:
     """
     Renders HTML content to A4 PDF using WeasyPrint for pixel-perfect preservation of
     Word document layout, tables, fonts, headings, and alignments.
@@ -101,15 +101,39 @@ def generate_pdf_via_weasyprint(raw_content: str, template, show_signature_block
 
     date_now = datetime.now().strftime('%d/%m/%Y')
 
+    # DOCX imports store the layout renderer's CSS alongside the editable HTML.
+    # Move that CSS into <head> before pagination so WeasyPrint applies the exact
+    # Word page sizes, margins, fonts, tables, numbering, headers and footers.
+    word_style_pattern = re.compile(
+        r'<style\b(?=[^>]*\bdata-word-import-style(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+))?)[^>]*>[\s\S]*?</style>',
+        re.IGNORECASE,
+    )
+    imported_word_styles = '\n'.join(word_style_pattern.findall(raw_content))
+    raw_content = word_style_pattern.sub('', raw_content).strip()
+    is_rich_word_import = bool(
+        imported_word_styles or
+        re.search(r'<section\b[^>]*class=["\'][^"\']*\bimported-docx\b', raw_content, re.IGNORECASE)
+    )
+    page_margin = '0' if is_rich_word_import else '20mm 20mm 20mm 20mm'
+    page_number_rule = '' if is_rich_word_import else '''
+      @bottom-right {
+        content: counter(page);
+        font-family: 'Times New Roman', Times, serif;
+        font-size: 9pt;
+        color: #64748b;
+      }
+    '''
+    body_class = 'word-imported' if is_rich_word_import else 'standard-document'
+
     # Split content by PAGE_BREAK markers
     pages_raw = re.split(r'\s*---PAGE_BREAK---\s*', raw_content)
-    pages_raw = [p.strip() for p in pages_raw if p.strip()] or ['']
     total_pages = len(pages_raw)
+    word_page_names = {}
 
-    # Header box for non-imported templates (if case is present)
+    # Optional title and case caption
     header_html = ""
     case = template.case
-    if not is_custom_or_imported and case:
+    if show_document_header and case:
         doc_title = template.title or 'LEGAL DOCUMENT'
         type_display = getattr(template, 'custom_type_name', '') or getattr(template, 'template_type', '')
         clean_type = type_display.replace('_', ' ').upper() if type_display and type_display != 'custom' else 'LEGAL DOCUMENT'
@@ -164,13 +188,29 @@ def generate_pdf_via_weasyprint(raw_content: str, template, show_signature_block
             '''
 
         # If page_content is plain text without HTML tags, wrap lines in <p>
-        if not re.search(r'<(p|div|table|h[1-6]|b|i|u|span|ul|ol|li|br|hr)[^>]*>', page_content, re.IGNORECASE):
+        if not re.search(r'<(p|div|section|table|h[1-6]|b|i|u|span|ul|ol|li|br|hr)\b[^>]*>', page_content, re.IGNORECASE):
             lines = page_content.split('\n')
             page_content = ''.join(f'<p>{line}</p>' if line.strip() else '<p><br/></p>' for line in lines)
 
-        pages_html.append(f'<div class="doc-page">{page_header}{page_content}{sig_html}</div>')
+        page_rule = ''
+        if is_rich_word_import:
+            section = re.match(r'\s*<section\b[^>]*\sstyle=["\']([^"\']*)["\']', page_content, re.IGNORECASE)
+            if section:
+                length = r'([0-9]+(?:\.[0-9]+)?(?:pt|px|in|mm|cm))'
+                width = re.search(r'(?:^|;)\s*width\s*:\s*' + length + r'\s*(?:;|$)', section[1], re.IGNORECASE)
+                height = re.search(r'(?:^|;)\s*min-height\s*:\s*' + length + r'\s*(?:;|$)', section[1], re.IGNORECASE)
+                if width and height:
+                    size = f'{width[1]} {height[1]}'
+                    name = word_page_names.setdefault(size, f'word-sheet-{len(word_page_names)}')
+                    page_rule = f' style="page: {name};"'
+
+        pages_html.append(f'<div class="doc-page"{page_rule}>{page_header}{page_content}{sig_html}</div>')
 
     body_content = '\n'.join(pages_html)
+    word_page_rules = '\n'.join(
+        f'@page {name} {{ size: {size}; margin: 0; }}'
+        for size, name in word_page_names.items()
+    )
 
     complete_html = f'''<!DOCTYPE html>
 <html lang="en">
@@ -180,26 +220,29 @@ def generate_pdf_via_weasyprint(raw_content: str, template, show_signature_block
   <style>
     @page {{
       size: A4;
-      margin: 20mm 20mm 20mm 20mm;
-      @bottom-right {{
-        content: counter(page);
-        font-family: 'Times New Roman', Times, serif;
-        font-size: 9pt;
-        color: #64748b;
-      }}
+      margin: {page_margin};
+      {page_number_rule}
     }}
+    {word_page_rules}
 
     *, *:before, *:after {{
       box-sizing: border-box;
     }}
 
     body {{
+      margin: 0;
+      padding: 0;
+    }}
+
+    body.standard-document {{
       font-family: 'Times New Roman', 'Liberation Serif', Georgia, serif;
       font-size: 11.5pt;
       line-height: 1.5;
       color: #0f172a;
-      margin: 0;
-      padding: 0;
+    }}
+
+    body.word-imported {{
+      color: black;
     }}
 
     .doc-page {{
@@ -207,9 +250,23 @@ def generate_pdf_via_weasyprint(raw_content: str, template, show_signature_block
       min-height: 100%;
     }}
 
+    body.word-imported .doc-page {{
+      min-height: 0;
+    }}
+
     .doc-page:not(:last-child) {{
       page-break-after: always;
       break-after: page;
+    }}
+
+    /* Older imports and oversized content need a fragmentable block across PDF pages. */
+    body.word-imported section.imported-docx {{
+      overflow: visible;
+    }}
+
+    body.word-imported section.imported-docx:not([data-word-paginated]) {{
+      display: block;
+      min-height: 0 !important;
     }}
 
     .template-header {{
@@ -255,7 +312,12 @@ def generate_pdf_via_weasyprint(raw_content: str, template, show_signature_block
       margin: 6pt 0 12pt 0;
     }}
 
-    h1, h2, h3, h4, h5, h6 {{
+    body.standard-document h1,
+    body.standard-document h2,
+    body.standard-document h3,
+    body.standard-document h4,
+    body.standard-document h5,
+    body.standard-document h6 {{
       font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
       color: #0f172a;
       margin-top: 12pt;
@@ -263,44 +325,44 @@ def generate_pdf_via_weasyprint(raw_content: str, template, show_signature_block
       font-weight: bold;
       page-break-after: avoid;
     }}
-    h1 {{ font-size: 16pt; text-align: center; }}
-    h2 {{ font-size: 13.5pt; }}
-    h3 {{ font-size: 12pt; }}
+    body.standard-document h1 {{ font-size: 16pt; text-align: center; }}
+    body.standard-document h2 {{ font-size: 13.5pt; }}
+    body.standard-document h3 {{ font-size: 12pt; }}
 
-    p {{
+    body.standard-document p {{
       margin-top: 0;
       margin-bottom: 7pt;
       text-align: justify;
     }}
 
-    table:not(.sig-table):not(.case-meta-table) {{
+    body.standard-document table:not(.sig-table):not(.case-meta-table) {{
       width: 100%;
       border-collapse: collapse;
       margin: 10pt 0;
       page-break-inside: auto;
     }}
 
-    table:not(.sig-table):not(.case-meta-table) th, 
-    table:not(.sig-table):not(.case-meta-table) td {{
+    body.standard-document table:not(.sig-table):not(.case-meta-table) th,
+    body.standard-document table:not(.sig-table):not(.case-meta-table) td {{
       border: 0.75pt solid #64748b;
       padding: 5pt 7pt;
       font-size: 10pt;
       vertical-align: top;
     }}
 
-    table:not(.sig-table):not(.case-meta-table) th {{
+    body.standard-document table:not(.sig-table):not(.case-meta-table) th {{
       background-color: #f1f5f9;
       font-weight: bold;
       text-align: left;
     }}
 
-    ul, ol {{
+    body.standard-document ul, body.standard-document ol {{
       margin-top: 0;
       margin-bottom: 7pt;
       padding-left: 20pt;
     }}
 
-    li {{
+    body.standard-document li {{
       margin-bottom: 3pt;
     }}
 
@@ -349,8 +411,9 @@ def generate_pdf_via_weasyprint(raw_content: str, template, show_signature_block
       font-weight: 600;
     }}
   </style>
+  {imported_word_styles}
 </head>
-<body>
+<body class="{body_class}">
   {body_content}
 </body>
 </html>'''
@@ -358,7 +421,7 @@ def generate_pdf_via_weasyprint(raw_content: str, template, show_signature_block
     return weasyprint.HTML(string=complete_html).write_pdf()
 
 
-def generate_pdf_via_reportlab(raw_content: str, template, show_signature_block: bool, is_custom_or_imported: bool) -> bytes:
+def generate_pdf_via_reportlab(raw_content: str, template, show_signature_block: bool, show_document_header: bool) -> bytes:
     """
     Fallback renderer using ReportLab Platypus.
     """
@@ -426,8 +489,8 @@ def generate_pdf_via_reportlab(raw_content: str, template, show_signature_block:
 
     story = []
 
-    # 1. Document Title & Subheader (only if not an imported/custom doc)
-    if not is_custom_or_imported:
+    # 1. Optional document title and case caption
+    if show_document_header:
         doc_title = template.title or 'LEGAL DOCUMENT'
         type_display = getattr(template, 'custom_type_name', '') or getattr(template, 'template_type', '')
         if type_display and type_display != 'custom':
@@ -544,16 +607,20 @@ def generate_pdf_for_personalized_template(template) -> bytes:
     if isinstance(template.field_values, dict):
         show_signature_block = bool(template.field_values.get('show_signature_block', False))
 
-    is_custom_or_imported = (
-        getattr(template, 'template_type', '') == 'custom' or
-        'Imported' in (getattr(template, 'custom_type_name', '') or '')
+    show_document_header = (
+        getattr(template, 'template_type', '') != 'custom'
+        and 'Imported' not in (getattr(template, 'custom_type_name', '') or '')
     )
+    if isinstance(template.field_values, dict):
+        header_preference = template.field_values.get('show_document_header')
+        if isinstance(header_preference, bool):
+            show_document_header = header_preference
 
     # 1. Primary: WeasyPrint (pixel-perfect layout, tables, fonts, formatting)
     try:
-        return generate_pdf_via_weasyprint(raw_content, template, show_signature_block, is_custom_or_imported)
+        return generate_pdf_via_weasyprint(raw_content, template, show_signature_block, show_document_header)
     except Exception as e:
         logger.warning(f"WeasyPrint rendering failed for template {template.id}: {e}. Falling back to ReportLab.", exc_info=True)
 
     # 2. Fallback: ReportLab Platypus
-    return generate_pdf_via_reportlab(raw_content, template, show_signature_block, is_custom_or_imported)
+    return generate_pdf_via_reportlab(raw_content, template, show_signature_block, show_document_header)

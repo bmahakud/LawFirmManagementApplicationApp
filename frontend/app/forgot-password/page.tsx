@@ -202,7 +202,7 @@ export default function ForgotPasswordPage() {
       </div>
 
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md px-4 sm:px-0">
-        <div className="bg-white py-8 px-6 shadow-xl shadow-slate-200/50 rounded-3xl border border-slate-100 sm:px-10">
+        <div className="workspace-panel">
           
           {/* Progress Indicator */}
           {step < 5 && (

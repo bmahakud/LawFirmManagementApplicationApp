@@ -100,25 +100,26 @@ export default function AdvocateBillingPage() {
     .reduce((s, i) => s + parseFloat(i.total_amount || 0), 0);
 
   return (
-    <div className="space-y-4 max-w-[1600px] mx-auto">
+    <div className="workspace-stack">
       {/* Top nav */}
       <div className="flex flex-wrap gap-2">
-        <div className="flex items-center gap-1 bg-white p-2 rounded-2xl border border-gray-100 shadow-sm">
+        <div className="workspace-card grid w-full grid-cols-3 gap-1 p-1.5 sm:w-auto">
           <button onClick={() => { setActiveSection('timesheet'); setViewType('all'); }}
-            className={`px-5 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 transition-all ${activeSection === 'timesheet' && viewType === 'all' ? 'bg-[#0f172a] text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'}`}>
-            <List className="w-4 h-4" /> Firm Ledger
+            className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition-colors sm:px-4 sm:text-sm ${activeSection === 'timesheet' && viewType === 'all' ? 'bg-advocate-brand text-white' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'}`}>
+            <List className="size-4 shrink-0" /> Firm Ledger
           </button>
           <button onClick={() => { setActiveSection('timesheet'); setViewType('my_entries'); }}
-            className={`px-5 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 transition-all ${activeSection === 'timesheet' && viewType === 'my_entries' ? 'bg-[#0f172a] text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'}`}>
-            <User className="w-4 h-4" /> My Timesheet
+            className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition-colors sm:px-4 sm:text-sm ${activeSection === 'timesheet' && viewType === 'my_entries' ? 'bg-advocate-brand text-white' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'}`}>
+            <User className="size-4 shrink-0" /> My Timesheet
           </button>
           <button onClick={() => { setActiveSection('timesheet'); setViewType('unbilled'); }}
-            className={`px-5 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 transition-all ${activeSection === 'timesheet' && viewType === 'unbilled' ? 'bg-[#0f172a] text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'}`}>
-            <FileText className="w-4 h-4" /> Unbilled (Ready to Invoice)
+            className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition-colors sm:px-4 sm:text-sm ${activeSection === 'timesheet' && viewType === 'unbilled' ? 'bg-advocate-brand text-white' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'}`}>
+            <FileText className="size-4 shrink-0" />
+            <span>Unbilled <span className="hidden xl:inline">(Ready to Invoice)</span></span>
           </button>
         </div>
         <button onClick={() => setActiveSection('my_invoices')}
-          className={`px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all border shadow-sm ${activeSection === 'my_invoices' ? 'bg-blue-600 text-white border-blue-600 shadow-blue-200' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>
+          className={`px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all border shadow-sm ${activeSection === 'my_invoices' ? 'bg-advocate-brand text-white border-advocate-brand shadow-advocate-brand/15' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>
           <Receipt className="w-4 h-4" /> My Invoices
           {advInvoices.filter(i => i.status === 'approved').length > 0 && (
             <span className="bg-emerald-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full">
@@ -172,18 +173,18 @@ export default function AdvocateBillingPage() {
           </div>
 
           {/* Table */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+          <div className="overflow-hidden workspace-card">
             <div className="p-4 border-b border-gray-100 flex flex-wrap gap-3 items-center justify-between bg-gray-50/50">
               <div className="relative w-full sm:w-64">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input value={search} onChange={e => setSearch(e.target.value)}
                   placeholder="Search invoices..."
-                  className="w-full pl-9 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 placeholder:text-gray-400" />
+                  className="w-full pl-9 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-advocate-brand-accent placeholder:text-gray-400" />
               </div>
-              <div className="flex gap-1 bg-white border border-gray-200 rounded-xl p-1 text-xs font-bold">
+              <div className="workspace-card flex flex-wrap gap-1 p-1 text-xs font-bold">
                 {(['all', 'draft', 'submitted', 'approved', 'sent', 'paid'] as const).map(f => (
                   <button key={f} onClick={() => setStatusFilter(f)}
-                    className={`px-3 py-1.5 rounded-lg capitalize transition-all ${statusFilter === f ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>
+                    className={`px-3 py-1.5 rounded-lg capitalize transition-all ${statusFilter === f ? 'bg-advocate-brand text-white shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>
                     {f}
                   </button>
                 ))}

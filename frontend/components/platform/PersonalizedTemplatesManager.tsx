@@ -1,16 +1,23 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useId } from 'react';
+import { flushSync } from 'react-dom';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
+import { captureWordCaret, paginateWordEdit, wordCaretNode, type WordPageCaret } from '@/lib/paginateWordPages';
 import {
-  FileText, Plus, Search, Eye, Download, Trash2, Copy, Sparkles,
+  FileText, Plus, Sparkles,
   CheckCircle, ArrowLeft, RefreshCw, Layers, Check, FileCheck,
   AlertCircle, AlertTriangle, ExternalLink, ShieldCheck, Tag, HelpCircle,
-  ChevronLeft, ChevronRight, Clock, Undo2, Redo2, ZoomIn, ZoomOut, Maximize2,
-  FileUp, Upload, ChevronUp, ChevronDown, ArrowUp, ArrowDown, PanelRightClose, PanelRightOpen
+  Clock, ZoomIn, ZoomOut,
+  FileUp, Upload, PanelRightClose, PanelRightOpen,
+  Bold, Italic, Underline, Strikethrough, AlignLeft, AlignCenter, AlignRight,
+  AlignJustify, List, ListOrdered, IndentIncrease, IndentDecrease, RemoveFormatting,
+  Type, Palette
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import { useCaseNavigationGuard } from './CaseNavigationGuard';
+import CaseDocumentTable from './CaseDocumentTable';
 
 export type PersonalizedTemplateItem = {
   id: string;
@@ -37,6 +44,15 @@ export type PersonalizedTemplateItem = {
   updated_at: string;
 };
 
+type TemplateEditorData = {
+  title: string;
+  template_type: string;
+  custom_type_name: string;
+  description: string;
+  content: string;
+  show_document_header?: boolean;
+};
+
 type Props = {
   caseId: string;
   clientId?: string;
@@ -46,14 +62,273 @@ type Props = {
   onAddedToAllDocuments?: () => void;
 };
 
-// Standard starter presets for 1-click initialization
+const PAGE_BREAK_MARKER = '\n\n---PAGE_BREAK---\n\n';
+const WORD_IMPORT_STYLE_ATTRIBUTE = 'data-word-import-style';
+
+const serializeImportedWordContent = (styles: string, htmlPages: string[]): string => {
+  const pageContent = htmlPages.join(PAGE_BREAK_MARKER);
+  return styles ? `${styles}\n${pageContent}` : pageContent;
+};
+
+const parseImportedWordContent = (content: string): { styles: string; pages: string[] } => {
+  const importedStyles: string[] = [];
+  const contentWithoutStyles = content.replace(
+    /<style\b(?=[^>]*\bdata-word-import-style(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)[^>]*>[\s\S]*?<\/style>/gi,
+    styleTag => {
+      importedStyles.push(styleTag);
+      return '';
+    }
+  );
+  const pages = contentWithoutStyles
+    .split(/\s*---PAGE_BREAK---\s*/)
+    .map(page => page.trim())
+    .filter(Boolean);
+
+  return {
+    styles: importedStyles.join('\n'),
+    pages: pages.length > 0 ? pages : ['']
+  };
+};
+
+const escapeHtml = (text: string): string => text
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#039;');
+
+const plainTextToRichBlocks = (text: string, selectionStart?: number, selectionEnd?: number): string => {
+  const startToken = '\uE000ANTLEGAL_SELECTION_START\uE001';
+  const endToken = '\uE000ANTLEGAL_SELECTION_END\uE001';
+  let markedText = text;
+
+  if (selectionStart !== undefined && selectionEnd !== undefined) {
+    markedText = `${text.slice(0, selectionStart)}${startToken}${text.slice(selectionStart, selectionEnd)}${endToken}${text.slice(selectionEnd)}`;
+  }
+
+  const blocks = markedText.split('\n').map(line => {
+    const content = escapeHtml(line)
+      .replace(startToken, '<span data-editor-selection-start="true"></span>')
+      .replace(endToken, '<span data-editor-selection-end="true"></span>');
+    return `<div>${content || '<br>'}</div>`;
+  }).join('');
+
+  return `<div class="standard-rich-page">${blocks}</div>`;
+};
+
+// Normalize saved templates as well as new imports before the editor measures them.
+function prepareSheet(html: string): string {
+  const template = document.createElement('template');
+  template.innerHTML = html.trim();
+  const root = template.content.firstElementChild;
+  if (root instanceof HTMLElement && root.matches('section.imported-docx')) {
+    // docx-preview expresses both dimensions in points, including for landscape sections.
+    const landscape = parseFloat(root.style.width) > parseFloat(root.style.minHeight);
+    root.toggleAttribute('data-landscape', landscape);
+    root.style.width = landscape ? '297mm' : '210mm';
+    root.style.minHeight = landscape ? '210mm' : '297mm';
+    root.style.removeProperty('height');
+    return template.innerHTML;
+  }
+  if (root?.matches('section.template-rich-sheet')) return html;
+  const body = root?.matches('div.standard-rich-page') && !root.nextSibling ? root.innerHTML : html;
+  return `<section class="template-rich-sheet word-doc-editor"><article>${body || '<p><br></p>'}</article></section>`;
+}
+
+const createBlankImportedWordPage = (sourcePage: string): string => {
+  if (typeof document === 'undefined' || !sourcePage) {
+    return '<section class="imported-docx"><article><p><br></p></article></section>';
+  }
+
+  const template = document.createElement('template');
+  template.innerHTML = sourcePage.trim();
+  const section = template.content.querySelector('section');
+  if (!section) return '<section class="imported-docx"><article><p><br></p></article></section>';
+
+  const clone = section.cloneNode(true) as HTMLElement;
+  clone.removeAttribute('data-word-continuation');
+  const articles = Array.from(clone.querySelectorAll(':scope > article'));
+  articles.forEach((article, index) => {
+    article.innerHTML = index === 0 ? '<p><br></p>' : '';
+  });
+  return clone.outerHTML;
+};
+
+const WORD_ARTICLE = ':scope > section:is(.imported-docx, .template-rich-sheet) > article';
+const RICH_PARAGRAPH = 'p, div, li, h1, h2, h3, h4, h5, h6, blockquote';
+const INLINE_OBJECT = 'img, svg, math';
+
+// Measure selections in document text so they survive replacement of the page DOM.
+function documentTextOffset(articles: HTMLElement[], node: Node, offset: number) {
+  let length = 0;
+  for (const article of articles) {
+    if (article.contains(node)) {
+      const prefix = document.createRange();
+      prefix.selectNodeContents(article);
+      prefix.setEnd(node, offset);
+      return length + prefix.toString().length;
+    }
+    length += article.textContent.length;
+  }
+  return null;
+}
+
+function rangeFromTextOffsets(articles: HTMLElement[], start: number, end: number) {
+  const range = document.createRange();
+  let offset = 0;
+  let foundStart = false;
+  for (const article of articles) {
+    const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      const next = offset + node.length;
+      if (!foundStart && start < next) {
+        range.setStart(node, start - offset);
+        foundStart = true;
+      }
+      if (foundStart && end <= next) {
+        range.setEnd(node, end - offset);
+        return range;
+      }
+      offset = next;
+    }
+  }
+  return null;
+}
+
+const toggleCommands = new Set(['bold', 'italic', 'underline', 'strikeThrough', 'insertOrderedList', 'insertUnorderedList']);
+const blockCommands = new Set(['formatBlock', 'indent', 'outdent', 'insertOrderedList', 'insertUnorderedList',
+  'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull']);
+const FONT_SIZES_PT = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 48, 72];
+
+function replaceLegacyFontSize(article: HTMLElement, size: string) {
+  for (const font of article.querySelectorAll<HTMLElement>('font[size="7"]')) {
+    if (!font.style.fontSize) font.style.fontSize = size;
+    font.removeAttribute('size');
+  }
+}
+
+function formatArticle(article: HTMLElement, range: Range, command: string, value?: string) {
+  const editor = article.closest<HTMLElement>('[data-document-body-editor]')!;
+  const selection = window.getSelection()!;
+  const block = blockCommands.has(command);
+  const previousEditable = article.getAttribute('contenteditable');
+  try {
+    // Native block commands may split ancestors up to the editing host. Keep
+    // the sheet, its margins and its header/footer outside that boundary.
+    if (block) {
+      editor.contentEditable = 'false';
+      article.contentEditable = 'true';
+    }
+    (block ? article : editor).focus({ preventScroll: true });
+    selection.removeAllRanges();
+    selection.addRange(range);
+    if (command === 'fontSize' && value) {
+      // The native command accepts sizes 1–7. Use its generated markup to
+      // apply an exact point size without disturbing the surrounding styles.
+      replaceLegacyFontSize(article, 'xxx-large');
+      document.execCommand('styleWithCSS', false, 'false');
+      try {
+        document.execCommand('fontSize', false, '7');
+      } finally {
+        document.execCommand('styleWithCSS', false, 'true');
+      }
+      replaceLegacyFontSize(article, value);
+    } else {
+      document.execCommand('styleWithCSS', false, 'true');
+      if (!document.execCommand(command, false, value) && command === 'hiliteColor') {
+        document.execCommand('backColor', false, value);
+      }
+    }
+  } finally {
+    if (block) {
+      const result = selection.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+      if (previousEditable === null) article.removeAttribute('contenteditable');
+      else article.setAttribute('contenteditable', previousEditable);
+      editor.contentEditable = 'true';
+      editor.focus({ preventScroll: true });
+      if (result && article.contains(result.commonAncestorContainer)) {
+        selection.removeAllRanges();
+        selection.addRange(result);
+      }
+    }
+  }
+}
+
+function getRichPageEdge(editor: HTMLElement, atEnd: boolean): Range {
+  const articles = Array.from(editor.querySelectorAll(WORD_ARTICLE));
+  const body = (atEnd ? articles.at(-1) : articles[0]) ?? editor;
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, node => {
+    if (node instanceof Element) {
+      if (node.matches('style, script, input, [contenteditable="false"]')) return NodeFilter.FILTER_REJECT;
+      if (node.matches(`br, ${INLINE_OBJECT}`) || (node.matches(RICH_PARAGRAPH) && !node.hasChildNodes())) {
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    }
+    if (node instanceof Text && node.length &&
+      (node.data.trim() || node.parentElement?.closest(RICH_PARAGRAPH)?.matches('p, li, blockquote'))) {
+      return NodeFilter.FILTER_ACCEPT;
+    }
+    return NodeFilter.FILTER_SKIP;
+  });
+  let edgeNode = walker.nextNode();
+  if (atEnd) {
+    for (let next = walker.nextNode(); next; next = walker.nextNode()) edgeNode = next;
+  }
+
+  const range = document.createRange();
+  if (edgeNode instanceof Text) {
+    range.setStart(edgeNode, atEnd ? edgeNode.length : 0);
+  } else if (edgeNode instanceof Element && edgeNode.matches(`br, ${INLINE_OBJECT}`)) {
+    if (atEnd && !edgeNode.matches('br')) range.setStartAfter(edgeNode);
+    else range.setStartBefore(edgeNode);
+  } else {
+    range.selectNodeContents(edgeNode ?? body);
+    range.collapse(!atEnd);
+  }
+  range.collapse(true);
+  return range;
+}
+
+function isAtRichPageEdge(caret: Range, edge: Range, wholeLine: boolean) {
+  if (wholeLine) {
+    const caretBounds = caret.getBoundingClientRect();
+    const edgeBounds = edge.getBoundingClientRect();
+    if (caretBounds.height && edgeBounds.height) {
+      return Math.abs(caretBounds.top - edgeBounds.top) < Math.min(caretBounds.height, edgeBounds.height) / 2;
+    }
+  }
+
+  // Browsers can represent the same end of a line at different depths in the markup.
+  const between = caret.cloneRange();
+  const order = caret.comparePoint(edge.startContainer, edge.startOffset);
+  if (!order) return true;
+  const currentParagraph = paragraphAtCaret(caret);
+  const edgeParagraph = paragraphAtCaret(edge);
+  if (currentParagraph && edgeParagraph && !currentParagraph.contains(edgeParagraph) &&
+    !edgeParagraph.contains(currentParagraph)) return false;
+  if (order < 0) between.setStart(edge.startContainer, edge.startOffset);
+  else between.setEnd(edge.startContainer, edge.startOffset);
+  return !between.toString() && !between.cloneContents().querySelector(`br, ${INLINE_OBJECT}`);
+}
+
+function paragraphAtCaret(range: Range) {
+  const node = range.startContainer;
+  return (node instanceof Element ? node : node.parentElement)?.closest(RICH_PARAGRAPH);
+}
+
+function isBlankParagraph(paragraph: Element | null | undefined) {
+  return paragraph?.matches('p, div') && !paragraph.textContent?.trim() &&
+    paragraph.querySelectorAll('br').length <= 1 && !paragraph.querySelector(`table, ${INLINE_OBJECT}`);
+}
+
+// Starter content for previews and new documents
 const STARTER_PRESETS = [
   {
-    id: 'blank',
-    title: 'Blank Document',
-    type: 'custom',
-    custom_type_name: 'Custom Template',
-    description: 'Start from an empty canvas with standard legal layout',
+    id: 'application',
+    title: 'General Legal Application',
+    type: 'application',
+    custom_type_name: '',
+    description: 'Legal application with a case caption and prayer for relief',
     content: `IN THE COURT OF {{court_name}}
 CASE NO: {{case_number}}
 
@@ -426,48 +701,87 @@ export default function PersonalizedTemplatesManager({
   const [isSaving, setIsSaving] = useState(false);
   const [actionInProgressId, setActionInProgressId] = useState<string | null>(null);
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
+  const [previewPreset, setPreviewPreset] = useState<(typeof STARTER_PRESETS)[number] | null>(null);
+  const starterDialogRef = useRef<HTMLDialogElement>(null);
+  const starterDialogTitleId = useId();
+
+  useEffect(() => {
+    const dialog = starterDialogRef.current;
+    if (previewPreset && dialog && !dialog.open) dialog.showModal();
+  }, [previewPreset]);
+
+  const closeStarterPreview = () => {
+    setPreviewPreset(null);
+    starterDialogRef.current?.close();
+  };
 
   // Snapshot to detect unsaved changes when navigating back
-  const initialDataRef = useRef<{
-    title: string;
-    template_type: string;
-    custom_type_name: string;
-    description: string;
-    content: string;
-  }>({
+  const importedFilePendingSave = useRef(false);
+  const savedSignatureBlock = useRef(false);
+  const initialDataRef = useRef<TemplateEditorData>({
     title: '',
-    template_type: 'affidavit',
+    template_type: 'custom',
     custom_type_name: '',
     description: '',
-    content: ''
+    content: '',
+    show_document_header: false
   });
 
-  // Editor form state
-  const [formData, setFormData] = useState({
-    title: '',
-    template_type: 'affidavit',
-    custom_type_name: '',
-    description: '',
-    content: ''
-  });
-
+  const [formData, setFormData] = useState<TemplateEditorData>(initialDataRef.current);
   // Multi-page state for A4 document editing
   const [pages, setPages] = useState<string[]>(['']);
   const [activePageIndex, setActivePageIndex] = useState<number>(0);
-  const [visiblePageIndex, setVisiblePageIndex] = useState<number>(0);
-  const [isSideRailCollapsed, setIsSideRailCollapsed] = useState<boolean>(false);
+  const [isSideRailCollapsed, setIsSideRailCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024);
   const [zoomLevel, setZoomLevel] = useState<number>(100);
+  const paperDeskRef = useRef<HTMLDivElement>(null);
+  const [fitScale, setFitScale] = useState(1);
+  useLayoutEffect(() => {
+    const desk = paperDeskRef.current;
+    if (!isEditing || !desk) return;
+    const sheets = Array.from(desk.querySelectorAll<HTMLElement>('.template-a4-paper'));
+    const fit = () => {
+      const style = getComputedStyle(desk);
+      const available = desk.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const widest = Math.max(...sheets.map(sheet => parseFloat(getComputedStyle(sheet).width)));
+      if (available > 0 && widest > 0) setFitScale(Math.min(1, available / widest));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(desk);
+    sheets.forEach(sheet => observer.observe(sheet));
+    return () => observer.disconnect();
+  }, [isEditing, pages.length]);
   const pageTextareaRefs = useRef<{ [key: number]: HTMLTextAreaElement | null }>({});
   const htmlEditorRefs = useRef<{ [key: number]: HTMLDivElement | null }>({});
+  const richSelectionRef = useRef<{ pageIndex: number; range: Range } | null>(null);
+  const applyingFormatRef = useRef(false);
+  const pendingFontSizeRef = useRef<{
+    article: HTMLElement;
+    size: string;
+    existingLargeSpans: Set<HTMLElement>;
+  } | null>(null);
+  const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
+  const editorArticles = () => Object.values(htmlEditorRefs.current).flatMap(
+    editor => editor ? Array.from(editor.querySelectorAll<HTMLElement>(WORD_ARTICLE)) : []
+  );
+  const pendingWordCaretRef = useRef<{ caret: WordPageCaret; previousPage: number } | null>(null);
+  const editedWordPageRef = useRef<number | undefined>(undefined);
+  const isComposingWordTextRef = useRef(false);
   const caretPositionsRef = useRef<{ [key: number]: { start: number; end: number } }>({});
   const autoRebalanceDebounceRef = useRef<NodeJS.Timeout | null>(null);
-  // Word document (.docx/.doc) import state & ref
+  // Word document (.docx) import state & ref
   const wordFileInputRef = useRef<HTMLInputElement | null>(null);
   const [isImportingWord, setIsImportingWord] = useState<boolean>(false);
-  // Layout Preservation is always ON — mammoth renders rich HTML per page on every .docx import
+  // DOCX layout state: docx-preview supplies page HTML plus document-level CSS.
   const [importedHtmlPages, setImportedHtmlPages] = useState<string[]>([]);
+  const [importedDocxStyles, setImportedDocxStyles] = useState<string>('');
   const [htmlContentRevision, setHtmlContentRevision] = useState<number>(0);
+  const isImportedWordDocument = Boolean(
+    importedDocxStyles || formData.description.toLowerCase().includes('imported from word file')
+  );
   // Signature block toggle — user-controlled via side panel (off by default)
+  const headingRef = useRef<HTMLDivElement>(null);
+  const signatureRef = useRef<HTMLDivElement>(null);
   const [showSignatureBlock, setShowSignatureBlock] = useState<boolean>(false);
 
   // History stack for Undo / Redo
@@ -476,6 +790,7 @@ export default function PersonalizedTemplatesManager({
     content: string;
     activePageIndex: number;
     title: string;
+    showDocumentHeader?: boolean;
   };
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
@@ -484,7 +799,7 @@ export default function PersonalizedTemplatesManager({
 
   // When a fresh import or edit load brings new HTML pages, push them into the contentEditable DOM nodes
   // (needed because the ref-based editor doesn't re-render on state changes — intentionally)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (importedHtmlPages.length === 0) return;
     importedHtmlPages.forEach((html, idx) => {
       const el = htmlEditorRefs.current[idx];
@@ -492,15 +807,102 @@ export default function PersonalizedTemplatesManager({
         el.innerHTML = html || '';
       }
     });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    const extent = pendingSelectionRef.current;
+    pendingSelectionRef.current = null;
+    if (extent) {
+      const range = rangeFromTextOffsets(editorArticles(), extent.start, extent.end);
+      if (range) {
+        const pageIndex = importedHtmlPages.findIndex((_, i) => htmlEditorRefs.current[i]?.contains(range.startContainer));
+        htmlEditorRefs.current[pageIndex]?.focus({ preventScroll: true });
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        richSelectionRef.current = { pageIndex, range: range.cloneRange() };
+        setActivePageIndex(pageIndex);
+      }
+    }
+    const pending = pendingWordCaretRef.current;
+    pendingWordCaretRef.current = null;
+    if (!pending) return;
+
+    const { caret, previousPage } = pending;
+    const editor = htmlEditorRefs.current[caret.pageIndex];
+    const node = editor && wordCaretNode(editor, caret.path);
+    const selection = window.getSelection();
+    if (editor && node && selection) {
+      editor.focus({ preventScroll: true });
+      selection.collapse(node, caret.offset);
+      richSelectionRef.current = { pageIndex: caret.pageIndex, range: selection.getRangeAt(0).cloneRange() };
+      setActivePageIndex(caret.pageIndex);
+      if (caret.pageIndex !== previousPage) {
+        const paragraph = (node instanceof Element ? node : node.parentElement)?.closest('p, div, li, td');
+        paragraph?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [importedHtmlPages.length, htmlContentRevision]);
+
+  const repaginateImportedWord = (currentPages: string[], editedPage?: number) => {
+    const focusedPage = currentPages.findIndex((_, idx) => htmlEditorRefs.current[idx] === document.activeElement);
+    const editor = htmlEditorRefs.current[focusedPage];
+    const caret = editor ? captureWordCaret(editor, focusedPage) : undefined;
+    const { pages: nextPages, caret: nextCaret } = paginateWordEdit(currentPages, caret, editedPage, {
+      header: headingRef.current?.offsetHeight ?? 0,
+      signature: signatureRef.current?.offsetHeight ?? 0,
+    });
+    if (nextPages.length === currentPages.length && nextPages.every((page, idx) => page === currentPages[idx])) {
+      return currentPages;
+    }
+
+    const selection = window.getSelection();
+    if (selection?.rangeCount && !selection.isCollapsed) {
+      const range = selection.getRangeAt(0);
+      const articles = editorArticles();
+      const start = documentTextOffset(articles, range.startContainer, range.startOffset);
+      const end = documentTextOffset(articles, range.endContainer, range.endOffset);
+      if (start !== null && end !== null) pendingSelectionRef.current = { start, end };
+    }
+    pendingWordCaretRef.current = nextCaret ? { caret: nextCaret, previousPage: focusedPage } : null;
+    richSelectionRef.current = null;
+
+    const content = serializeImportedWordContent(importedDocxStyles, nextPages);
+    if (activeTemplate && initialDataRef.current.content === serializeImportedWordContent(importedDocxStyles, currentPages)) {
+      initialDataRef.current = { ...initialDataRef.current, content };
+    }
+    setImportedHtmlPages(nextPages);
+    setPages(nextPages);
+    setFormData(previous => ({ ...previous, content }));
+    setActivePageIndex(index => Math.min(index, nextPages.length - 1));
+    setHtmlContentRevision(revision => revision + 1);
+    return nextPages;
+  };
+
+  useEffect(() => {
+    if (!isEditing || !importedHtmlPages.length) return;
+    let cancelled = false;
+    const frame = window.requestAnimationFrame(async () => {
+      await document.fonts.ready;
+      if (!cancelled && !isComposingWordTextRef.current) {
+        const editedPage = editedWordPageRef.current;
+        editedWordPageRef.current = undefined;
+        repaginateImportedWord(importedHtmlPages, editedPage);
+      }
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+    };
+    // Recompute when the editable page HTML or imported Word stylesheet changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEditing, importedDocxStyles, importedHtmlPages, showSignatureBlock, formData.title]);
 
   const recordHistory = (
     newPages: string[],
     newContent: string,
     newPageIndex: number,
     title: string,
-    immediate: boolean = false
+    immediate: boolean = false,
+    showDocumentHeader = formData.show_document_header
   ) => {
     if (isHistoryNavigatingRef.current) return;
 
@@ -511,7 +913,8 @@ export default function PersonalizedTemplatesManager({
           sliced.length > 0 &&
           sliced[sliced.length - 1].content === newContent &&
           sliced[sliced.length - 1].pages.join('---') === newPages.join('---') &&
-          sliced[sliced.length - 1].title === title
+          sliced[sliced.length - 1].title === title &&
+          sliced[sliced.length - 1].showDocumentHeader === showDocumentHeader
         ) {
           return prevHistory;
         }
@@ -519,7 +922,8 @@ export default function PersonalizedTemplatesManager({
           pages: [...newPages],
           content: newContent,
           activePageIndex: newPageIndex,
-          title
+          title,
+          showDocumentHeader
         };
         const updated = [...sliced, newEntry];
         if (updated.length > 60) updated.shift();
@@ -544,6 +948,213 @@ export default function PersonalizedTemplatesManager({
     }
   };
 
+  const captureRichTextSelection = (pageIndex: number = activePageIndex) => {
+    const editor = htmlEditorRefs.current[pageIndex];
+    const selection = window.getSelection();
+    if (!editor || !selection?.rangeCount) return;
+
+    const range = selection.getRangeAt(0);
+    const first = Object.values(htmlEditorRefs.current).findIndex(el => el?.contains(range.startContainer));
+    if (first >= 0 && Object.values(htmlEditorRefs.current).some(el => el?.contains(range.endContainer))) {
+      richSelectionRef.current = { pageIndex: first, range: range.cloneRange() };
+    }
+  };
+
+  const syncRichTextPage = (
+    pageIndex: number,
+    immediateHistory: boolean = false,
+    sourcePages: string[] = importedHtmlPages
+  ) => {
+    const updatedPages = sourcePages.map((html, idx) => (
+      htmlEditorRefs.current[idx]?.innerHTML || html
+    ));
+    const editor = htmlEditorRefs.current[pageIndex];
+    if (editor) updatedPages[pageIndex] = editor.innerHTML;
+    editedWordPageRef.current = pageIndex;
+
+    const combined = serializeImportedWordContent(importedDocxStyles, updatedPages);
+    setImportedHtmlPages(updatedPages);
+    setPages(updatedPages);
+    setFormData(previous => ({ ...previous, content: combined }));
+    recordHistory(updatedPages, combined, pageIndex, formData.title, immediateHistory);
+  };
+
+  const focusRichPage = (pageIndex: number, atEnd: boolean, reveal: boolean) => {
+    const editor = htmlEditorRefs.current[pageIndex];
+    const selection = window.getSelection();
+    if (!editor || !selection) return;
+    const range = getRichPageEdge(editor, atEnd);
+
+    editor.focus({ preventScroll: true });
+    selection.removeAllRanges();
+    selection.addRange(range);
+    richSelectionRef.current = { pageIndex, range: range.cloneRange() };
+    setActivePageIndex(pageIndex);
+    if (reveal) {
+      const caretY = range.getBoundingClientRect().top;
+      const block = paragraphAtCaret(range) ?? editor;
+      const outOfView = caretY < 144 || caretY > window.innerHeight - 48;
+      block.scrollIntoView({ block: outOfView ? 'center' : 'nearest', inline: 'nearest' });
+    }
+  };
+
+  const handleRichPageKeyDown = (event: React.KeyboardEvent<HTMLDivElement>, pageIndex: number) => {
+    const { key, currentTarget: editor } = event;
+    const backward = key === 'ArrowUp' || key === 'ArrowLeft' || key === 'Backspace';
+    if ((!backward && key !== 'ArrowDown' && key !== 'ArrowRight') ||
+      event.nativeEvent.isComposing || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
+
+    const targetPage = pageIndex + (backward ? -1 : 1);
+    const adjacentEditor = htmlEditorRefs.current[targetPage];
+    const selection = window.getSelection();
+    if (!adjacentEditor || !selection?.isCollapsed || !selection.rangeCount) return;
+    const caret = selection.getRangeAt(0);
+    if (!editor.contains(caret.startContainer)) return;
+    if (importedDocxStyles && !Array.from(editor.querySelectorAll(WORD_ARTICLE)).some(
+      article => article.contains(caret.startContainer)
+    )) return;
+
+    const edge = getRichPageEdge(editor, !backward);
+    if (!isAtRichPageEdge(caret, edge, key === 'ArrowUp' || key === 'ArrowDown')) return;
+    event.preventDefault();
+
+    if (key === 'Backspace' && editor.querySelector(':scope > section[data-word-continuation]')) {
+      const firstParagraph = paragraphAtCaret(edge);
+      const previousParagraph = paragraphAtCaret(getRichPageEdge(adjacentEditor, true));
+      if (firstParagraph && firstParagraph !== editor && isBlankParagraph(firstParagraph)) {
+        firstParagraph.remove();
+        focusRichPage(targetPage, true, true);
+        syncRichTextPage(targetPage);
+        return;
+      }
+      if (previousParagraph && previousParagraph !== adjacentEditor && isBlankParagraph(previousParagraph)) {
+        previousParagraph.remove();
+        focusRichPage(targetPage, true, true);
+        syncRichTextPage(targetPage);
+        return;
+      }
+      if (firstParagraph?.matches('p[data-word-block-continuation], div[data-word-block-continuation], blockquote[data-word-block-continuation]')) {
+        focusRichPage(targetPage, true, true);
+        // This is the same paragraph on both sheets, so delete the preceding character.
+        document.execCommand('delete');
+        return;
+      }
+    }
+    // At a hard break or a separate paragraph, move focus without deleting text.
+    focusRichPage(targetPage, backward, true);
+  };
+
+  const executeRichTextCommand = (command: string, value?: string, sourcePages = importedHtmlPages) => {
+    const selection = window.getSelection();
+    if (!selection) return;
+    captureRichTextSelection();
+    const saved = richSelectionRef.current;
+    const stored = saved?.range;
+    const pageIndex = saved?.range.startContainer.isConnected ? saved.pageIndex : activePageIndex;
+    const editor = htmlEditorRefs.current[pageIndex];
+    if (!editor) return;
+    const range = stored?.startContainer.isConnected ? stored : getRichPageEdge(editor, true);
+    const articles = editorArticles();
+    const targets = articles.filter(article => range.intersectsNode(article));
+    if (!targets.length) return;
+
+    const multi = targets.length > 1;
+    const start = multi ? documentTextOffset(articles, range.startContainer, range.startOffset) : null;
+    const end = multi ? documentTextOffset(articles, range.endContainer, range.endOffset) : null;
+    applyingFormatRef.current = true;
+    try {
+      const parts = targets.map(article => {
+        const part = range.cloneRange();
+        if (!article.contains(part.startContainer)) part.setStart(article, 0);
+        if (!article.contains(part.endContainer)) part.setEnd(article, article.childNodes.length);
+        return { article, part };
+      });
+      // A mixed selection gets one toggle decision across all editing hosts.
+      const states = multi && toggleCommands.has(command) ? parts.map(({ part }) => {
+        selection.removeAllRanges();
+        selection.addRange(part);
+        return document.queryCommandState(command) && !document.queryCommandIndeterm(command);
+      }) : [];
+      const turnOn = states.some(enabled => !enabled);
+      parts.forEach(({ article, part }, index) => {
+        if (command === 'fontSize' && value) {
+          pendingFontSizeRef.current = part.collapsed ? {
+            article,
+            size: value,
+            existingLargeSpans: new Set(Array.from(article.querySelectorAll<HTMLElement>('span[style]'))
+              .filter(span => span.style.fontSize === 'xxx-large')),
+          } : null;
+        }
+        if (!states.length || states[index] !== turnOn) formatArticle(article, part, command, value);
+      });
+      if (start !== null && end !== null) {
+        const restored = rangeFromTextOffsets(articles, start, end);
+        if (restored) {
+          selection.removeAllRanges();
+          selection.addRange(restored);
+        }
+      }
+    } finally {
+      applyingFormatRef.current = false;
+    }
+    captureRichTextSelection(pageIndex);
+    syncRichTextPage(pageIndex, true, sourcePages);
+    if (multi) editedWordPageRef.current = undefined;
+  };
+
+  const promotePlainDocumentAndFormat = (command: string, value?: string) => {
+    const pageIndex = Math.min(activePageIndex, Math.max(0, pages.length - 1));
+    const textarea = pageTextareaRefs.current[pageIndex];
+    const pageText = pages[pageIndex] || '';
+    const start = textarea?.selectionStart ?? caretPositionsRef.current[pageIndex]?.start ?? pageText.length;
+    const end = textarea?.selectionEnd ?? caretPositionsRef.current[pageIndex]?.end ?? start;
+    const richPages = pages.map((plainPage, index) => prepareSheet(
+      index === pageIndex
+        ? plainTextToRichBlocks(plainPage, start, end)
+        : plainTextToRichBlocks(plainPage)
+    ));
+
+    // Fit the pages before setting a typing style. Replacing the editor DOM
+    // afterwards would clear the browser's pending bold, font or color.
+    const fitted = paginateWordEdit(richPages, undefined, undefined, {
+      header: headingRef.current?.offsetHeight ?? 0,
+      signature: signatureRef.current?.offsetHeight ?? 0,
+    }).pages;
+    flushSync(() => {
+      setImportedHtmlPages(fitted);
+      setImportedDocxStyles('');
+      setPages(fitted);
+      setFormData(previous => ({ ...previous, content: serializeImportedWordContent('', fitted) }));
+      setHtmlContentRevision(revision => revision + 1);
+    });
+
+    const firstPage = fitted.findIndex(html => html.includes('data-editor-selection-start'));
+    const lastPage = fitted.findIndex(html => html.includes('data-editor-selection-end'));
+    const editor = htmlEditorRefs.current[firstPage];
+    const startMarker = editor?.querySelector('[data-editor-selection-start]');
+    const endMarker = htmlEditorRefs.current[lastPage]?.querySelector('[data-editor-selection-end]');
+    if (!editor || !startMarker || !endMarker) return;
+    editor.focus({ preventScroll: true });
+    const range = document.createRange();
+    range.setStartAfter(startMarker);
+    range.setEndBefore(endMarker);
+    startMarker.remove();
+    endMarker.remove();
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    richSelectionRef.current = { pageIndex: firstPage, range: range.cloneRange() };
+    executeRichTextCommand(command, value, fitted);
+  };
+
+  const applyRichTextCommand = (command: string, value?: string) => {
+    if (importedHtmlPages.length === 0) {
+      promotePlainDocumentAndFormat(command, value);
+      return;
+    }
+    executeRichTextCommand(command, value);
+  };
+
   const handleUndo = () => {
     if (historyIndex <= 0) return;
     const targetIndex = historyIndex - 1;
@@ -553,11 +1164,15 @@ export default function PersonalizedTemplatesManager({
     isHistoryNavigatingRef.current = true;
     setHistoryIndex(targetIndex);
     setPages(entry.pages);
+    const richEntry = entry.pages.some(page => /^\s*<section\b[^>]*class=["'][^"']*(?:template-rich-sheet|imported-docx)\b/i.test(page));
+    setImportedHtmlPages(richEntry ? entry.pages : []);
+    setHtmlContentRevision(revision => revision + 1);
     setActivePageIndex(entry.activePageIndex);
     setFormData(prev => ({
       ...prev,
       title: entry.title !== undefined ? entry.title : prev.title,
-      content: entry.content
+      content: entry.content,
+      show_document_header: entry.showDocumentHeader
     }));
 
     setTimeout(() => {
@@ -580,11 +1195,15 @@ export default function PersonalizedTemplatesManager({
     isHistoryNavigatingRef.current = true;
     setHistoryIndex(targetIndex);
     setPages(entry.pages);
+    const richEntry = entry.pages.some(page => /^\s*<section\b[^>]*class=["'][^"']*(?:template-rich-sheet|imported-docx)\b/i.test(page));
+    setImportedHtmlPages(richEntry ? entry.pages : []);
+    setHtmlContentRevision(revision => revision + 1);
     setActivePageIndex(entry.activePageIndex);
     setFormData(prev => ({
       ...prev,
       title: entry.title !== undefined ? entry.title : prev.title,
-      content: entry.content
+      content: entry.content,
+      show_document_header: entry.showDocumentHeader
     }));
 
     setTimeout(() => {
@@ -598,107 +1217,43 @@ export default function PersonalizedTemplatesManager({
     }, 50);
   };
 
-  // Keyboard shortcut listener for Undo (Ctrl+Z / Cmd+Z) and Redo (Ctrl+Y / Cmd+Y / Ctrl+Shift+Z / Cmd+Shift+Z)
+  const handleGlobalKeyDown = React.useEffectEvent((e: KeyboardEvent) => {
+    const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+    const modKey = isMac ? e.metaKey : e.ctrlKey;
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    const isDocumentBodyEditor = Boolean(target?.closest('[data-document-body-editor="true"]'));
+
+    if (modKey && !e.altKey) {
+      if (e.key === 'z' || e.key === 'Z') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
+      } else if (e.key === 'y' || e.key === 'Y') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleRedo();
+      } else if (isDocumentBodyEditor && (e.key === 'b' || e.key === 'B')) {
+        e.preventDefault();
+        applyRichTextCommand('bold');
+      } else if (isDocumentBodyEditor && (e.key === 'i' || e.key === 'I')) {
+        e.preventDefault();
+        applyRichTextCommand('italic');
+      } else if (isDocumentBodyEditor && (e.key === 'u' || e.key === 'U')) {
+        e.preventDefault();
+        applyRichTextCommand('underline');
+      }
+    }
+  });
+
   useEffect(() => {
     if (!isEditing) return;
-
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
-      const modKey = isMac ? e.metaKey : e.ctrlKey;
-
-      if (modKey && !e.altKey) {
-        if (e.key === 'z' || e.key === 'Z') {
-          e.preventDefault();
-          e.stopPropagation();
-          if (e.shiftKey) {
-            handleRedo();
-          } else {
-            handleUndo();
-          }
-        } else if (e.key === 'y' || e.key === 'Y') {
-          e.preventDefault();
-          e.stopPropagation();
-          handleRedo();
-        }
-      }
-    };
-
     window.addEventListener('keydown', handleGlobalKeyDown, { capture: true });
-    return () => {
-      window.removeEventListener('keydown', handleGlobalKeyDown, { capture: true });
-    };
-  }, [isEditing, history, historyIndex]);
-
-  // Dynamically track which page is currently in the viewport center as user scrolls ("which no of the page")
-  useEffect(() => {
-    if (!isEditing || pages.length === 0) return;
-
-    const checkVisiblePage = () => {
-      // Use 35% from top of viewport as active reading/editing focus line
-      const focusY = window.innerHeight * 0.35;
-      let bestIndex = 0;
-      let minDistance = Infinity;
-
-      for (let i = 0; i < pages.length; i++) {
-        const el = document.getElementById(`a4-page-card-${i}`);
-        if (el) {
-          const rect = el.getBoundingClientRect();
-          if (rect.top <= focusY && rect.bottom >= focusY) {
-            bestIndex = i;
-            break;
-          }
-          const dist = Math.abs(rect.top - focusY);
-          if (dist < minDistance) {
-            minDistance = dist;
-            bestIndex = i;
-          }
-        }
-      }
-      setVisiblePageIndex(bestIndex);
-    };
-
-    checkVisiblePage();
-    window.addEventListener('scroll', checkVisiblePage, { passive: true });
-    window.addEventListener('resize', checkVisiblePage, { passive: true });
-
-    return () => {
-      window.removeEventListener('scroll', checkVisiblePage);
-      window.removeEventListener('resize', checkVisiblePage);
-    };
-  }, [isEditing, pages.length]);
-
-  // Jump to specific page with smooth scroll & focus
-  const jumpToPage = (targetIndex: number) => {
-    if (targetIndex < 0 || targetIndex >= pages.length) return;
-    setActivePageIndex(targetIndex);
-    setVisiblePageIndex(targetIndex);
-
-    const el = document.getElementById(`a4-page-card-${targetIndex}`);
-    if (el) {
-      const topOffset = 85;
-      const targetY = el.getBoundingClientRect().top + window.pageYOffset - topOffset;
-      window.scrollTo({
-        top: Math.max(0, targetY),
-        behavior: 'smooth'
-      });
-
-      setTimeout(() => {
-        const textarea = pageTextareaRefs.current[targetIndex];
-        if (textarea) {
-          try {
-            textarea.focus({ preventScroll: true });
-          } catch (e) {
-            textarea.focus();
-          }
-        }
-      }, 350);
-    }
-  };
-
-  const jumpToTop = () => jumpToPage(0);
-  const jumpToEnd = () => jumpToPage(pages.length - 1);
-  const jumpToPrevPage = () => jumpToPage(Math.max(0, visiblePageIndex - 1));
-  const jumpToNextPage = () => jumpToPage(Math.min(pages.length - 1, visiblePageIndex + 1));
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown, { capture: true });
+  }, [isEditing]);
 
   const isAdvocateRole = role === 'advocate' || role === 'super-admin' || role === 'firm-admin' || role === 'admin';
 
@@ -975,7 +1530,8 @@ export default function PersonalizedTemplatesManager({
     }
 
     // 3. ArrowDown key: If at the very end of text on this page, jump cursor to start of next page
-    if (e.key === 'ArrowDown' && textarea.selectionStart === textarea.value.length && pageIndex < pages.length - 1) {
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowRight') && !e.shiftKey &&
+      textarea.selectionStart === textarea.value.length && pageIndex < pages.length - 1) {
       e.preventDefault();
       const nextIdx = pageIndex + 1;
       setActivePageIndex(nextIdx);
@@ -992,7 +1548,8 @@ export default function PersonalizedTemplatesManager({
     }
 
     // 4. ArrowUp key: If at the very beginning of text on this page, jump cursor to end of previous page
-    if (e.key === 'ArrowUp' && textarea.selectionStart === 0 && textarea.selectionEnd === 0 && pageIndex > 0) {
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowLeft') && !e.shiftKey &&
+      textarea.selectionStart === 0 && textarea.selectionEnd === 0 && pageIndex > 0) {
       e.preventDefault();
       const prevIdx = pageIndex - 1;
       setActivePageIndex(prevIdx);
@@ -1013,11 +1570,14 @@ export default function PersonalizedTemplatesManager({
   // Add an extra page (e.g. Page 2, Page 3...)
   const handleAddPage = () => {
     const nextIdx = pages.length;
-    const nextPages = [...pages, ''];
-    if (importedHtmlPages.length > 0) {
-      setImportedHtmlPages(prev => [...prev, '<p><br/></p>']);
-    }
-    const combined = nextPages.join('\n\n---PAGE_BREAK---\n\n');
+    const blankPage = importedHtmlPages.length > 0
+      ? createBlankImportedWordPage(importedHtmlPages[importedHtmlPages.length - 1])
+      : '';
+    const nextPages = [...pages, blankPage];
+    if (importedHtmlPages.length > 0) setImportedHtmlPages(nextPages);
+    const combined = importedHtmlPages.length > 0
+      ? serializeImportedWordContent(importedDocxStyles, nextPages)
+      : nextPages.join(PAGE_BREAK_MARKER);
     setPages(nextPages);
     setFormData(f => ({ ...f, content: combined }));
     setActivePageIndex(nextIdx);
@@ -1034,37 +1594,49 @@ export default function PersonalizedTemplatesManager({
     }, 100);
   };
 
-  // Auto-flow all pages on demand
-  const handleAutoFlowAllPages = () => {
-    const currentContent = pages.join('\n\n---PAGE_BREAK---\n\n');
-    const repaginated = autoPaginateDocument(currentContent);
-    setPages(repaginated);
-    const combined = repaginated.join('\n\n---PAGE_BREAK---\n\n');
-    setFormData(f => ({ ...f, content: combined }));
-    recordHistory(repaginated, combined, activePageIndex, formData.title, true);
-    toast.success(`Content auto-balanced across ${repaginated.length} ${repaginated.length === 1 ? 'page' : 'pages'}!`);
-  };
-
-  // Remove a page
-  const handleRemovePage = (pageIndex: number) => {
-    if (pages.length <= 1) return;
-    if (!confirm(`Are you sure you want to remove Page ${pageIndex + 1}? Any text on this page will be removed.`)) return;
-    const nextPages = pages.filter((_, idx) => idx !== pageIndex);
-    if (importedHtmlPages.length > 0) {
-      setImportedHtmlPages(prev => prev.filter((_, idx) => idx !== pageIndex));
-    }
-    const combined = nextPages.join('\n\n---PAGE_BREAK---\n\n');
-    const targetIdx = Math.max(0, pageIndex - 1);
-    setPages(nextPages);
-    setFormData(f => ({ ...f, content: combined }));
-    setActivePageIndex(targetIdx);
-    recordHistory(nextPages, combined, targetIdx, formData.title, true);
-    toast.success(`Page ${pageIndex + 1} removed`);
-  };
-
   // Directly insert real case value (NO BRACKETS!) at cursor position in active page
   const handleInsertVariable = (valToInsert: string) => {
     const targetIdx = activePageIndex < pages.length ? activePageIndex : 0;
+
+    if (importedHtmlPages.length > 0) {
+      const editor = htmlEditorRefs.current[targetIdx];
+      if (!editor) return;
+
+      editor.focus({ preventScroll: true });
+      const selection = window.getSelection();
+      const hasSelectionInEditor = Boolean(
+        selection?.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer)
+      );
+      const range = hasSelectionInEditor
+        ? selection!.getRangeAt(0)
+        : document.createRange();
+
+      if (!hasSelectionInEditor) {
+        range.selectNodeContents(editor);
+        range.collapse(false);
+      } else {
+        range.deleteContents();
+      }
+      const insertedText = document.createTextNode(valToInsert);
+      range.insertNode(insertedText);
+      range.setStartAfter(insertedText);
+      range.collapse(true);
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+
+      const updatedPages = importedHtmlPages.map((html, idx) => {
+        const refEl = htmlEditorRefs.current[idx];
+        return idx === targetIdx ? editor.innerHTML : (refEl?.innerHTML || html);
+      });
+      const combined = serializeImportedWordContent(importedDocxStyles, updatedPages);
+      setImportedHtmlPages(updatedPages);
+      setPages(updatedPages);
+      setFormData(prev => ({ ...prev, content: combined }));
+      recordHistory(updatedPages, combined, targetIdx, formData.title, true);
+      toast.success(`Inserted "${valToInsert}"`);
+      return;
+    }
+
     const textarea = pageTextareaRefs.current[targetIdx];
     const currentPageText = pages[targetIdx] || '';
 
@@ -1122,7 +1694,13 @@ export default function PersonalizedTemplatesManager({
 
     const updatedPages = pages.map(p => substituteVariables(p));
     setPages(updatedPages);
-    const combined = updatedPages.join('\n\n---PAGE_BREAK---\n\n');
+    if (importedHtmlPages.length > 0) {
+      setImportedHtmlPages(updatedPages);
+      setHtmlContentRevision(revision => revision + 1);
+    }
+    const combined = importedHtmlPages.length > 0
+      ? serializeImportedWordContent(importedDocxStyles, updatedPages)
+      : updatedPages.join(PAGE_BREAK_MARKER);
     setFormData(prev => ({ ...prev, content: combined }));
     recordHistory(updatedPages, combined, activePageIndex, formData.title, true);
     toast.success('All placeholder brackets replaced with actual case details!');
@@ -1137,16 +1715,41 @@ export default function PersonalizedTemplatesManager({
 
   // Auto-resize on-paper textareas smoothly without collapsing or scroll jumps
   useEffect(() => {
+    let exceedsPaper = false;
     pages.forEach((_, idx) => {
       const el = pageTextareaRefs.current[idx];
       if (el) {
         el.style.height = 'auto';
         const minH = idx === 0 ? 540 : 820;
-        const targetHeight = Math.max(minH, el.scrollHeight);
-        el.style.height = `${targetHeight}px`;
+        const body = el.closest<HTMLElement>('.template-sheet-body');
+        const available = body?.clientHeight ?? el.scrollHeight;
+        if (el.scrollHeight > available + 1 && available > 0) exceedsPaper = true;
+        el.style.height = `${Math.max(Math.min(minH, available), el.scrollHeight)}px`;
       }
     });
-  }, [pages, isEditing]);
+    // A long paragraph or unusually wide characters can exceed the plain-text
+    // line estimate. Use the same measured flow as formatted text in that case.
+    if (exceedsPaper && !importedHtmlPages.length) {
+      if (autoRebalanceDebounceRef.current) clearTimeout(autoRebalanceDebounceRef.current);
+      const richPages = pages.map(text => prepareSheet(plainTextToRichBlocks(text)));
+      const focused = document.activeElement;
+      const index = pages.findIndex((_, i) => pageTextareaRefs.current[i] === focused);
+      if (index >= 0 && focused instanceof HTMLTextAreaElement) {
+        const lines = focused.value.slice(0, focused.selectionStart).split('\n');
+        const line = lines.length - 1;
+        const column = lines[line].length;
+        const path = [0, 0, line];
+        if (column) path.push(0);
+        pendingWordCaretRef.current = { caret: { pageIndex: index, path, offset: column }, previousPage: index };
+      }
+      const content = serializeImportedWordContent('', richPages);
+      if (initialDataRef.current.content === formData.content) initialDataRef.current.content = content;
+      setImportedHtmlPages(richPages);
+      setPages(richPages);
+      setFormData(previous => ({ ...previous, content }));
+      setHtmlContentRevision(revision => revision + 1);
+    }
+  }, [pages, isEditing, showSignatureBlock, formData.title]);
 
   // Fetch templates for this case
   const fetchTemplates = async () => {
@@ -1211,31 +1814,37 @@ export default function PersonalizedTemplatesManager({
 
   // Open Create Modal
   const handleOpenCreate = () => {
+    importedFilePendingSave.current = false;
+    savedSignatureBlock.current = false;
+    setShowSignatureBlock(false);
     setActiveTemplate(null);
-    const content = substituteVariables(STARTER_PRESETS[1].content);
+    setImportedHtmlPages([]);
+    setImportedDocxStyles('');
+    const initialPages = [''];
     const initData = {
       title: '',
-      template_type: 'affidavit',
+      template_type: 'custom',
       custom_type_name: '',
       description: '',
-      content: content
+      content: '',
+      show_document_header: false
     };
     initialDataRef.current = initData;
     setFormData(initData);
-    const initialPages = splitContentIntoPages(content);
     setPages(initialPages);
     setActivePageIndex(0);
     setHistory([{
       pages: initialPages,
-      content: content,
+      content: '',
       activePageIndex: 0,
-      title: ''
+      title: '',
+      showDocumentHeader: false
     }]);
     setHistoryIndex(0);
     setIsEditing(true);
   };
 
-  // Handle Word Document (.docx / .doc) File Import into Editor
+  // Handle Word Document (.docx) File Import into Editor
   const handleWordFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1244,8 +1853,12 @@ export default function PersonalizedTemplatesManager({
     e.target.value = '';
 
     const ext = file.name.split('.').pop()?.toLowerCase();
-    if (ext !== 'docx' && ext !== 'doc') {
-      toast.error('Please upload a Word document (.docx or .doc)');
+    if (ext === 'doc') {
+      toast.error('Legacy .doc files cannot retain their layout. Save the file as .docx in Word, then import it.');
+      return;
+    }
+    if (ext !== 'docx') {
+      toast.error('Please upload a Word document in .docx format');
       return;
     }
 
@@ -1253,105 +1866,78 @@ export default function PersonalizedTemplatesManager({
     setIsImportingWord(true);
 
     try {
-      // ── Layout Preservation Mode (mammoth.js, client-side) — always active for .docx ──
+      // Layout-aware DOCX rendering. Unlike semantic conversion, docx-preview keeps
+      // Word's page geometry, spacing, fonts, indents, tables, images, headers and footers.
       if (ext === 'docx') {
-        const mammoth = (await import('mammoth')).default;
-        const arrayBuffer = await file.arrayBuffer();
-        const result = await mammoth.convertToHtml(
-          { arrayBuffer },
-          {
-            styleMap: [
-              "p[style-name='Heading 1'] => h1:fresh",
-              "p[style-name='Heading 2'] => h2:fresh",
-              "p[style-name='Heading 3'] => h3:fresh",
-              "b => strong",
-              "i => em",
-              "u => u",
-            ],
-          }
+        const { renderAsync } = await import('docx-preview');
+        const bodyContainer = document.createElement('div');
+        const styleContainer = document.createElement('div');
+
+        await renderAsync(file, bodyContainer, styleContainer, {
+          className: 'imported-docx',
+          inWrapper: false,
+          ignoreWidth: false,
+          ignoreHeight: false,
+          ignoreFonts: false,
+          breakPages: true,
+          // Cached Word line layout can change as the document is edited.
+          ignoreLastRenderedPageBreak: true,
+          renderHeaders: true,
+          renderFooters: true,
+          renderFootnotes: true,
+          renderEndnotes: true,
+          renderChanges: false,
+          renderComments: false,
+          renderAltChunks: false,
+          experimental: true,
+          useBase64URL: true,
+        });
+
+        const renderedSections = Array.from(bodyContainer.children).filter(
+          (node): node is HTMLElement => node instanceof HTMLElement && node.matches('section.imported-docx')
         );
-        const fullHtml = result.value;
+        if (renderedSections.length === 0) {
+          throw new Error('This Word document did not contain any renderable pages');
+        }
 
-        // Split HTML at Word page-break markers (<!--nextpage-->, or w:lastRenderedPageBreak)
-        // Fallback: split by multiple blank paragraphs or <hr /> inserted by mammoth for page-break runs
-        const PAGE_BREAK_RE = /(?:<p[^>]*>\s*<\/p>\s*){3,}|<hr\s*\/?>|<!--\s*nextpage\s*-->/gi;
-        const rawSegments = fullHtml.split(PAGE_BREAK_RE).filter(seg => seg && seg.trim().replace(/<[^>]+>/g, '').trim().length > 0);
-
-        // If no page breaks detected, keep as single page
-        const htmlPages = rawSegments.length > 0 ? rawSegments : [fullHtml];
+        const htmlPages = renderedSections.map(section => prepareSheet(section.outerHTML));
+        styleContainer.querySelectorAll('style').forEach(style => {
+          style.setAttribute(WORD_IMPORT_STYLE_ATTRIBUTE, 'true');
+        });
+        const importedStyles = Array.from(styleContainer.querySelectorAll('style'))
+          .map(style => style.outerHTML)
+          .join('\n');
 
         const importedTitle = file.name.replace(/\.[^/.]+$/, '');
-        const combinedHtml = htmlPages.join('\n\n---PAGE_BREAK---\n\n');
+        const combinedHtml = serializeImportedWordContent(importedStyles, htmlPages);
 
         const initData = {
           title: importedTitle,
           template_type: 'custom' as const,
           custom_type_name: 'Imported Template',
           description: `Imported from Word file: ${file.name}`,
-          content: combinedHtml
+          content: combinedHtml,
+          show_document_header: false
         };
 
+        importedFilePendingSave.current = true;
+        savedSignatureBlock.current = false;
         initialDataRef.current = initData;
         setActiveTemplate(null);
         setFormData(initData);
         setImportedHtmlPages(htmlPages);
+        setImportedDocxStyles(importedStyles);
         setPages(htmlPages);
         setActivePageIndex(0);
         setShowSignatureBlock(false);
         setHtmlContentRevision(r => r + 1);
-        setHistory([{ pages: htmlPages, content: combinedHtml, activePageIndex: 0, title: importedTitle }]);
+        setHistory([{ pages: htmlPages, content: combinedHtml, activePageIndex: 0, title: importedTitle, showDocumentHeader: false }]);
         setHistoryIndex(0);
         setIsEditing(true);
-        toast.success(`"${file.name}" imported with layout preserved (${htmlPages.length} page${htmlPages.length > 1 ? 's' : ''})!`, { id: toastId });
+        toast.success(`"${file.name}" imported`, { id: toastId });
         return;
       }
 
-      // ── Standard Plain-Text Mode (backend API) ─────────────────────────────
-      setImportedHtmlPages([]);
-      const uploadFormData = new FormData();
-      uploadFormData.append('file', file);
-
-      const res = await customFetch(API.DOCUMENTS.PERSONALIZED_TEMPLATES.IMPORT_WORD, {
-        method: 'POST',
-        body: uploadFormData
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.error || 'Failed to import Word document');
-      }
-
-      const data = await res.json();
-      const importedTitle = data.title || file.name.replace(/\.[^/.]+$/, '');
-      const importedContent = substituteVariables(data.content || '');
-      const importedType = data.template_type || 'custom';
-      const importedTypeName = data.custom_type_name || 'Imported Template';
-
-      const initData = {
-        title: importedTitle,
-        template_type: importedType,
-        custom_type_name: importedTypeName,
-        description: `Imported from Word file: ${file.name}`,
-        content: importedContent
-      };
-
-      initialDataRef.current = initData;
-      setActiveTemplate(null);
-      setFormData(initData);
-
-      const initialPages = splitContentIntoPages(importedContent);
-      setPages(initialPages);
-      setActivePageIndex(0);
-      setHistory([{
-        pages: initialPages,
-        content: importedContent,
-        activePageIndex: 0,
-        title: importedTitle
-      }]);
-      setHistoryIndex(0);
-      setIsEditing(true);
-
-      toast.success(`"${file.name}" imported into editor successfully!`, { id: toastId });
     } catch (err: any) {
       console.error('Word import error:', err);
       toast.error(err.message || 'Failed to import Word document', { id: toastId });
@@ -1369,43 +1955,51 @@ export default function PersonalizedTemplatesManager({
       template_type: template.template_type || 'custom',
       custom_type_name: template.custom_type_name || '',
       description: template.description || '',
-      content: content
+      content,
+      show_document_header: template.field_values?.show_document_header
     };
     initialDataRef.current = initData;
     setFormData(initData);
 
-    // Restore signature block preference if stored
-    if (template.field_values && typeof template.field_values === 'object') {
-      setShowSignatureBlock(Boolean((template.field_values as any).show_signature_block));
-    } else {
-      setShowSignatureBlock(false);
-    }
+    importedFilePendingSave.current = false;
+    savedSignatureBlock.current = Boolean(template.field_values?.show_signature_block);
+    setShowSignatureBlock(savedSignatureBlock.current);
 
     // Detect if content is rich HTML (from imported Word doc or HTML editor)
     const isHtml = /<[a-z][\s\S]*>/i.test(content);
     if (isHtml) {
-      const splitHtml = content.split(/\s*---PAGE_BREAK---\s*/);
-      const htmlPages = splitHtml.length > 0 ? splitHtml : [content];
+      const parsedImport = parseImportedWordContent(content);
+      const htmlPages = parsedImport.pages.map(prepareSheet);
+      const normalizedContent = serializeImportedWordContent(parsedImport.styles, htmlPages);
+      initialDataRef.current = { ...initData, content: normalizedContent };
+      setFormData(initialDataRef.current);
       setImportedHtmlPages(htmlPages);
+      setImportedDocxStyles(parsedImport.styles);
       setPages(htmlPages);
       setActivePageIndex(0);
       setHtmlContentRevision(r => r + 1);
       setHistory([{
         pages: htmlPages,
-        content: content,
+        content: normalizedContent,
         activePageIndex: 0,
-        title: initData.title
+        title: initData.title,
+        showDocumentHeader: initData.show_document_header
       }]);
     } else {
       setImportedHtmlPages([]);
+      setImportedDocxStyles('');
       const initialPages = splitContentIntoPages(content);
+      const normalizedContent = initialPages.join('\n\n---PAGE_BREAK---\n\n');
+      initialDataRef.current = { ...initData, content: normalizedContent };
+      setFormData(initialDataRef.current);
       setPages(initialPages);
       setActivePageIndex(0);
       setHistory([{
         pages: initialPages,
-        content: content,
+        content: normalizedContent,
         activePageIndex: 0,
-        title: initData.title
+        title: initData.title,
+        showDocumentHeader: initData.show_document_header
       }]);
     }
     setHistoryIndex(0);
@@ -1420,11 +2014,14 @@ export default function PersonalizedTemplatesManager({
         const refEl = htmlEditorRefs.current[idx];
         return refEl ? refEl.innerHTML : html;
       });
-      currentContent = currentHtmlPages.join('\n\n---PAGE_BREAK---\n\n');
+      currentContent = serializeImportedWordContent(importedDocxStyles, currentHtmlPages);
     } else {
       currentContent = pages.join('\n\n---PAGE_BREAK---\n\n');
     }
     return (
+      importedFilePendingSave.current ||
+      showSignatureBlock !== savedSignatureBlock.current ||
+      formData.show_document_header !== initialDataRef.current.show_document_header ||
       formData.title.trim() !== (initialDataRef.current.title || '').trim() ||
       formData.template_type !== initialDataRef.current.template_type ||
       formData.custom_type_name.trim() !== (initialDataRef.current.custom_type_name || '').trim() ||
@@ -1432,6 +2029,8 @@ export default function PersonalizedTemplatesManager({
       currentContent.trim() !== (initialDataRef.current.content || '').trim()
     );
   };
+
+  useCaseNavigationGuard(isEditing, () => isSaving || hasUnsavedChanges());
 
   // Handle Back arrow click
   const handleBack = () => {
@@ -1451,23 +2050,26 @@ export default function PersonalizedTemplatesManager({
     toast('Changes discarded (not saved in draft)', { icon: 'ℹ️' });
   };
 
-  // Load Preset into editor with variables substituted
-  const handleApplyPreset = (presetId: string) => {
-    const preset = STARTER_PRESETS.find(p => p.id === presetId);
+  const handleApplyPreset = () => {
+    const preset = previewPreset;
     if (!preset) return;
+    closeStarterPreview();
     const substituted = substituteVariables(preset.content);
     const newTitle = formData.title || preset.title;
+    setImportedHtmlPages([]);
+    setImportedDocxStyles('');
     setFormData(prev => ({
       ...prev,
       title: newTitle,
       template_type: preset.type,
       custom_type_name: preset.custom_type_name || '',
-      content: substituted
+      content: substituted,
+      show_document_header: true
     }));
     const newPages = splitContentIntoPages(substituted);
     setPages(newPages);
     setActivePageIndex(0);
-    recordHistory(newPages, substituted, 0, newTitle, true);
+    recordHistory(newPages, substituted, 0, newTitle, true, true);
     toast.success(`Loaded "${preset.title}" with case details`);
   };
 
@@ -1479,18 +2081,18 @@ export default function PersonalizedTemplatesManager({
     }
 
     setIsSaving(true);
-    let combinedContent: string;
-    if (importedHtmlPages.length > 0) {
-      const currentHtmlPages = importedHtmlPages.map((html, idx) => {
-        const refEl = htmlEditorRefs.current[idx];
-        return refEl ? refEl.innerHTML : html;
-      });
-      combinedContent = currentHtmlPages.join('\n\n---PAGE_BREAK---\n\n');
-    } else {
-      combinedContent = pages.join('\n\n---PAGE_BREAK---\n\n');
-    }
-
     try {
+      let combinedContent: string;
+      if (importedHtmlPages.length > 0) {
+        const currentHtmlPages = importedHtmlPages.map((html, idx) => {
+          const refEl = htmlEditorRefs.current[idx];
+          return refEl ? refEl.innerHTML : html;
+        });
+        const fittedPages = repaginateImportedWord(currentHtmlPages);
+        combinedContent = serializeImportedWordContent(importedDocxStyles, fittedPages);
+      } else {
+        combinedContent = pages.join(PAGE_BREAK_MARKER);
+      }
       const payload: any = {
         case: caseId,
         client: clientId || null,
@@ -1500,7 +2102,8 @@ export default function PersonalizedTemplatesManager({
         description: formData.description.trim(),
         content: combinedContent,
         field_values: {
-          show_signature_block: showSignatureBlock
+          show_signature_block: showSignatureBlock,
+          show_document_header: formData.show_document_header
         },
         status: andFinalize ? 'completed' : 'draft'
       };
@@ -1545,13 +2148,15 @@ export default function PersonalizedTemplatesManager({
         }
       }
 
-      // Update snapshot so not dirty
+      importedFilePendingSave.current = false;
+      savedSignatureBlock.current = showSignatureBlock;
       initialDataRef.current = {
         title: savedTpl.title || formData.title.trim(),
         template_type: savedTpl.template_type || formData.template_type,
         custom_type_name: savedTpl.custom_type_name || formData.custom_type_name.trim(),
         description: savedTpl.description || formData.description.trim(),
-        content: combinedContent
+        content: combinedContent,
+        show_document_header: formData.show_document_header
       };
 
       await fetchTemplates();
@@ -1611,21 +2216,6 @@ export default function PersonalizedTemplatesManager({
     }
   };
 
-  // Duplicate template
-  const handleDuplicate = async (templateId: string) => {
-    try {
-      const res = await customFetch(API.DOCUMENTS.PERSONALIZED_TEMPLATES.DUPLICATE(templateId), {
-        method: 'POST'
-      });
-      if (!res.ok) throw new Error('Failed to duplicate template');
-      const copy = await res.json();
-      toast.success(`Created copy: "${copy.title}"`);
-      await fetchTemplates();
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to duplicate template');
-    }
-  };
-
   // Delete template
   const handleDelete = async (templateId: string, title: string) => {
     if (!confirm(`Are you sure you want to delete the personalized template "${title}"?`)) return;
@@ -1647,22 +2237,91 @@ export default function PersonalizedTemplatesManager({
     }
   };
 
-  // Download PDF
-  const handleDownloadPdf = (templateId: string, title: string) => {
-    const url = API.DOCUMENTS.PERSONALIZED_TEMPLATES.DOWNLOAD_PDF(templateId);
-    window.open(url, '_blank');
-  };
+  const renderPageHeading = (title: string, type: string, customType: string, ref?: React.Ref<HTMLDivElement>) => (
+    <div ref={ref} className="flow-root shrink-0">
+      <div className="text-center border-b-2 border-gray-900 pb-4 mb-4 space-y-1.5">
+        <div className="text-xs uppercase tracking-[0.2em] text-slate-700 font-bold font-sans">
+          {type === 'custom'
+            ? (customType || 'Personalized Document')
+            : type.replace(/_/g, ' ').toUpperCase()}
+        </div>
+        <h1 className="text-xl sm:text-2xl font-bold font-serif text-gray-950 uppercase tracking-wide">
+          {title || 'UNTITLED LEGAL DOCUMENT'}
+        </h1>
+      </div>
+
+      {/* Formal Case Details Caption Box on Paper */}
+      {caseData && (
+        <div className="bg-slate-50/90 border border-gray-300 rounded p-3 mb-4 text-xs font-sans grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-gray-800">
+          <div>
+            <span className="font-bold text-gray-900">Court / Authority: </span>
+            {caseData.court_name || caseData.court || 'District Court'}
+          </div>
+          <div>
+            <span className="font-bold text-gray-900">Case Reference: </span>
+            {caseData.case_number || 'MURD999'}
+          </div>
+          <div>
+            <span className="font-bold text-gray-900">Client / Deponent: </span>
+            {caseData.client_name || caseData.client?.full_name || 'Client'}
+          </div>
+          <div>
+            <span className="font-bold text-gray-900">Advocate / Counsel: </span>
+            {caseData.assigned_advocate_name || 'Counsel for Applicant'}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   // ---------------- Render Editor View ----------------
   if (isEditing) {
     return (
-      <div className="space-y-6">
+      <div className="workspace-stack">
+        <style>{`
+          .template-a4-paper, .word-pagination-measure {
+            --sheet-width: 210mm; --sheet-height: 297mm; --sheet-margin: 20mm;
+          }
+          .template-a4-paper {
+            box-sizing: border-box; width: var(--sheet-width); height: var(--sheet-height); padding: var(--sheet-margin);
+            display: flex; flex-direction: column; flex: none;
+          }
+          .template-a4-paper:has(.imported-docx) { padding: 0; }
+          .template-a4-paper:has(section[data-landscape]) { width: 297mm; height: 210mm; }
+          .template-sheet-body { flex: 1; min-height: 0; overflow: auto; }
+          .template-sheet-body:has(section.imported-docx) > div,
+          .template-sheet-body .word-doc-layout-editor { height: 100%; }
+          .template-sheet-body section.imported-docx {
+            height: 100%; min-height: 0 !important; box-sizing: border-box; overflow: auto;
+          }
+          .word-pagination-measure > .template-rich-sheet {
+            box-sizing: border-box; display: flex; flex-direction: column;
+            width: calc(var(--sheet-width) - 2 * var(--sheet-margin));
+            min-height: calc(var(--sheet-height) - 2 * var(--sheet-margin));
+          }
+          .template-rich-sheet { display: flex; flex-direction: column; font: 14px/22px Georgia, "Times New Roman", serif; overflow-wrap: anywhere; }
+          :where(.template-rich-sheet, .imported-docx) article :where(ul) { list-style-type: disc; padding-inline-start: 1.5em; }
+          :where(.template-rich-sheet, .imported-docx) article :where(ol) { list-style-type: decimal; padding-inline-start: 1.5em; }
+          :where(.template-rich-sheet, .imported-docx) article :where(blockquote) { margin-inline-start: 2em; }
+          :where(.imported-docx) article :where(h1, h2, h3) { font-weight: bold; }
+          :where(.imported-docx) article :where(h1) { font-size: 1.6em; }
+          :where(.imported-docx) article :where(h2) { font-size: 1.4em; }
+          :where(.imported-docx) article :where(h3) { font-size: 1.2em; }
+          .word-doc-editor table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+          .word-doc-editor th, .word-doc-editor td { border: 1px solid #cbd5e1; padding: 6px 10px; }
+          .word-doc-editor th { background-color: #f8fafc; font-weight: bold; }
+          .word-doc-editor h1 { font-size: 1.35rem; font-weight: bold; margin-bottom: 0.5rem; text-align: center; }
+          .word-doc-editor h2 { font-size: 1.2rem; font-weight: bold; margin-bottom: 0.4rem; }
+          .word-doc-editor h3 { font-size: 1.05rem; font-weight: bold; margin-bottom: 0.3rem; }
+          .word-doc-editor p { margin-bottom: 0.5rem; }
+          .word-doc-editor ul, .word-doc-editor ol { padding-left: 24px; margin-bottom: 0.5rem; }
+        `}</style>
         {/* Hidden Word Document File Input */}
         <input
           type="file"
           ref={wordFileInputRef}
           onChange={handleWordFileSelect}
-          accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"
+          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           className="hidden"
         />
 
@@ -1708,10 +2367,10 @@ export default function PersonalizedTemplatesManager({
               type="button"
               disabled={isSaving}
               onClick={() => handleSave(false, false)}
-              className="px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs sm:text-sm font-semibold disabled:opacity-50 flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
+              className="px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 advocate:advocate-action-secondary text-xs sm:text-sm font-semibold disabled:opacity-50 flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
               title="Saves as draft (will not appear in Case Filing Pack until finalized)"
             >
-              {isSaving ? <RefreshCw className="w-4 h-4 animate-spin text-amber-600" /> : <Clock className="w-4 h-4 text-amber-600" />}
+              {isSaving ? <RefreshCw className="w-4 h-4 animate-spin text-amber-600 advocate:text-advocate-brand" /> : <Clock className="w-4 h-4 text-amber-600 advocate:text-advocate-brand" />}
               Save as Draft
             </button>
 
@@ -1729,8 +2388,8 @@ export default function PersonalizedTemplatesManager({
         </div>
 
         {/* Form Details Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="md:col-span-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+          <div className={formData.template_type === 'custom' ? 'md:col-span-5' : 'md:col-span-7'}>
             <label className="block text-xs font-bold text-gray-900 uppercase tracking-wider mb-1">
               Template Title *
             </label>
@@ -1744,7 +2403,7 @@ export default function PersonalizedTemplatesManager({
             />
           </div>
 
-          <div>
+          <div className={formData.template_type === 'custom' ? 'md:col-span-4' : 'md:col-span-5'}>
             <label className="block text-xs font-bold text-gray-900 uppercase tracking-wider mb-1">
               Template Type / Category *
             </label>
@@ -1790,7 +2449,7 @@ export default function PersonalizedTemplatesManager({
           <div className="bg-purple-50/60 rounded-xl p-3 border border-purple-100 flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-purple-600" />
-              <span className="text-xs font-bold text-purple-900">Load a Starter Template:</span>
+              <span className="text-xs font-bold text-purple-900">Preview a Starter Template</span>
             </div>
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
@@ -1798,7 +2457,7 @@ export default function PersonalizedTemplatesManager({
                 disabled={isImportingWord}
                 onClick={() => wordFileInputRef.current?.click()}
                 className="px-2.5 py-1 rounded-md bg-purple-600 text-white text-xs hover:bg-purple-700 font-bold flex items-center gap-1 shadow-2xs transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-                title="Import a Word document (.docx / .doc) directly into this editor"
+                title="Import a Word document (.docx) directly into this editor"
               >
                 {isImportingWord ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <FileUp className="w-3.5 h-3.5" />}
                 Import Word File (.docx)
@@ -1808,7 +2467,8 @@ export default function PersonalizedTemplatesManager({
                 <button
                   key={preset.id}
                   type="button"
-                  onClick={() => handleApplyPreset(preset.id)}
+                  onClick={() => setPreviewPreset(preset)}
+                  aria-haspopup="dialog"
                   className="px-2.5 py-1 rounded-md bg-white border border-purple-200 text-xs text-purple-800 hover:bg-purple-100 font-medium transition-all cursor-pointer"
                 >
                   {preset.title}
@@ -1818,267 +2478,424 @@ export default function PersonalizedTemplatesManager({
           </div>
         )}
 
-        {/* Dynamic Variables Ribbon - Direct Value Insertion (NO BRACKETS!) */}
-        <div className="bg-white/80 rounded-xl p-3 border border-slate-200 shadow-2xs">
-          <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
-            <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-              <Tag className="w-3.5 h-3.5 text-slate-600" />
-              Insert Case Information (Click to insert direct name/value):
-            </span>
+        <dialog
+          ref={starterDialogRef}
+          aria-labelledby={starterDialogTitleId}
+          onCancel={event => {
+            event.preventDefault();
+            closeStarterPreview();
+          }}
+          className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl backdrop:bg-slate-950/50"
+        >
+          {previewPreset && (
+            <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
+              <header className="shrink-0 border-b border-slate-200 px-5 py-4">
+                <h3 id={starterDialogTitleId} className="text-lg font-bold text-slate-900">{previewPreset.title}</h3>
+                <p className="mt-1 text-sm text-slate-600">{previewPreset.description}</p>
+              </header>
+              <div className="min-h-0 overflow-y-auto bg-slate-100 p-4 sm:p-6">
+                <div data-document-paper className="rounded-sm border border-slate-200 bg-white p-5 sm:p-8">
+                  {renderPageHeading(formData.title || previewPreset.title, previewPreset.type, previewPreset.custom_type_name)}
+                  <div className="whitespace-pre-wrap break-words text-[14px] leading-[22px] text-slate-800 sm:text-[14.5px]">
+                    {substituteVariables(previewPreset.content)}
+                  </div>
+                </div>
+              </div>
+              <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-5 py-4">
+                {pages.some(page => page.trim()) && (
+                  <p className="mr-auto text-sm text-slate-600">Using this template replaces the current page content.</p>
+                )}
+                <button
+                  type="button"
+                  onClick={closeStarterPreview}
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50"
+                  autoFocus
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving || isImportingWord}
+                  onClick={handleApplyPreset}
+                  className="rounded-lg bg-purple-700 advocate:advocate-action px-4 py-2 text-sm font-semibold text-white hover:bg-purple-800 disabled:opacity-50"
+                >
+                  Use Template
+                </button>
+              </footer>
+            </div>
+          )}
+        </dialog>
+
+        {/* Rich-text formatting toolbar */}
+        <div className="!mt-3 sticky top-16 z-20 flex w-full items-start gap-4 xl:gap-6">
+          <div className="flex min-w-0 flex-1 justify-center">
+            <div className="w-full max-w-5xl rounded-lg border border-slate-300 bg-white/95 shadow-md backdrop-blur-md">
+              <div className="flex items-center justify-between gap-0.5 overflow-x-auto overflow-y-hidden px-1.5 py-1 scrollbar-thin">
+                <div
+                  className="mr-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-purple-100 text-purple-700"
+                  title="Document formatting"
+                >
+                  <Type className="h-3.5 w-3.5" />
+                </div>
+                <select
+                  aria-label="Paragraph style"
+                  defaultValue=""
+                  onMouseDown={() => importedHtmlPages.length > 0 && captureRichTextSelection()}
+                  onChange={event => {
+                    if (event.target.value) applyRichTextCommand('formatBlock', event.target.value);
+                    event.currentTarget.value = '';
+                  }}
+                  className="h-7 min-w-[104px] rounded-md border border-slate-200 bg-white px-1.5 text-[11px] font-semibold text-slate-700 outline-none hover:border-slate-400 focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
+                  title="Paragraph style"
+                >
+                  <option value="" disabled>Paragraph</option>
+                  <option value="p">Normal text</option>
+                  <option value="h1">Heading 1</option>
+                  <option value="h2">Heading 2</option>
+                  <option value="h3">Heading 3</option>
+                  <option value="blockquote">Quote</option>
+                </select>
+
+                <select
+                  aria-label="Font family"
+                  defaultValue=""
+                  onMouseDown={() => importedHtmlPages.length > 0 && captureRichTextSelection()}
+                  onChange={event => {
+                    if (event.target.value) applyRichTextCommand('fontName', event.target.value);
+                    event.currentTarget.value = '';
+                  }}
+                  className="h-7 min-w-[94px] rounded-md border border-slate-200 bg-white px-1.5 text-[11px] text-slate-700 outline-none hover:border-slate-400 focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
+                  title="Font family"
+                >
+                  <option value="" disabled>Font</option>
+                  <option value="Arial">Arial</option>
+                  <option value="Georgia">Georgia</option>
+                  <option value="Times New Roman">Times New Roman</option>
+                  <option value="Verdana">Verdana</option>
+                  <option value="Courier New">Courier New</option>
+                </select>
+
+                <select
+                  aria-label="Font size"
+                  defaultValue=""
+                  onMouseDown={() => importedHtmlPages.length > 0 && captureRichTextSelection()}
+                  onChange={event => {
+                    if (event.target.value) applyRichTextCommand('fontSize', `${event.target.value}pt`);
+                    event.currentTarget.value = '';
+                  }}
+                  className="h-7 min-w-[62px] rounded-md border border-slate-200 bg-white px-1.5 text-[11px] text-slate-700 outline-none hover:border-slate-400 focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
+                  title="Font size"
+                >
+                  <option value="" disabled>Size</option>
+                  {FONT_SIZES_PT.map(size => <option key={size} value={size}>{size} pt</option>)}
+                </select>
+
+                <div className="mx-0.5 h-6 w-px shrink-0 bg-slate-200" />
+
+                {[
+                  { command: 'bold', label: 'Bold (Ctrl+B)', Icon: Bold },
+                  { command: 'italic', label: 'Italic (Ctrl+I)', Icon: Italic },
+                  { command: 'underline', label: 'Underline (Ctrl+U)', Icon: Underline },
+                  { command: 'strikeThrough', label: 'Strikethrough', Icon: Strikethrough },
+                ].map(({ command, label, Icon }) => (
+                  <button
+                    key={command}
+                    type="button"
+                    aria-label={label}
+                    title={label}
+                    onMouseDown={event => {
+                      event.preventDefault();
+                      if (importedHtmlPages.length > 0) captureRichTextSelection();
+                    }}
+                    onClick={() => applyRichTextCommand(command)}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-slate-700 transition-colors hover:border-slate-200 hover:bg-slate-100 hover:text-slate-950 active:bg-slate-200"
+                  >
+                    <Icon className="h-4 w-4" />
+                  </button>
+                ))}
+
+                <label
+                  className="relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-700 hover:bg-slate-100"
+                  title="Text color"
+                  onMouseDown={() => importedHtmlPages.length > 0 && captureRichTextSelection()}
+                >
+                  <Palette className="h-4 w-4" />
+                  <span className="absolute bottom-1 h-0.5 w-4 rounded-full bg-slate-900" />
+                  <input
+                    type="color"
+                    aria-label="Text color"
+                    defaultValue="#111827"
+                    onChange={event => applyRichTextCommand('foreColor', event.target.value)}
+                    className="absolute inset-0 cursor-pointer opacity-0"
+                  />
+                </label>
+
+                <label
+                  className="relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[11px] font-black text-slate-700 hover:bg-slate-100"
+                  title="Highlight color"
+                  onMouseDown={() => importedHtmlPages.length > 0 && captureRichTextSelection()}
+                >
+                  A
+                  <span className="absolute bottom-1 h-1 w-4 rounded-sm bg-yellow-300" />
+                  <input
+                    type="color"
+                    aria-label="Highlight color"
+                    defaultValue="#fde047"
+                    onChange={event => applyRichTextCommand('hiliteColor', event.target.value)}
+                    className="absolute inset-0 cursor-pointer opacity-0"
+                  />
+                </label>
+
+                <div className="mx-0.5 h-6 w-px shrink-0 bg-slate-200" />
+
+                {[
+                  { command: 'justifyLeft', label: 'Align left', Icon: AlignLeft },
+                  { command: 'justifyCenter', label: 'Align center', Icon: AlignCenter },
+                  { command: 'justifyRight', label: 'Align right', Icon: AlignRight },
+                  { command: 'justifyFull', label: 'Justify', Icon: AlignJustify },
+                ].map(({ command, label, Icon }) => (
+                  <button
+                    key={command}
+                    type="button"
+                    aria-label={label}
+                    title={label}
+                    onMouseDown={event => {
+                      event.preventDefault();
+                      if (importedHtmlPages.length > 0) captureRichTextSelection();
+                    }}
+                    onClick={() => applyRichTextCommand(command)}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950"
+                  >
+                    <Icon className="h-4 w-4" />
+                  </button>
+                ))}
+
+                <div className="mx-0.5 h-6 w-px shrink-0 bg-slate-200" />
+
+                {[
+                  { command: 'insertUnorderedList', label: 'Bulleted list', Icon: List },
+                  { command: 'insertOrderedList', label: 'Numbered list', Icon: ListOrdered },
+                  { command: 'outdent', label: 'Decrease indent', Icon: IndentDecrease },
+                  { command: 'indent', label: 'Increase indent', Icon: IndentIncrease },
+                  { command: 'removeFormat', label: 'Clear formatting', Icon: RemoveFormatting },
+                ].map(({ command, label, Icon }) => (
+                  <button
+                    key={command}
+                    type="button"
+                    aria-label={label}
+                    title={label}
+                    onMouseDown={event => {
+                      event.preventDefault();
+                      if (importedHtmlPages.length > 0) captureRichTextSelection();
+                    }}
+                    onClick={() => applyRichTextCommand(command)}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950"
+                  >
+                    <Icon className="h-4 w-4" />
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {caseVariables.map(v => (
-              <button
-                key={v.key}
-                type="button"
-                onMouseDown={e => e.preventDefault()}
-                onClick={() => handleInsertVariable(v.value)}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs hover:border-slate-400 hover:bg-slate-100 transition-all flex items-center gap-1.5 active:scale-95 shadow-2xs group cursor-pointer"
-                title={`Click to insert "${v.value}" directly onto current page`}
-              >
-                <span className="text-slate-500 font-medium group-hover:text-slate-700">{v.label}:</span>
-                <span className="font-bold text-slate-900 group-hover:text-black font-sans">{v.value}</span>
-              </button>
-            ))}
-          </div>
+          <div
+            aria-hidden="true"
+            className={`hidden shrink-0 lg:block ${isSideRailCollapsed ? 'w-14' : 'w-72 xl:w-80'}`}
+          />
         </div>
 
         {/* Workspace Canvas Row: Paper Desk + Sticky Side Panel Outside */}
-        <div className="w-full flex items-start gap-4 xl:gap-6 relative">
+        <div className="!mt-3 w-full flex flex-col lg:flex-row items-start gap-4 xl:gap-6 relative">
           {/* Direct A4 Size Multi-Page Paper Desk (The Gray Box - completely separate from side panel) */}
-          <div className="flex-1 min-w-0 bg-[#f1f4f8] rounded-2xl border border-slate-300/80 p-4 sm:p-6 lg:p-8 flex flex-col items-center shadow-inner relative overflow-x-auto">
+          <div ref={paperDeskRef} className="w-full lg:flex-1 min-w-0 bg-[#f1f4f8] rounded-2xl border border-slate-300/80 p-4 sm:p-6 lg:p-8 flex flex-col items-start shadow-inner relative overflow-x-auto">
             {/* Zoomable Pages Container */}
             <div
-              className="w-full max-w-[820px] flex flex-col items-center space-y-8 origin-top transition-[zoom] duration-150 min-w-0 mx-auto"
+              className="w-max flex flex-col items-center space-y-8 origin-top mx-auto"
               style={{
-                zoom: `${zoomLevel}%`,
+                zoom: fitScale * zoomLevel / 100,
               }}
             >
+              {importedDocxStyles && (
+                <div
+                  aria-hidden="true"
+                  className="hidden"
+                  dangerouslySetInnerHTML={{ __html: importedDocxStyles }}
+                />
+              )}
               {/* Render Every A4 Page */}
               {pages.map((pageText, pageIndex) => {
                 const isFirstPage = pageIndex === 0;
                 const isLastPage = pageIndex === pages.length - 1;
                 const isActivePage = activePageIndex === pageIndex;
-                const isVisibleInView = visiblePageIndex === pageIndex;
 
                 return (
                   <div
                     key={pageIndex}
                     id={`a4-page-card-${pageIndex}`}
                     data-page-index={pageIndex}
-                    className="w-full max-w-[820px] flex flex-col space-y-2 scroll-mt-24"
+                    className="w-max flex flex-col scroll-mt-36"
                   >
-                    {/* Sheet Controls Bar OUTSIDE the A4 Paper */}
-                    <div className="w-full flex items-center justify-between px-1 text-xs text-slate-500 font-medium">
-                      <div className="flex items-center gap-2">
-                        <span className={`px-2.5 py-0.5 rounded-md border font-semibold text-[11px] uppercase tracking-wider shadow-2xs transition-all ${
-                          isVisibleInView
-                            ? 'bg-slate-900 text-white border-slate-900'
-                            : 'bg-white border-slate-200 text-slate-700'
-                        }`}>
-                          Page {pageIndex + 1} of {pages.length}
-                        </span>
-                        {isVisibleInView && (
-                          <span className="text-[11px] text-slate-600 font-medium flex items-center gap-1">
-                            &bull; In View
-                          </span>
-                        )}
-                        {isActivePage && !isVisibleInView && (
-                          <span className="text-[11px] text-slate-400 font-normal flex items-center gap-1">
-                            &bull; Cursor Focused
-                          </span>
-                        )}
-                      </div>
-                      {pages.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleRemovePage(pageIndex);
-                          }}
-                          className="px-2.5 py-1 text-xs text-red-600 hover:text-red-700 hover:bg-red-50 rounded-md border border-transparent hover:border-red-200 flex items-center gap-1 transition-colors cursor-pointer"
-                          title={`Remove Page ${pageIndex + 1}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Remove Page {pageIndex + 1}
-                        </button>
-                      )}
-                    </div>
-
-                {/* Pure A4 Legal Paper - Exact Real-Life Preview */}
-                <div
-                  onClick={(e) => {
-                    setActivePageIndex(pageIndex);
-                    if (e.target === e.currentTarget) {
-                      const el = pageTextareaRefs.current[pageIndex];
-                      if (el) {
-                        el.focus();
-                        const len = el.value.length;
-                        el.setSelectionRange(len, len);
-                      }
-                    }
-                  }}
-                  className={`w-full min-h-[1123px] bg-white shadow-2xl rounded-[2px] border ${isActivePage ? 'border-slate-400 ring-2 ring-slate-400/20' : 'border-gray-300/80'
-                    } px-8 py-8 sm:px-12 sm:py-9 flex flex-col relative transition-all text-gray-900 cursor-text`}
-                >
-                  {/* Page 1 Header & Caption — only for standard templates, NOT for imported Word documents */}
-                  {isFirstPage && importedHtmlPages.length === 0 ? (
-                    <>
-                      <div className="text-center border-b-2 border-gray-900 pb-4 mb-4 space-y-1.5">
-                        <div className="text-xs uppercase tracking-[0.2em] text-slate-700 font-bold font-sans">
-                          {formData.template_type === 'custom'
-                            ? (formData.custom_type_name || 'Personalized Document')
-                            : formData.template_type.replace(/_/g, ' ').toUpperCase()}
-                        </div>
-                        <h1 className="text-xl sm:text-2xl font-bold font-serif text-gray-950 uppercase tracking-wide">
-                          {formData.title || 'UNTITLED LEGAL DOCUMENT'}
-                        </h1>
-                      </div>
-
-                      {/* Formal Case Details Caption Box on Paper */}
-                      {caseData && (
-                        <div className="bg-slate-50/90 border border-gray-300 rounded p-3 mb-4 text-xs font-sans grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-gray-800">
-                          <div>
-                            <span className="font-bold text-gray-900">Court / Authority: </span>
-                            {caseData.court_name || caseData.court || 'District Court'}
-                          </div>
-                          <div>
-                            <span className="font-bold text-gray-900">Case Reference: </span>
-                            {caseData.case_number || 'MURD999'}
-                          </div>
-                          <div>
-                            <span className="font-bold text-gray-900">Client / Deponent: </span>
-                            {caseData.client_name || caseData.client?.full_name || 'Client'}
-                          </div>
-                          <div>
-                            <span className="font-bold text-gray-900">Advocate / Counsel: </span>
-                            {caseData.assigned_advocate_name || 'Counsel for Applicant'}
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  ) : null}
-
-                  {/* Direct On-Paper Body Editor — or Rich HTML Layout when preserve mode is on */}
-                  <div className="w-full flex flex-col">
-                    {importedHtmlPages.length > 0 && importedHtmlPages[pageIndex] !== undefined ? (
-                      /* ─ Rich HTML Layout Editor (mammoth-rendered, fully editable — Google Docs style) ─ */
-                      <div className="relative w-full">
-                        <style>{`
-                          .word-doc-editor table { width: 100%; border-collapse: collapse; margin: 12px 0; }
-                          .word-doc-editor th, .word-doc-editor td { border: 1px solid #cbd5e1; padding: 6px 10px; }
-                          .word-doc-editor th { background-color: #f8fafc; font-weight: bold; }
-                          .word-doc-editor h1 { font-size: 1.35rem; font-weight: bold; margin-bottom: 0.5rem; text-align: center; }
-                          .word-doc-editor h2 { font-size: 1.2rem; font-weight: bold; margin-bottom: 0.4rem; }
-                          .word-doc-editor h3 { font-size: 1.05rem; font-weight: bold; margin-bottom: 0.3rem; }
-                          .word-doc-editor p { margin-bottom: 0.5rem; }
-                          .word-doc-editor ul, .word-doc-editor ol { padding-left: 24px; margin-bottom: 0.5rem; }
-                        `}</style>
-                        <div
-                          ref={el => {
-                            htmlEditorRefs.current[pageIndex] = el;
-                            // Set innerHTML only on initial mount or if empty to avoid cursor reset on re-render
-                            if (el && !el.innerHTML && importedHtmlPages[pageIndex]) {
-                              el.innerHTML = importedHtmlPages[pageIndex] || '';
-                            }
-                          }}
-                          contentEditable
-                          suppressContentEditableWarning
-                          onFocus={() => setActivePageIndex(pageIndex)}
-                          onInput={e => {
-                            const el = e.currentTarget;
-                            const updatedHtml = el.innerHTML;
-                            // Update state without re-rendering the div (browser owns DOM)
-                            setImportedHtmlPages(prev => {
-                              const next = [...prev];
-                              next[pageIndex] = updatedHtml;
-                              return next;
-                            });
-                            setPages(prev => {
-                              const next = [...prev];
-                              next[pageIndex] = updatedHtml;
-                              return next;
-                            });
-                            const plain = el.innerText || '';
-                            setFormData(prev => ({ ...prev, content: plain }));
-                          }}
-                          className="w-full outline-none focus:outline-none min-h-[60px] text-slate-800 tracking-normal cursor-text word-doc-editor"
-                          style={{
-                            fontFamily: 'Georgia, "Times New Roman", serif',
-                            fontSize: '14px',
-                            lineHeight: '22px',
-                            color: '#1E293B',
-                            caretColor: '#334155',
-                            wordBreak: 'break-word',
-                          }}
-                          spellCheck
-                        />
-                      </div>
-                    ) : (
-                      /* ─ Standard Editable Textarea ─ */
-                      <textarea
-                        ref={el => {
-                          pageTextareaRefs.current[pageIndex] = el;
-                          if (el) {
-                            el.style.height = 'auto';
-                            el.style.height = `${Math.max(60, el.scrollHeight)}px`;
+                    <span className="mb-2 self-start rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 select-none print:hidden">
+                      Page {pageIndex + 1} of {pages.length}
+                    </span>
+                    {/* Pure A4 Legal Paper - Exact Real-Life Preview */}
+                    <div
+                      onClick={(e) => {
+                        setActivePageIndex(pageIndex);
+                        const richEditor = htmlEditorRefs.current[pageIndex];
+                        const target = e.target;
+                        if (richEditor && target instanceof Element &&
+                          (target === e.currentTarget || target === richEditor ||
+                            (richEditor.contains(target) && target.matches('section.imported-docx, section.imported-docx > article')))) {
+                          if (window.getSelection()?.isCollapsed) {
+                            const start = getRichPageEdge(richEditor, false).getBoundingClientRect();
+                            const end = getRichPageEdge(richEditor, true).getBoundingClientRect();
+                            const nearEnd = Math.abs(e.clientY - end.bottom) < Math.abs(e.clientY - start.top);
+                            focusRichPage(pageIndex, nearEnd, false);
                           }
-                        }}
-                        value={pageText}
-                        onFocus={() => setActivePageIndex(pageIndex)}
-                        onClick={e => {
-                          const t = e.currentTarget;
-                          caretPositionsRef.current[pageIndex] = { start: t.selectionStart, end: t.selectionEnd };
-                        }}
-                        onKeyUp={e => {
-                          const t = e.currentTarget;
-                          caretPositionsRef.current[pageIndex] = { start: t.selectionStart, end: t.selectionEnd };
-                        }}
-                        onSelect={e => {
-                          const t = e.currentTarget;
-                          caretPositionsRef.current[pageIndex] = { start: t.selectionStart, end: t.selectionEnd };
-                        }}
-                        onKeyDown={e => handlePageKeyDown(e, pageIndex)}
-                        onPaste={e => handlePagePaste(e, pageIndex)}
-                        onBlur={e => {
-                          const t = e.currentTarget;
-                          caretPositionsRef.current[pageIndex] = { start: t.selectionStart, end: t.selectionEnd };
-                        }}
-                        onChange={e => {
-                          const target = e.target;
-                          target.style.height = 'auto';
-                          target.style.height = `${Math.max(60, target.scrollHeight)}px`;
-                          handlePageContentChange(pageIndex, target.value, target.selectionStart);
-                        }}
-                        placeholder={
-                          isFirstPage
-                            ? "Type or paste your personalized legal text directly onto this A4 paper...\n\nClick any case variable button above to insert real names/values directly."
-                            : `Continue drafting on Page ${pageIndex + 1}...`
+                          return;
                         }
-                        className="w-full bg-transparent border-0 focus:outline-none focus:ring-0 p-0 font-sans text-[14px] sm:text-[14.5px] leading-[22px] text-slate-800 tracking-normal resize-none placeholder:text-gray-400 placeholder:font-sans placeholder:italic overflow-hidden"
-                        style={{ minHeight: '60px', color: '#1E293B', overflow: 'hidden', resize: 'none' }}
-                      />
-                    )}
-                  </div>
+                        if (e.target === e.currentTarget) {
+                          const el = pageTextareaRefs.current[pageIndex];
+                          if (el) {
+                            el.focus();
+                            const len = el.value.length;
+                            el.setSelectionRange(len, len);
+                          }
+                        }
+                      }}
+                      className={`template-a4-paper bg-white shadow-2xl rounded-[2px] outline outline-1 ${isActivePage ? 'outline-slate-400 ring-2 ring-slate-400/20' : 'outline-gray-300/80'
+                        } relative text-gray-900 cursor-text`}
+                    >
+                      {isFirstPage && formData.show_document_header !== false && !isImportedWordDocument &&
+                        renderPageHeading(formData.title, formData.template_type, formData.custom_type_name, headingRef)}
 
-                  {/* Signature Block — only rendered when user enables it from the side panel */}
-                  {isLastPage && showSignatureBlock && (
-                    <div className="mt-8 pt-4 pb-2 border-t-2 border-gray-300 flex justify-between items-end text-xs font-sans text-gray-700 shrink-0">
-                      <div className="space-y-1">
-                        <p><span className="font-semibold text-gray-900">Date:</span> {new Date().toLocaleDateString('en-IN')}</p>
-                        <p><span className="font-semibold text-gray-900">Place:</span> Bhubaneswar / District</p>
+                      {/* Direct On-Paper Body Editor — or Rich HTML Layout when preserve mode is on */}
+                      <div className="template-sheet-body w-full">
+                        {importedHtmlPages.length > 0 && importedHtmlPages[pageIndex] !== undefined ? (
+                          /* Layout-aware DOCX HTML editor (keeps the original Word page styling). */
+                          <div className="relative w-full">
+                            <div
+                              ref={el => {
+                                htmlEditorRefs.current[pageIndex] = el;
+                                // Set innerHTML only on initial mount or if empty to avoid cursor reset on re-render
+                                if (el && !el.innerHTML && importedHtmlPages[pageIndex]) {
+                                  el.innerHTML = importedHtmlPages[pageIndex] || '';
+                                }
+                              }}
+                              contentEditable
+                              data-document-body-editor="true"
+                              suppressContentEditableWarning
+                              onFocus={() => {
+                                setActivePageIndex(pageIndex);
+                                window.setTimeout(() => captureRichTextSelection(pageIndex), 0);
+                              }}
+                              onMouseUp={() => captureRichTextSelection(pageIndex)}
+                              onKeyDown={event => handleRichPageKeyDown(event, pageIndex)}
+                              onKeyUp={() => captureRichTextSelection(pageIndex)}
+                              onBlur={() => captureRichTextSelection(pageIndex)}
+                              onCompositionStart={() => { isComposingWordTextRef.current = true; }}
+                              onCompositionEnd={() => {
+                                isComposingWordTextRef.current = false;
+                                syncRichTextPage(pageIndex, false);
+                              }}
+                              onInput={event => {
+                                if (applyingFormatRef.current) return;
+                                const pending = pendingFontSizeRef.current;
+                                const inputType = (event.nativeEvent as InputEvent).inputType;
+                                if (pending && (inputType === 'insertText' || inputType === 'insertCompositionText') &&
+                                    event.currentTarget.contains(pending.article)) {
+                                  // The browser can emit a CSS span for the typing style.
+                                  const anchor = window.getSelection()?.anchorNode;
+                                  const run = anchor?.parentElement?.closest<HTMLElement>('span[style*="font-size"], font[size="7"]');
+                                  if (run && pending.article.contains(run) && !pending.existingLargeSpans.has(run) &&
+                                      (run.style.fontSize === 'xxx-large' || run.matches('font[size="7"]'))) {
+                                    run.style.fontSize = pending.size;
+                                    run.removeAttribute('size');
+                                  }
+                                }
+                                syncRichTextPage(pageIndex, false);
+                                captureRichTextSelection(pageIndex);
+                              }}
+                              className={`w-full outline-none focus:outline-none min-h-[60px] cursor-text ${importedDocxStyles ? 'word-doc-layout-editor' : 'text-slate-800 tracking-normal word-doc-editor'}`}
+                              style={importedDocxStyles ? {
+                                caretColor: '#334155',
+                              } : {
+                                fontFamily: 'Georgia, "Times New Roman", serif',
+                                fontSize: '14px',
+                                lineHeight: '22px',
+                                color: '#1E293B',
+                                caretColor: '#334155',
+                                wordBreak: 'break-word',
+                              }}
+                              spellCheck
+                            />
+                          </div>
+                        ) : (
+                          /* ─ Standard Editable Textarea ─ */
+                          <textarea
+                            data-document-body-editor="true"
+                            ref={el => {
+                              pageTextareaRefs.current[pageIndex] = el;
+                              if (el) {
+                                el.style.height = 'auto';
+                                el.style.height = `${Math.max(60, el.scrollHeight)}px`;
+                              }
+                            }}
+                            value={pageText}
+                            onFocus={() => setActivePageIndex(pageIndex)}
+                            onClick={e => {
+                              const t = e.currentTarget;
+                              caretPositionsRef.current[pageIndex] = { start: t.selectionStart, end: t.selectionEnd };
+                            }}
+                            onKeyUp={e => {
+                              const t = e.currentTarget;
+                              caretPositionsRef.current[pageIndex] = { start: t.selectionStart, end: t.selectionEnd };
+                            }}
+                            onSelect={e => {
+                              const t = e.currentTarget;
+                              caretPositionsRef.current[pageIndex] = { start: t.selectionStart, end: t.selectionEnd };
+                            }}
+                            onKeyDown={e => handlePageKeyDown(e, pageIndex)}
+                            onPaste={e => handlePagePaste(e, pageIndex)}
+                            onBlur={e => {
+                              const t = e.currentTarget;
+                              caretPositionsRef.current[pageIndex] = { start: t.selectionStart, end: t.selectionEnd };
+                            }}
+                            onChange={e => {
+                              const target = e.target;
+                              target.style.height = 'auto';
+                              target.style.height = `${Math.max(60, target.scrollHeight)}px`;
+                              handlePageContentChange(pageIndex, target.value, target.selectionStart);
+                            }}
+                            placeholder={
+                              isFirstPage
+                                ? "Type or paste your document here…"
+                                : `Continue drafting on Page ${pageIndex + 1}...`
+                            }
+                            className="w-full bg-transparent border-0 focus:outline-none focus:ring-0 p-0 font-sans text-[14px] sm:text-[14.5px] leading-[22px] text-slate-800 tracking-normal resize-none placeholder:text-gray-400 placeholder:font-sans placeholder:italic overflow-hidden"
+                            style={{ minHeight: '60px', color: '#1E293B', overflow: 'hidden', resize: 'none' }}
+                          />
+                        )}
                       </div>
-                      <div className="text-right space-y-1">
-                        <p className="font-bold text-gray-900">Advocate / Deponent Signature</p>
-                        <div className="h-10 border-b border-dashed border-gray-400 w-48 ml-auto"></div>
-                        <p className="text-[11px] text-gray-500 pt-0.5">Authorized Signatory</p>
-                      </div>
+
+                      {/* Signature Block — only rendered when user enables it from the side panel */}
+                      {isLastPage && showSignatureBlock && (
+                        <div ref={signatureRef} className="pt-4 pb-2 border-t-2 border-gray-300 flex justify-between items-end text-xs font-sans text-gray-700 shrink-0">
+                          <div className="space-y-1">
+                            <p><span className="font-semibold text-gray-900">Date:</span> {new Date().toLocaleDateString('en-IN')}</p>
+                            <p><span className="font-semibold text-gray-900">Place:</span> Bhubaneswar / District</p>
+                          </div>
+                          <div className="text-right space-y-1">
+                            <p className="font-bold text-gray-900">Advocate / Deponent Signature</p>
+                            <div className="h-10 border-b border-dashed border-gray-400 w-48 ml-auto"></div>
+                            <p className="text-[11px] text-gray-500 pt-0.5">Authorized Signatory</p>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                  </div>
+                );
+              })}
 
               {/* Bottom Optional Action */}
               <div className="w-full max-w-[820px] flex items-center justify-center pt-2 pb-6 mx-auto">
@@ -2097,9 +2914,8 @@ export default function PersonalizedTemplatesManager({
 
           {/* Sticky Side Rail OUTSIDE the Desk Container */}
           <aside
-            className={`sticky top-20 z-30 shrink-0 hidden lg:flex flex-col transition-all duration-200 select-none ${
-              isSideRailCollapsed ? 'w-14' : 'w-72 xl:w-80'
-            }`}
+            className={`order-first lg:order-last w-full lg:sticky lg:top-20 z-30 shrink-0 flex flex-col transition-all duration-200 select-none ${isSideRailCollapsed ? 'lg:w-14' : 'lg:w-72 xl:w-80'
+              }`}
             style={{
               maxHeight: 'calc(100vh - 5.5rem)',
             }}
@@ -2110,58 +2926,12 @@ export default function PersonalizedTemplatesManager({
                 <button
                   type="button"
                   onClick={() => setIsSideRailCollapsed(false)}
-                  className="w-10 h-10 rounded-xl text-slate-700 hover:bg-slate-100 flex items-center justify-center border border-slate-200/70 shadow-2xs transition-all cursor-pointer"
-                  title="Expand side options panel"
+                  className="w-full lg:w-10 h-10 gap-2 rounded-xl text-slate-700 hover:bg-slate-100 flex items-center justify-center border border-slate-200/70 shadow-2xs transition-all cursor-pointer"
+                  title="Expand Desk Options"
+                  aria-expanded={false}
                 >
                   <PanelRightOpen className="w-4 h-4 text-slate-700" />
-                </button>
-
-                <div className="w-9 h-9 rounded-lg bg-slate-900 text-white text-xs font-black flex items-center justify-center shadow-xs">
-                  {visiblePageIndex + 1}
-                </div>
-                <span className="text-[10px] text-slate-400 font-bold">
-                  /{pages.length}
-                </span>
-
-                <div className="w-8 h-px bg-slate-200 my-0.5" />
-
-                <button
-                  type="button"
-                  disabled={visiblePageIndex <= 0}
-                  onClick={jumpToPrevPage}
-                  className="p-1.5 rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-20 cursor-pointer"
-                  title="Previous Page (Up)"
-                >
-                  <ChevronUp className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={visiblePageIndex >= pages.length - 1}
-                  onClick={jumpToNextPage}
-                  className="p-1.5 rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-20 cursor-pointer"
-                  title="Next Page (Down)"
-                >
-                  <ChevronDown className="w-4 h-4" />
-                </button>
-
-                <div className="w-8 h-px bg-slate-200 my-0.5" />
-
-                <button
-                  type="button"
-                  onClick={handleAutoFlowAllPages}
-                  className="p-1.5 rounded-md text-slate-700 hover:bg-slate-100 cursor-pointer"
-                  title="Auto-Flow All Pages"
-                >
-                  <Sparkles className="w-4 h-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleAddPage}
-                  className="p-1.5 rounded-md text-white bg-slate-900 hover:bg-slate-800 cursor-pointer shadow-2xs"
-                  title="Add Page"
-                >
-                  <Plus className="w-4 h-4" />
+                  <span className="text-xs font-semibold lg:hidden">Desk Options</span>
                 </button>
               </div>
             ) : (
@@ -2179,7 +2949,8 @@ export default function PersonalizedTemplatesManager({
                     type="button"
                     onClick={() => setIsSideRailCollapsed(true)}
                     className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200/90 shadow-2xs transition-all cursor-pointer font-medium text-[11px]"
-                    title="Minimize side options panel"
+                    title="Minimize Desk Options"
+                    aria-expanded={true}
                   >
                     <PanelRightClose className="w-3.5 h-3.5 text-slate-500" />
                     <span>Minimize</span>
@@ -2187,118 +2958,7 @@ export default function PersonalizedTemplatesManager({
                 </div>
 
                 <div className="p-3 space-y-3 overflow-y-auto max-h-[calc(100vh-9.5rem)]">
-                  {/* 1. Page Tracker ("which no of the page") - Professional Slate Card */}
-                  <div className="bg-slate-900 rounded-xl p-3 text-white shadow-sm space-y-2 border border-slate-800">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Current Page
-                      </span>
-                      <span className="text-[10px] font-semibold bg-white/10 px-2 py-0.5 rounded text-slate-200 border border-white/5">
-                        {pages.length} {pages.length === 1 ? 'Page' : 'Pages'}
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between">
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-2xl font-black tracking-tight text-white">
-                          Page {visiblePageIndex + 1}
-                        </span>
-                        <span className="text-xs text-slate-400 font-medium">
-                          of {pages.length}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Visual Page Progress Bar */}
-                    <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden border border-slate-700/50">
-                      <div
-                        className="bg-slate-200 h-full transition-all duration-300 rounded-full"
-                        style={{
-                          width: `${((visiblePageIndex + 1) / Math.max(1, pages.length)) * 100}%`,
-                        }}
-                      />
-                    </div>
-
-                    {/* Prev / Next Page Steppers */}
-                    <div className="flex items-center gap-1.5 pt-0.5">
-                      <button
-                        type="button"
-                        disabled={visiblePageIndex <= 0}
-                        onClick={jumpToPrevPage}
-                        className="flex-1 py-1 px-2 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:hover:bg-white/10 text-[11px] font-semibold text-slate-200 flex items-center justify-center gap-1 transition-all cursor-pointer border border-white/5"
-                        title="Scroll up to Previous Page"
-                      >
-                        <ChevronUp className="w-3.5 h-3.5" />
-                        Prev
-                      </button>
-                      <button
-                        type="button"
-                        disabled={visiblePageIndex >= pages.length - 1}
-                        onClick={jumpToNextPage}
-                        className="flex-1 py-1 px-2 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:hover:bg-white/10 text-[11px] font-semibold text-slate-200 flex items-center justify-center gap-1 transition-all cursor-pointer border border-white/5"
-                        title="Scroll down to Next Page"
-                      >
-                        Next
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 2. Interactive Page Jumper Pills */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
-                      <span>Jump to Page:</span>
-                      <div className="flex items-center gap-1 text-[10px] text-slate-400">
-                        <button
-                          type="button"
-                          onClick={jumpToTop}
-                          className="hover:text-slate-900 font-medium cursor-pointer"
-                          title="Scroll to Top of Document"
-                        >
-                          Top
-                        </button>
-                        <span>&bull;</span>
-                        <button
-                          type="button"
-                          onClick={jumpToEnd}
-                          className="hover:text-slate-900 font-medium cursor-pointer"
-                          title="Scroll to End (Signatures)"
-                        >
-                          End
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {pages.map((_, pIdx) => {
-                        const isCurrent = visiblePageIndex === pIdx;
-                        return (
-                          <button
-                            key={pIdx}
-                            type="button"
-                            onClick={() => jumpToPage(pIdx)}
-                            className={`w-7 h-7 rounded-lg text-xs font-bold transition-all flex items-center justify-center cursor-pointer ${
-                              isCurrent
-                                ? 'bg-slate-900 text-white shadow-xs'
-                                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-                            }`}
-                            title={`Jump directly to Page ${pIdx + 1}`}
-                          >
-                            {pIdx + 1}
-                          </button>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        onClick={handleAddPage}
-                        className="w-7 h-7 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-dashed border-slate-300 text-xs font-bold transition-all flex items-center justify-center cursor-pointer"
-                        title="Add a new page at the end"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 3. Insert Case Information (Direct 1-Click Caret Insertion) */}
-                  <div className="pt-2 border-t border-slate-100 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
                       <span className="flex items-center gap-1">
                         <Tag className="w-3.5 h-3.5 text-slate-600" />
@@ -2329,36 +2989,10 @@ export default function PersonalizedTemplatesManager({
                     </div>
                   </div>
 
-                  {/* 4. History & Zoom Toolset */}
                   <div className="pt-2 border-t border-slate-100 space-y-2">
                     <div className="text-[11px] font-bold text-slate-700">
-                      History & Zoom
+                      Zoom
                     </div>
-                    {/* Undo & Redo buttons */}
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        disabled={historyIndex <= 0}
-                        onClick={handleUndo}
-                        className="py-1.5 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium disabled:opacity-35 disabled:hover:bg-white flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-                        title="Undo (Ctrl+Z)"
-                      >
-                        <Undo2 className="w-3.5 h-3.5" />
-                        Undo
-                      </button>
-                      <button
-                        type="button"
-                        disabled={historyIndex >= history.length - 1 || historyIndex === -1}
-                        onClick={handleRedo}
-                        className="py-1.5 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium disabled:opacity-35 disabled:hover:bg-white flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-                        title="Redo (Ctrl+Y)"
-                      >
-                        <Redo2 className="w-3.5 h-3.5" />
-                        Redo
-                      </button>
-                    </div>
-
-                    {/* Zoom Controls */}
                     <div className="bg-slate-50 border border-slate-200 rounded-lg p-1.5 flex items-center justify-between gap-1 shadow-2xs">
                       <button
                         type="button"
@@ -2409,35 +3043,7 @@ export default function PersonalizedTemplatesManager({
                     </div>
                   </div>
 
-                  {/* 5. Page Operations */}
                   <div className="pt-2 border-t border-slate-100 space-y-2">
-                    <div className="text-[11px] font-bold text-slate-700">
-                      Page Operations
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleAutoFlowAllPages}
-                      className="w-full py-1.5 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-2xs"
-                      title="Continuously balances and distributes text cleanly across pages"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-slate-600" />
-                      Auto-Flow Pages
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleAddPage}
-                      className="w-full py-1.5 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-xs"
-                      title="Add a new blank A4 page"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      {pages.length === 1 ? 'Add 2nd Page' : `Add Page ${pages.length + 1}`}
-                    </button>
-                  </div>
-
-                  {/* 5b. Document Options — Signature Block Toggle */}
-                  <div className="pt-2 border-t border-slate-100 space-y-2">
-                    <div className="text-[11px] font-bold text-slate-700">Document Options</div>
                     <div className="flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 shadow-2xs">
                       <div className="flex flex-col gap-0.5 min-w-0">
                         <span className="text-[12px] font-semibold text-slate-800 truncate">Signature Block</span>
@@ -2449,163 +3055,100 @@ export default function PersonalizedTemplatesManager({
                       <button
                         type="button"
                         role="switch"
+                        aria-label="Signature Block"
                         aria-checked={showSignatureBlock}
                         onClick={() => setShowSignatureBlock(prev => !prev)}
-                        className={`relative inline-flex shrink-0 h-5 w-9 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          showSignatureBlock ? 'bg-slate-800' : 'bg-slate-300'
-                        }`}
+                        className={`relative inline-flex shrink-0 h-5 w-9 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${showSignatureBlock ? 'bg-slate-800' : 'bg-slate-300'
+                          }`}
                         title={showSignatureBlock ? 'Hide signature block' : 'Show signature block on last page'}
                       >
                         <span
-                          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition-transform duration-200 ease-in-out ${
-                            showSignatureBlock ? 'translate-x-4' : 'translate-x-0'
-                          }`}
+                          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition-transform duration-200 ease-in-out ${showSignatureBlock ? 'translate-x-4' : 'translate-x-0'
+                            }`}
                         />
                       </button>
-                    </div>
-                  </div>
-
-                  {/* 6. Document Word & Character Statistics */}
-                  <div className="pt-2 border-t border-slate-100 bg-slate-50/80 -mx-3 -mb-3 p-3 rounded-b-2xl border-t text-[11px] text-slate-600 space-y-1">
-                    <div className="flex items-center justify-between font-semibold">
-                      <span className="text-slate-500">Document Total:</span>
-                      <span className="text-slate-900 font-bold">
-                        {formData.content ? formData.content.trim().split(/\s+/).filter(Boolean).length : 0} words
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Characters:</span>
-                      <span className="text-slate-700 font-medium">
-                        {formData.content.length.toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between pt-1 border-t border-slate-200 text-slate-800 font-semibold">
-                      <span>Page {visiblePageIndex + 1} Words:</span>
-                      <span className="font-bold text-slate-900">
-                        {pages[visiblePageIndex] ? pages[visiblePageIndex].trim().split(/\s+/).filter(Boolean).length : 0}
-                      </span>
                     </div>
                   </div>
                 </div>
               </div>
             )}
           </aside>
-          </div>
+        </div>
 
-          {/* Mobile / Tablet Floating Sticky Pill (< lg) */}
-          <div className="lg:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 bg-white/95 backdrop-blur-md border border-slate-300 rounded-full shadow-2xl px-3.5 py-1.5 flex items-center gap-2 text-xs">
-            <span className="px-2 py-0.5 rounded-full bg-slate-900 text-white font-bold text-[11px]">
-              Page {visiblePageIndex + 1} / {pages.length}
-            </span>
-            <button
-              type="button"
-              disabled={visiblePageIndex <= 0}
-              onClick={jumpToPrevPage}
-              className="p-1 rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-              title="Previous Page"
-            >
-              <ChevronUp className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={visiblePageIndex >= pages.length - 1}
-              onClick={jumpToNextPage}
-              className="p-1 rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-              title="Next Page"
-            >
-              <ChevronDown className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleAutoFlowAllPages}
-              className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 font-semibold text-[11px] flex items-center gap-1 border border-slate-200 cursor-pointer"
-              title="Auto-Flow"
-            >
-              <Sparkles className="w-3 h-3 text-slate-600" /> Auto
-            </button>
-            <button
-              type="button"
-              onClick={handleAddPage}
-              className="p-1 rounded-full bg-slate-900 text-white cursor-pointer"
-              title="Add Page"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          {/* Unsaved Changes Confirmation Modal (Court Form System Style) */}
-          {showUnsavedModal && (
-            <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
-              <div className="bg-white rounded-2xl border border-gray-100 shadow-2xl max-w-md w-full p-6 space-y-5 animate-in zoom-in-95">
-                <div className="flex items-start gap-4">
-                  <div className="w-12 h-12 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0 text-amber-600">
-                    <AlertTriangle className="w-6 h-6" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-base font-bold text-gray-900">
-                      Do you want to save changes?
-                    </h3>
-                    <p className="text-sm text-gray-500 mt-1 leading-relaxed">
-                      You have unsaved changes in this template. Your changes will be lost if you don't save them.
-                    </p>
-                  </div>
+        {/* Unsaved Changes Confirmation Modal (Court Form System Style) */}
+        {showUnsavedModal && (
+          <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-2xl max-w-md w-full p-6 space-y-5 animate-in zoom-in-95">
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0 text-amber-600">
+                  <AlertTriangle className="w-6 h-6" />
                 </div>
-
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => setShowUnsavedModal(false)}
-                    className="px-3.5 py-2 rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-all active:scale-95 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDiscardAndClose}
-                    className="px-3.5 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-sm font-semibold transition-all active:scale-95 cursor-pointer"
-                    title="Discard all changes without saving anything into draft"
-                  >
-                    Don't Save
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSaving}
-                    onClick={() => handleSave(false, true)}
-                    className="px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-sm font-semibold transition-all flex items-center gap-1.5 active:scale-95 disabled:opacity-50 cursor-pointer"
-                    title="Saves template as draft"
-                  >
-                    {isSaving ? <RefreshCw className="w-4 h-4 animate-spin text-amber-600" /> : <Clock className="w-4 h-4 text-amber-600" />}
-                    Save as Draft
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSaving}
-                    onClick={() => handleSave(true, true)}
-                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-all flex items-center gap-1.5 active:scale-95 disabled:opacity-50 cursor-pointer"
-                    title="Finalizes template and adds it to Case Filing Pack"
-                  >
-                    {isSaving ? (
-                      <>
-                        <RefreshCw className="w-4 h-4 animate-spin" />
-                        Finalizing...
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle className="w-4 h-4" />
-                        Save & Finalize
-                      </>
-                    )}
-                  </button>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-base font-bold text-gray-900">
+                    Do you want to save changes?
+                  </h3>
+                  <p className="text-sm text-gray-500 mt-1 leading-relaxed">
+                    You have unsaved changes in this template. Your changes will be lost if you don't save them.
+                  </p>
                 </div>
               </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setShowUnsavedModal(false)}
+                  className="px-3.5 py-2 rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-all active:scale-95 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDiscardAndClose}
+                  className="px-3.5 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-sm font-semibold transition-all active:scale-95 cursor-pointer"
+                  title="Discard all changes without saving anything into draft"
+                >
+                  Don't Save
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => handleSave(false, true)}
+                  className="px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 advocate:advocate-action-secondary text-sm font-semibold transition-all flex items-center gap-1.5 active:scale-95 disabled:opacity-50 cursor-pointer"
+                  title="Saves template as draft"
+                >
+                  {isSaving ? <RefreshCw className="w-4 h-4 animate-spin text-amber-600 advocate:text-advocate-brand" /> : <Clock className="w-4 h-4 text-amber-600 advocate:text-advocate-brand" />}
+                  Save as Draft
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => handleSave(true, true)}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-all flex items-center gap-1.5 active:scale-95 disabled:opacity-50 cursor-pointer"
+                  title="Finalizes template and adds it to Case Filing Pack"
+                >
+                  {isSaving ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      Finalizing...
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle className="w-4 h-4" />
+                      Save & Finalize
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
-          )}
-        </div>
-      );
+          </div>
+        )}
+      </div>
+    );
   }
 
   // ---------------- Render List View ----------------
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       {/* Header bar */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
@@ -2627,7 +3170,7 @@ export default function PersonalizedTemplatesManager({
               type="file"
               ref={wordFileInputRef}
               onChange={handleWordFileSelect}
-              accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"
+              accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               className="hidden"
             />
 
@@ -2636,7 +3179,7 @@ export default function PersonalizedTemplatesManager({
               disabled={isImportingWord}
               onClick={() => wordFileInputRef.current?.click()}
               className="px-3.5 py-2 rounded-lg border border-purple-300 bg-purple-50 hover:bg-purple-100 hover:border-purple-400 text-purple-700 text-sm font-bold flex items-center gap-2 shadow-2xs transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-              title="Import Word document (.docx / .doc) to automatically create a new template"
+              title="Import Word document (.docx) to automatically create a new template"
             >
               {isImportingWord ? (
                 <RefreshCw className="w-4 h-4 animate-spin text-purple-600" />
@@ -2649,7 +3192,7 @@ export default function PersonalizedTemplatesManager({
             <button
               type="button"
               onClick={handleOpenCreate}
-              className="px-4 py-2 rounded-lg bg-purple-600 text-white text-sm font-bold hover:bg-purple-700 flex items-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-purple-600 text-white text-sm font-bold hover:bg-purple-700 advocate:advocate-action flex items-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Create Template
@@ -2675,8 +3218,8 @@ export default function PersonalizedTemplatesManager({
               type="button"
               onClick={() => { setTypeFilter(f.id); setCurrentPage(1); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${typeFilter === f.id
-                  ? 'bg-purple-100 text-purple-800 font-bold border border-purple-200'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                ? 'bg-purple-100 text-purple-800 font-bold border border-purple-200'
+                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                 }`}
             >
               {f.label}
@@ -2693,7 +3236,7 @@ export default function PersonalizedTemplatesManager({
         </div>
       ) : templates.length === 0 ? (
         /* Empty State */
-        <div className="text-center py-16 bg-white rounded-2xl border border-dashed border-gray-200 p-8 space-y-4">
+        <div className="space-y-4 rounded-xl border border-dashed border-gray-200 bg-white px-4 py-8 text-center">
           <div className="mx-auto w-14 h-14 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600">
             <Sparkles className="w-7 h-7" />
           </div>
@@ -2710,7 +3253,7 @@ export default function PersonalizedTemplatesManager({
                 disabled={isImportingWord}
                 onClick={() => wordFileInputRef.current?.click()}
                 className="px-4 py-2.5 rounded-lg border border-purple-300 bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold inline-flex items-center gap-2 shadow-2xs transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-                title="Import Word document (.docx / .doc) to start your first template"
+                title="Import Word document (.docx) to start your first template"
               >
                 {isImportingWord ? <RefreshCw className="w-4 h-4 animate-spin text-purple-600" /> : <FileUp className="w-4 h-4 text-purple-600" />}
                 Import Word File
@@ -2718,7 +3261,7 @@ export default function PersonalizedTemplatesManager({
               <button
                 type="button"
                 onClick={handleOpenCreate}
-                className="px-4 py-2.5 rounded-lg bg-purple-600 text-white text-xs font-bold hover:bg-purple-700 inline-flex items-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
+                className="px-4 py-2.5 rounded-lg bg-purple-600 text-white text-xs font-bold hover:bg-purple-700 advocate:advocate-action inline-flex items-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 Create First Template
@@ -2727,240 +3270,33 @@ export default function PersonalizedTemplatesManager({
           )}
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-          {/* Search & Pagination Header */}
-          <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white">
-            <div className="relative group max-w-xs w-full">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-purple-600 transition-colors" />
-              <input
-                type="text"
-                placeholder="Search records..."
-                value={searchQuery}
-                onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2 pl-10 pr-4 text-xs font-semibold outline-none focus:bg-white focus:border-purple-300 focus:ring-4 focus:ring-purple-500/5 transition-all placeholder:text-gray-400 text-gray-900"
-              />
-            </div>
-
-            <div className="flex items-center gap-3 text-xs text-gray-500 font-medium">
-              {/* Page Size Selector */}
-              <div className="flex items-center gap-1.5 mr-2">
-                <span className="text-gray-400 font-normal">Show:</span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
-                  className="bg-gray-50 border border-gray-200 rounded-lg py-1 px-2 text-xs font-bold text-gray-700 outline-none focus:bg-white focus:border-purple-300 transition-all cursor-pointer"
-                >
-                  <option value={5}>5 / page</option>
-                  <option value={10}>10 / page</option>
-                  <option value={20}>20 / page</option>
-                  <option value={50}>50 / page</option>
-                </select>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                disabled={currentPage === 1}
-                className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span>Page {currentPage} of {totalPages}</span>
-              <button
-                type="button"
-                onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                disabled={currentPage >= totalPages}
-                className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <span className="text-gray-400">({filteredTemplates.length} total)</span>
-            </div>
-          </div>
-
-          {/* Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-gray-100 bg-gray-50/70 text-gray-500 text-[10px] font-bold uppercase tracking-wider">
-                  <th className="py-3.5 px-6">SL. NO</th>
-                  <th className="py-3.5 px-4">DOCUMENT TITLE</th>
-                  <th className="py-3.5 px-4">DOCUMENT TYPE</th>
-                  <th className="py-3.5 px-4">ANNEXURE</th>
-                  <th className="py-3.5 px-4">UPLOADED BY</th>
-                  <th className="py-3.5 px-4">STATUS</th>
-                  <th className="py-3.5 px-6 text-right">ACTION</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 text-sm">
-                {paginatedTemplates.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="py-8 text-center text-xs text-gray-400">
-                      {searchQuery ? `No personalized templates match "${searchQuery}"` : 'No personalized templates available'}
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedTemplates.map((template, idx) => {
-                    const slNo = (currentPage - 1) * pageSize + idx + 1;
-                    const isAdded = template.is_added_to_all_docs;
-                    const isActioning = actionInProgressId === template.id;
-
-                    return (
-                      <tr
-                        key={template.id}
-                        className="bg-white hover:bg-slate-50/80 border-l-4 border-l-transparent transition-colors"
-                      >
-                        {/* Sl. No */}
-                        <td className="py-4 px-6 text-xs font-semibold text-gray-400">
-                          {slNo}
-                        </td>
-
-                        {/* Document Title */}
-                        <td className="py-4 px-4 font-bold text-gray-900">
-                          <div className="flex items-center gap-2">
-                            <FileText className="w-4 h-4 text-purple-600 shrink-0" />
-                            <span
-                              onClick={() => handleOpenEdit(template)}
-                              className="text-gray-900 font-bold hover:text-purple-600 cursor-pointer transition-colors"
-                            >
-                              {template.title}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-400 font-normal">
-                            <span>Created {new Date(template.created_at).toLocaleDateString()}</span>
-                            {template.description && (
-                              <span className="text-gray-500">• {template.description}</span>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Document Type */}
-                        <td className="py-4 px-4 text-xs font-medium">
-                          <span className="font-bold text-purple-800 bg-purple-100/60 px-2 py-0.5 rounded-md text-xs">
-                            {template.type_display}
-                          </span>
-                        </td>
-
-                        {/* Annexure Column */}
-                        <td className="py-4 px-4 text-xs font-semibold">
-                          <span className="text-gray-300 font-medium">—</span>
-                        </td>
-
-                        {/* Uploaded By */}
-                        <td className="py-4 px-4 text-xs font-medium">
-                          <span className="font-bold text-gray-900">{template.created_by_name || 'Advocate'}</span>
-                          <span className="block text-[11px] text-gray-400 mt-0.5">
-                            {template.created_at ? new Date(template.created_at).toLocaleDateString() : 'N/A'}
-                          </span>
-                        </td>
-
-                        {/* Status */}
-                        <td className="py-4 px-4">
-                          {isAdded ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-green-50 text-green-700 border border-green-200 text-xs font-semibold" title="In Case Filing Pack">
-                              <CheckCircle className="w-3.5 h-3.5" />
-                              Finalized
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-yellow-50 text-yellow-700 border border-yellow-200 text-xs font-semibold" title="Draft (not in Case Filing Pack)">
-                              <Clock className="w-3.5 h-3.5" />
-                              Draft
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Actions */}
-                        <td className="py-4 px-6 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            {/* Open/Edit */}
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEdit(template)}
-                              className="w-[82px] h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 text-purple-800 hover:bg-purple-100 text-xs font-bold transition-colors shadow-xs shrink-0 cursor-pointer"
-                              title="Open & Edit"
-                            >
-                              <Eye className="w-3.5 h-3.5 text-purple-700" />
-                              Open
-                            </button>
-
-                            {/* Finalize or Remove */}
-                            {isAdvocateRole && (
-                              isAdded ? (
-                                <button
-                                  type="button"
-                                  disabled={isActioning}
-                                  onClick={() => handleToggleAddToAllDocs(template.id, false)}
-                                  className="h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold px-2.5 transition-colors shadow-xs shrink-0 disabled:opacity-50 cursor-pointer"
-                                  title="Remove from Case Filing Pack (reverts to Draft)"
-                                >
-                                  {isActioning ? (
-                                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <FileText className="w-3.5 h-3.5" />
-                                  )}
-                                  Remove
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={isActioning}
-                                  onClick={() => handleToggleAddToAllDocs(template.id, true)}
-                                  className="h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold px-3 transition-colors shadow-xs shrink-0 disabled:opacity-50 cursor-pointer"
-                                  title="Finalize this template and add it to Case Filing Pack"
-                                >
-                                  {isActioning ? (
-                                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <CheckCircle className="w-3.5 h-3.5" />
-                                  )}
-                                  Finalize
-                                </button>
-                              )
-                            )}
-
-                            {/* Download PDF */}
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadPdf(template.id, template.title)}
-                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:text-gray-800 hover:bg-gray-50 transition-colors shadow-xs shrink-0"
-                              title="Download PDF"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                            </button>
-
-                            {/* Duplicate */}
-                            {isAdvocateRole && (
-                              <button
-                                type="button"
-                                onClick={() => handleDuplicate(template.id)}
-                                className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:text-gray-800 hover:bg-gray-50 transition-colors shadow-xs shrink-0"
-                                title="Duplicate Template"
-                              >
-                                <Copy className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-
-                            {/* Delete */}
-                            {isAdvocateRole && (
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(template.id, template.title)}
-                                className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-red-200 bg-red-50/50 text-red-600 hover:bg-red-100/80 transition-colors shadow-xs shrink-0"
-                                title="Delete Template"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <CaseDocumentTable
+          label="Personalized Templates"
+          rows={paginatedTemplates.map(template => ({
+            id: template.id,
+            title: template.title,
+            type: template.type_display,
+            createdAt: template.created_at,
+            createdBy: template.created_by_name,
+            description: template.description && `• ${template.description}`,
+            status: template.is_added_to_all_docs ? 'finalized' : 'draft',
+            onOpen: () => handleOpenEdit(template),
+            onFinalize: isAdvocateRole && !template.is_added_to_all_docs
+              ? () => handleToggleAddToAllDocs(template.id, true) : undefined,
+            onDelete: isAdvocateRole ? () => handleDelete(template.id, template.title) : undefined,
+            isFinalizing: actionInProgressId === template.id,
+            downloadEndpoint: API.DOCUMENTS.PERSONALIZED_TEMPLATES.DOWNLOAD_PDF(template.id),
+          }))}
+          total={filteredTemplates.length}
+          search={searchQuery}
+          onSearch={value => { setSearchQuery(value); setCurrentPage(1); }}
+          page={currentPage}
+          pages={totalPages}
+          pageSize={pageSize}
+          onPage={setCurrentPage}
+          onPageSize={value => { setPageSize(value); setCurrentPage(1); }}
+          emptyMessage={searchQuery ? `No personalized templates match "${searchQuery}"` : 'No personalized templates available'}
+        />
       )}
     </div>
   );

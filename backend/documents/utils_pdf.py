@@ -154,7 +154,7 @@ class PDFService:
         from .models_templates import FilledCourtForm
         
         forms_queryset = FilledCourtForm.objects.filter(
-            case=case,
+            case=case, is_in_filing_pack=True,
             template__category='drafting'
         ).exclude(status='draft').select_related('template').order_by('-updated_at')
         

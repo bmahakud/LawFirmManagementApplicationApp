@@ -1,0 +1,200 @@
+/* Advocate Portal palette. Use brand for actions and selections, success for
+   confirmations, danger for destructive actions, warning for items needing
+   attention, and info for informational statuses. */
+@theme static {
+  --color-advocate-brand: #4a1c40;
+  --color-advocate-brand-hover: #381430;
+  --color-advocate-brand-ink: #2d0b25;
+  --color-advocate-brand-accent: #784362;
+  --color-advocate-brand-border: #dfccda;
+  --color-advocate-brand-tint: #eee3eb;
+  --color-advocate-brand-surface: #f8f2f6;
+
+  --color-advocate-sidebar: #251521;
+  --color-advocate-sidebar-card: #362434;
+  --color-advocate-sidebar-active: #4d3447;
+  --color-advocate-sidebar-badge: #62455c;
+  --color-advocate-sidebar-line: #543b50;
+  --color-advocate-sidebar-text: #fff;
+  --color-advocate-sidebar-muted: #cfbfcc;
+
+  --color-advocate-success: #06724e;
+  --color-advocate-success-hover: #055c40;
+  --color-advocate-success-ink: #07543a;
+  --color-advocate-success-border: #a9dec6;
+  --color-advocate-success-surface: #edf8f2;
+
+  --color-advocate-danger: #b4232c;
+  --color-advocate-danger-hover: #951b23;
+  --color-advocate-danger-ink: #891923;
+  --color-advocate-danger-border: #f0bfc1;
+  --color-advocate-danger-tint: #fee4e4;
+  --color-advocate-danger-surface: #fff2f2;
+
+  --color-advocate-warning: #995315;
+  --color-advocate-warning-ink: #78400e;
+  --color-advocate-warning-border: #edd39e;
+  --color-advocate-warning-surface: #fff8e8;
+
+  --color-advocate-info: #285b83;
+  --color-advocate-info-ink: #214a69;
+  --color-advocate-info-border: #bed5e8;
+  --color-advocate-info-surface: #edf5fb;
+}
+
+@custom-variant advocate (&:where([data-advocate-theme], [data-advocate-theme] *, [data-super-admin-case-theme], [data-super-admin-case-theme] *));
+@custom-variant super-admin-case (&:where([data-super-admin-case-theme], [data-super-admin-case-theme] *));
+
+/* Share Super Admin's brown palette between the portal sidebar and the case workspace. */
+[data-super-admin-case-theme],
+.super-admin-sidebar {
+  --color-advocate-brand: #5c2d12;
+  --color-advocate-brand-hover: #46210e;
+  --color-advocate-brand-ink: #361c10;
+  --color-advocate-brand-accent: #984c1f;
+  --color-advocate-brand-border: #e4d2c6;
+  --color-advocate-brand-tint: #f1e6df;
+  --color-advocate-brand-surface: #f8f2ee;
+
+  --color-advocate-sidebar: #2b1b14;
+  --color-advocate-sidebar-card: #3c2920;
+  --color-advocate-sidebar-active: #563b2d;
+  --color-advocate-sidebar-badge: #6d4d3c;
+  --color-advocate-sidebar-line: #604639;
+  --color-advocate-sidebar-muted: #ddcbbf;
+}
+
+@utility advocate-sidebar-control {
+  color: var(--color-advocate-sidebar-text);
+
+  & > svg {
+    color: var(--color-advocate-sidebar-muted);
+  }
+
+  @variant hover {
+    background-color: var(--color-advocate-sidebar-card);
+  }
+
+  &[aria-current="page"] {
+    background-color: var(--color-advocate-sidebar-active);
+  }
+
+  @variant focus-visible {
+    outline: 2px solid var(--color-advocate-brand-border);
+    outline-offset: -2px;
+  }
+}
+
+@utility advocate-action {
+  background-color: var(--color-advocate-brand);
+  border-color: var(--color-advocate-brand);
+  color: white;
+  @variant hover {
+    background-color: var(--color-advocate-brand-hover);
+    border-color: var(--color-advocate-brand-hover);
+  }
+}
+
+@utility advocate-action-secondary {
+  background-color: var(--color-advocate-brand-surface);
+  border-color: var(--color-advocate-brand-border);
+  color: var(--color-advocate-brand);
+  @variant hover {
+    background-color: var(--color-advocate-brand-tint);
+  }
+}
+
+/* Shared components still use Tailwind shades. Adapt those shades at the
+   portal boundary so the same components retain their other role themes. */
+:is([data-advocate-theme], [data-super-admin-case-theme]) {
+  accent-color: var(--color-advocate-brand);
+
+  --color-purple-50: var(--color-advocate-brand-surface);
+  --color-purple-100: var(--color-advocate-brand-tint);
+  --color-purple-200: var(--color-advocate-brand-border);
+  --color-purple-300: #caaac0;
+  --color-purple-400: #a77d99;
+  --color-purple-500: var(--color-advocate-brand-accent);
+  --color-purple-600: var(--color-advocate-brand);
+  --color-purple-700: var(--color-advocate-brand-hover);
+  --color-purple-800: var(--color-advocate-brand-ink);
+  --color-purple-900: var(--color-advocate-brand-ink);
+  --color-purple-950: var(--color-advocate-brand-ink);
+
+  --color-violet-50: var(--color-purple-50);
+  --color-violet-100: var(--color-purple-100);
+  --color-violet-200: var(--color-purple-200);
+  --color-violet-300: var(--color-purple-300);
+  --color-violet-400: var(--color-purple-400);
+  --color-violet-500: var(--color-purple-500);
+  --color-violet-600: var(--color-purple-600);
+  --color-violet-700: var(--color-purple-700);
+  --color-violet-800: var(--color-purple-800);
+  --color-violet-900: var(--color-purple-900);
+  --color-violet-950: var(--color-purple-950);
+
+  --color-indigo-50: var(--color-purple-50);
+  --color-indigo-100: var(--color-purple-100);
+  --color-indigo-200: var(--color-purple-200);
+  --color-indigo-300: var(--color-purple-300);
+  --color-indigo-400: var(--color-purple-400);
+  --color-indigo-500: var(--color-purple-500);
+  --color-indigo-600: var(--color-purple-600);
+  --color-indigo-700: var(--color-purple-700);
+  --color-indigo-800: var(--color-purple-800);
+  --color-indigo-900: var(--color-purple-900);
+  --color-indigo-950: var(--color-purple-950);
+
+  --color-emerald-50: var(--color-advocate-success-surface);
+  --color-emerald-100: #dbf1e5;
+  --color-emerald-200: var(--color-advocate-success-border);
+  --color-emerald-500: var(--color-advocate-success);
+  --color-emerald-600: var(--color-advocate-success);
+  --color-emerald-700: var(--color-advocate-success-hover);
+  --color-emerald-800: var(--color-advocate-success-ink);
+  --color-emerald-900: var(--color-advocate-success-ink);
+  --color-emerald-950: var(--color-advocate-success-ink);
+  --color-green-50: var(--color-emerald-50);
+  --color-green-100: var(--color-emerald-100);
+  --color-green-200: var(--color-emerald-200);
+  --color-green-500: var(--color-emerald-500);
+  --color-green-600: var(--color-emerald-600);
+  --color-green-700: var(--color-emerald-700);
+  --color-green-800: var(--color-emerald-900);
+  --color-green-900: var(--color-emerald-900);
+
+  --color-red-50: var(--color-advocate-danger-surface);
+  --color-red-100: var(--color-advocate-danger-tint);
+  --color-red-200: var(--color-advocate-danger-border);
+  --color-red-500: var(--color-advocate-danger);
+  --color-red-600: var(--color-advocate-danger);
+  --color-red-700: var(--color-advocate-danger-hover);
+  --color-red-800: var(--color-advocate-danger-ink);
+  --color-red-900: var(--color-advocate-danger-ink);
+  --color-red-950: var(--color-advocate-danger-ink);
+
+  --color-amber-50: var(--color-advocate-warning-surface);
+  --color-amber-100: #f9edce;
+  --color-amber-200: var(--color-advocate-warning-border);
+  --color-amber-600: var(--color-advocate-warning);
+  --color-amber-700: var(--color-advocate-warning);
+  --color-amber-800: var(--color-advocate-warning-ink);
+  --color-amber-900: var(--color-advocate-warning-ink);
+  --color-amber-950: var(--color-advocate-warning-ink);
+  --color-orange-50: var(--color-amber-50);
+  --color-orange-100: var(--color-amber-100);
+  --color-orange-200: var(--color-amber-200);
+  --color-orange-600: var(--color-amber-600);
+  --color-orange-700: var(--color-amber-700);
+  --color-orange-800: var(--color-amber-800);
+
+  --color-blue-50: var(--color-advocate-info-surface);
+  --color-blue-100: #dfedf8;
+  --color-blue-200: var(--color-advocate-info-border);
+  --color-blue-500: #3c7198;
+  --color-blue-600: var(--color-advocate-info);
+  --color-blue-700: var(--color-advocate-info-ink);
+  --color-blue-800: var(--color-advocate-info-ink);
+  --color-blue-900: var(--color-advocate-info-ink);
+  --color-blue-950: var(--color-advocate-info-ink);
+}

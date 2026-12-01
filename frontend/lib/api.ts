@@ -111,6 +111,9 @@ export const API = {
       PUBLIC_CLIENT_SIGN: (id: string) => `/api/documents/filled-templates/${id}/public_client_sign/`,
     },
     FILLED_COURT_FORMS: {
+      MOVE_TO_OTHER: (id: string) => `/api/documents/filled-court-forms/${id}/move-to-other/`,
+      COPY_TO_OTHER: (id: string) => `/api/documents/filled-court-forms/${id}/copy-to-other/`,
+      MOVE_TO_ALL: (id: string) => `/api/documents/filled-court-forms/${id}/move-to-all/`,
       LIST: "/api/documents/filled-court-forms/",
       CREATE: "/api/documents/filled-court-forms/",
       DETAIL: (id: string) => `/api/documents/filled-court-forms/${id}/`,
@@ -180,6 +183,8 @@ export const API = {
   },
   AUDIT_LOGS: {
     LIST: "/api/audit-logs/",
+    FIRM_ACTIVITY: "/api/firm-activity/",
+    FIRM_ACTIVITY_PEOPLE: "/api/firm-activity/people/",
     DETAIL: (uuid: string) => `/api/audit-logs/${uuid}/`
   },
   CONFIG: {

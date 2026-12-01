@@ -67,10 +67,10 @@ export default function ClientSettingsPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="workspace-stack">
 
       {/* Header */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm px-6 py-5 flex items-center gap-4">
+      <div className="px-6 py-5 flex items-center gap-4 workspace-card">
         <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white" style={{ background: ACCENT }}>
           <ShieldCheck className="w-5 h-5" />
         </div>
@@ -83,7 +83,7 @@ export default function ClientSettingsPage() {
       <div className="grid lg:grid-cols-[1.7fr_1fr] gap-6 items-start">
 
         {/* Change Password Form */}
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-5 workspace-panel">
           <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Change Password</p>
 
           <PwdInput label="Current Password"  value={oldPw}     onChange={setOldPw} />
@@ -127,7 +127,7 @@ export default function ClientSettingsPage() {
         </form>
 
         {/* Security Tips */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="overflow-hidden workspace-card">
           <div className="px-5 py-4 border-b border-gray-50">
             <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Security Tips</p>
           </div>

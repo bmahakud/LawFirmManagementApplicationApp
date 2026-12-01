@@ -8,7 +8,7 @@ import {
 import { API_BASE_URL } from '@/lib/api';
 import { customFetch } from '@/lib/fetch';
 import { useState, useEffect, useRef } from 'react';
-import CustomPDFViewer from './CustomPDFViewer';
+import CustomPDFViewer, { type CompiledMasterDocument } from './CustomPDFViewer';
 
 interface DocumentViewerProps {
   url?: string | null;
@@ -17,7 +17,7 @@ interface DocumentViewerProps {
   caseId?: string;
   caseTitle?: string;
   isMasterPdf?: boolean;
-  onBookmarksUpdated?: () => void;
+  onBookmarksUpdated?: (master?: CompiledMasterDocument) => void;
 }
 
 export default function DocumentViewer({
@@ -355,6 +355,7 @@ export default function DocumentViewer({
                 caseId={caseId}
                 caseTitle={caseTitle}
                 isMasterPdf={isMasterPdf}
+                showPageLabels
                 onBookmarksUpdated={onBookmarksUpdated}
               />
             ) : (
@@ -470,7 +471,7 @@ export default function DocumentViewer({
               type="button"
               onClick={handleManualDownload}
               disabled={isDownloading}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#0e2340] text-white text-xs font-bold hover:opacity-90 shadow-lg shadow-slate-200 transition-all active:scale-[0.98] disabled:opacity-50"
+              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#0e2340] advocate:bg-advocate-brand text-white text-xs font-bold hover:opacity-90 shadow-lg shadow-slate-200 transition-all active:scale-[0.98] disabled:opacity-50"
             >
               {isDownloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
               {isDownloading ? 'Downloading...' : `Download ${formatName}`}

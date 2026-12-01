@@ -47,7 +47,7 @@ export default function ParalegalManagementPage({ accent, viewBase }: ParalegalM
   };
 
   return (
-    <div className="space-y-8">
+    <div className="workspace-stack">
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
@@ -82,7 +82,7 @@ export default function ParalegalManagementPage({ accent, viewBase }: ParalegalM
       </div>
 
       {/* Paralegals List */}
-      <div className="rounded-2xl border border-gray-100 bg-white shadow-sm">
+      <div className="workspace-card">
         <div className="border-b border-gray-100 px-6 py-4">
           <h2 className="text-lg font-bold text-gray-900">Paralegals</h2>
           <p className="mt-1 text-sm text-gray-500">

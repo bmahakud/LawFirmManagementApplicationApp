@@ -3,6 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 from django.db.models import Q, Sum
+from django_filters.rest_framework import DjangoFilterBackend, FilterSet, UUIDFilter
 from django.utils import timezone
 from datetime import timedelta
 from decimal import Decimal
@@ -16,13 +17,18 @@ from .serializers import (
 )
 
 
+class CaseBillingFilter(FilterSet):
+    case = UUIDFilter(field_name='case_id')
+
+
 class TimeEntryViewSet(viewsets.ModelViewSet):
     """
     Time entry management for billable hours
     """
     serializer_class = TimeEntrySerializer
     permission_classes = [permissions.IsAuthenticated]
-    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_class = CaseBillingFilter
     search_fields = ['description', 'user__email', 'case__case_title']
     ordering_fields = ['date', 'hours', 'amount']
     
@@ -165,7 +171,8 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     Invoice management
     """
     permission_classes = [permissions.IsAuthenticated]
-    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_class = CaseBillingFilter
     search_fields = ['invoice_number', 'client__first_name', 'client__last_name', 'case__case_title']
     ordering_fields = ['invoice_date', 'due_date', 'total_amount']
     

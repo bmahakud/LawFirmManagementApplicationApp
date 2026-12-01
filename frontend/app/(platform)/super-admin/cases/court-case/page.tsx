@@ -1,5 +1,6 @@
-import { CasesDirectoryPage } from '@/components/platform/page-templates';
+import { redirect } from 'next/navigation';
+import { caseRegisterHref } from '@/lib/caseWorkspace';
 
 export default function CourtCasesPage() {
-  return <CasesDirectoryPage accent="#984c1f" viewBase="/super-admin/cases" category="court_case" />;
+  redirect(caseRegisterHref('/super-admin/cases', 'court-case'));
 }

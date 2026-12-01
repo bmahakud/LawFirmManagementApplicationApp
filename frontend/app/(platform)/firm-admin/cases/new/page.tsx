@@ -4,7 +4,7 @@ import CaseAddForm from '@/components/platform/CaseAddForm';
 
 export default function FirmAdminCaseNewPage() {
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       <CaseAddForm redirectBase="/firm-admin/cases" />
     </div>
   );

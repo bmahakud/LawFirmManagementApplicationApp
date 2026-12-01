@@ -77,6 +77,9 @@ except Exception:
 
 from django.conf import settings
 
+from .court_form_fields import FIELD_BRIDGE
+from .court_form_layout import field_label, field_slots, fitting_size
+
 # Dynamically locate the "Court Forms" directory across local Mac and production Linux
 _candidates = [
     os.path.abspath(os.path.join(str(settings.BASE_DIR), '..', 'Court Forms')),
@@ -151,7 +154,7 @@ FORM_DEFINITIONS = {
             {'name': 'court_of', 'type': 'text', 'left': 120, 'top': 449, 'pdf_top': 454, 'width': 265, 'height': 24},
             {'name': 'offence_date', 'type': 'text', 'left': 328, 'top': 482, 'pdf_top': 487, 'width': 397, 'height': 24},
             {'name': 'bond_amount_num', 'type': 'text', 'left': 335, 'top': 614, 'pdf_top': 619, 'width': 185, 'height': 24},
-            {'name': 'bond_amount_words', 'type': 'text', 'left': 220, 'top': 647, 'pdf_top': 652, 'width': 195, 'height': 24},
+            {'name': 'bond_amount_words', 'type': 'text', 'left': 220, 'top': 647, 'pdf_top': 652, 'width': 185, 'height': 24},
             {'name': 'dated_day', 'type': 'text', 'left': 518, 'top': 647, 'pdf_top': 652, 'width': 207, 'height': 24},
             {'name': 'dated_month_year', 'type': 'text', 'left': 175, 'top': 680, 'pdf_top': 685, 'width': 115, 'height': 24},
         ],
@@ -207,10 +210,11 @@ FORM_DEFINITIONS = {
             {'name': 'case_details', 'type': 'textarea', 'left': 458, 'top': 156, 'width': 268, 'height': 58},
             {'name': 'cheque_amount', 'type': 'text', 'left': 490, 'top': 218, 'pdf_top': 223, 'width': 234, 'height': 24},
             {'name': 'bounce_area', 'type': 'textarea', 'left': 458, 'top': 290, 'width': 268, 'height': 50},
-            {'name': 'complainant_details', 'type': 'textarea', 'left': 458, 'top': 344, 'width': 268, 'height': 134},
-            {'name': 'accused_details', 'type': 'textarea', 'left': 458, 'top': 482, 'width': 268, 'height': 134},
-            {'name': 'accused_5a_details', 'type': 'textarea', 'left': 458, 'top': 620, 'width': 268, 'height': 128},
-            {'name': 'accused_5b_details', 'type': 'textarea', 'left': 458, 'top': 752, 'width': 268, 'height': 122},
+            # Start below the Male/Female label so the textarea can use the whole cell width.
+            {'name': 'complainant_details', 'type': 'textarea', 'left': 458, 'top': 362, 'width': 268, 'height': 116},
+            {'name': 'accused_details', 'type': 'textarea', 'left': 458, 'top': 500, 'width': 268, 'height': 116},
+            {'name': 'accused_5a_details', 'type': 'textarea', 'left': 458, 'top': 638, 'width': 268, 'height': 110},
+            {'name': 'accused_5b_details', 'type': 'textarea', 'left': 458, 'top': 770, 'width': 268, 'height': 104},
             {'name': 'police_station', 'type': 'text', 'left': 458, 'top': 878, 'pdf_top': 883, 'width': 268, 'height': 26},
             {'name': 'other_info', 'type': 'textarea', 'left': 458, 'top': 908, 'width': 268, 'height': 38},
         ]
@@ -544,29 +548,30 @@ FORM_DEFINITIONS = {
         'filename': 'forms_Inspection form.html',
         'width': 816,
         'height': 1056,
+        'fixed_field_positions': True,
         'fields': [
             # Top court & case
-            {'name': 'court_name', 'type': 'text', 'left': 225, 'top': 87, 'pdf_top': 87, 'width': 500, 'height': 20},
-            {'name': 'case_number', 'type': 'text', 'left': 225, 'top': 120, 'pdf_top': 120, 'width': 390, 'height': 20},
-            {'name': 'year', 'type': 'text', 'left': 700, 'top': 120, 'pdf_top': 120, 'width': 26, 'height': 20},
+            {'name': 'court_name', 'type': 'text', 'left': 209, 'top': 97, 'width': 509, 'height': 18},
+            {'name': 'case_number', 'type': 'text', 'left': 217, 'top': 131, 'width': 346, 'height': 18},
+            {'name': 'year', 'type': 'text', 'left': 586, 'top': 131, 'width': 39, 'height': 18},
 
             # Cause Title
-            {'name': 'plaintiff_name', 'type': 'text', 'left': 96, 'top': 195, 'pdf_top': 195, 'width': 630, 'height': 22},
-            {'name': 'defendant_name', 'type': 'text', 'left': 96, 'top': 265, 'pdf_top': 265, 'width': 630, 'height': 22},
+            {'name': 'plaintiff_name', 'type': 'text', 'left': 96, 'top': 197, 'width': 624, 'height': 20},
+            {'name': 'defendant_name', 'type': 'text', 'left': 96, 'top': 267, 'width': 624, 'height': 20},
 
             # Sidebar
-            {'name': 'fir_case_no', 'type': 'text', 'left': 300, 'top': 304, 'pdf_top': 304, 'width': 330, 'height': 20},
-            {'name': 'ndoh', 'type': 'text', 'left': 300, 'top': 338, 'pdf_top': 338, 'width': 365, 'height': 20},
+            {'name': 'fir_case_no', 'type': 'text', 'left': 420, 'top': 314, 'width': 212, 'height': 18},
+            {'name': 'ndoh', 'type': 'text', 'left': 480, 'top': 348, 'width': 186, 'height': 18},
 
             # Body
-            {'name': 'hearing_date', 'type': 'text', 'left': 330, 'top': 468, 'pdf_top': 470, 'width': 230, 'height': 20},
-            {'name': 'counsel_for', 'type': 'text', 'left': 270, 'top': 489, 'pdf_top': 490, 'width': 310, 'height': 20},
-            {'name': 'prayer_for', 'type': 'text', 'left': 120, 'top': 606, 'pdf_top': 607, 'width': 240, 'height': 20},
+            {'name': 'hearing_date', 'type': 'text', 'left': 330, 'top': 477, 'width': 115, 'height': 18},
+            {'name': 'counsel_for', 'type': 'text', 'left': 292, 'top': 498, 'width': 215, 'height': 18},
+            {'name': 'prayer_for', 'type': 'text', 'left': 121, 'top': 614, 'width': 165, 'height': 18},
 
             # Footer
-            {'name': 'advocate_name', 'type': 'text', 'left': 480, 'top': 708, 'pdf_top': 708, 'width': 245, 'height': 20},
-            {'name': 'advocate_address', 'type': 'text', 'left': 96, 'top': 738, 'pdf_top': 738, 'width': 240, 'height': 20},
-            {'name': 'date', 'type': 'text', 'left': 155, 'top': 808, 'pdf_top': 808, 'width': 190, 'height': 20},
+            {'name': 'advocate_name', 'type': 'text', 'left': 478, 'top': 726, 'width': 239, 'height': 20},
+            {'name': 'advocate_address', 'type': 'text', 'left': 96, 'top': 749, 'width': 245, 'height': 30},
+            {'name': 'date', 'type': 'text', 'left': 147, 'top': 818, 'width': 193, 'height': 18},
         ],
         'signature': {'name': 'advocate_signature', 'left': 550, 'top': 800, 'width': 175, 'height': 45, 'label': 'Signature of Applicant/Counsel'}
     },
@@ -574,59 +579,40 @@ FORM_DEFINITIONS = {
         'filename': 'forms_List of documents.html',
         'width': 816,
         'height': 1248,
+        'fixed_field_positions': True,
         'fields': [
             # Header & Case Info
-            {'name': 'court_name', 'type': 'text', 'left': 310, 'top': 235, 'pdf_top': 235, 'width': 395, 'height': 20},
-            {'name': 'suit_number', 'type': 'text', 'left': 580, 'top': 287, 'pdf_top': 287, 'width': 70, 'height': 20},
-            {'name': 'year', 'type': 'text', 'left': 705, 'top': 287, 'pdf_top': 287, 'width': 25, 'height': 20},
+            {'name': 'court_name', 'type': 'text', 'left': 317, 'top': 237, 'width': 387, 'height': 18},
+            {'name': 'suit_number', 'type': 'text', 'left': 580, 'top': 292, 'width': 63, 'height': 18},
+            {'name': 'year', 'type': 'text', 'left': 661, 'top': 292, 'width': 40, 'height': 18},
 
             # Cause Title
-            {'name': 'plaintiff_name', 'type': 'text', 'left': 143, 'top': 323, 'pdf_top': 323, 'width': 487, 'height': 20},
-            {'name': 'defendant_name', 'type': 'text', 'left': 143, 'top': 396, 'pdf_top': 396, 'width': 472, 'height': 20},
+            {'name': 'plaintiff_name', 'type': 'text', 'left': 145, 'top': 329, 'width': 469, 'height': 18},
+            {'name': 'defendant_name', 'type': 'text', 'left': 145, 'top': 402, 'width': 461, 'height': 18},
 
-            # Rows 1 to 6
-            {'name': 'doc_sno_0', 'type': 'text', 'left': 144, 'top': 765, 'pdf_top': 765, 'width': 48, 'height': 20},
-            {'name': 'doc_desc_0', 'type': 'text', 'left': 196, 'top': 765, 'pdf_top': 765, 'width': 150, 'height': 20},
-            {'name': 'doc_proof_0', 'type': 'text', 'left': 351, 'top': 765, 'pdf_top': 765, 'width': 102, 'height': 20},
-            {'name': 'doc_status_0', 'type': 'text', 'left': 458, 'top': 765, 'pdf_top': 765, 'width': 163, 'height': 20},
-            {'name': 'doc_remarks_0', 'type': 'text', 'left': 626, 'top': 765, 'pdf_top': 765, 'width': 74, 'height': 20},
-
-            {'name': 'doc_sno_1', 'type': 'text', 'left': 144, 'top': 815, 'pdf_top': 815, 'width': 48, 'height': 20},
-            {'name': 'doc_desc_1', 'type': 'text', 'left': 196, 'top': 815, 'pdf_top': 815, 'width': 150, 'height': 20},
-            {'name': 'doc_proof_1', 'type': 'text', 'left': 351, 'top': 815, 'pdf_top': 815, 'width': 102, 'height': 20},
-            {'name': 'doc_status_1', 'type': 'text', 'left': 458, 'top': 815, 'pdf_top': 815, 'width': 163, 'height': 20},
-            {'name': 'doc_remarks_1', 'type': 'text', 'left': 626, 'top': 815, 'pdf_top': 815, 'width': 74, 'height': 20},
-
-            {'name': 'doc_sno_2', 'type': 'text', 'left': 144, 'top': 865, 'pdf_top': 865, 'width': 48, 'height': 20},
-            {'name': 'doc_desc_2', 'type': 'text', 'left': 196, 'top': 865, 'pdf_top': 865, 'width': 150, 'height': 20},
-            {'name': 'doc_proof_2', 'type': 'text', 'left': 351, 'top': 865, 'pdf_top': 865, 'width': 102, 'height': 20},
-            {'name': 'doc_status_2', 'type': 'text', 'left': 458, 'top': 865, 'pdf_top': 865, 'width': 163, 'height': 20},
-            {'name': 'doc_remarks_2', 'type': 'text', 'left': 626, 'top': 865, 'pdf_top': 865, 'width': 74, 'height': 20},
-
-            {'name': 'doc_sno_3', 'type': 'text', 'left': 144, 'top': 915, 'pdf_top': 915, 'width': 48, 'height': 20},
-            {'name': 'doc_desc_3', 'type': 'text', 'left': 196, 'top': 915, 'pdf_top': 915, 'width': 150, 'height': 20},
-            {'name': 'doc_proof_3', 'type': 'text', 'left': 351, 'top': 915, 'pdf_top': 915, 'width': 102, 'height': 20},
-            {'name': 'doc_status_3', 'type': 'text', 'left': 458, 'top': 915, 'pdf_top': 915, 'width': 163, 'height': 20},
-            {'name': 'doc_remarks_3', 'type': 'text', 'left': 626, 'top': 915, 'pdf_top': 915, 'width': 74, 'height': 20},
-
-            {'name': 'doc_sno_4', 'type': 'text', 'left': 144, 'top': 965, 'pdf_top': 965, 'width': 48, 'height': 20},
-            {'name': 'doc_desc_4', 'type': 'text', 'left': 196, 'top': 965, 'pdf_top': 965, 'width': 150, 'height': 20},
-            {'name': 'doc_proof_4', 'type': 'text', 'left': 351, 'top': 965, 'pdf_top': 965, 'width': 102, 'height': 20},
-            {'name': 'doc_status_4', 'type': 'text', 'left': 458, 'top': 965, 'pdf_top': 965, 'width': 163, 'height': 20},
-            {'name': 'doc_remarks_4', 'type': 'text', 'left': 626, 'top': 965, 'pdf_top': 965, 'width': 74, 'height': 20},
-
-            {'name': 'doc_sno_5', 'type': 'text', 'left': 144, 'top': 1015, 'pdf_top': 1015, 'width': 48, 'height': 20},
-            {'name': 'doc_desc_5', 'type': 'text', 'left': 196, 'top': 1015, 'pdf_top': 1015, 'width': 150, 'height': 20},
-            {'name': 'doc_proof_5', 'type': 'text', 'left': 351, 'top': 1015, 'pdf_top': 1015, 'width': 102, 'height': 20},
-            {'name': 'doc_status_5', 'type': 'text', 'left': 458, 'top': 1015, 'pdf_top': 1015, 'width': 163, 'height': 20},
-            {'name': 'doc_remarks_5', 'type': 'text', 'left': 626, 'top': 1015, 'pdf_top': 1015, 'width': 74, 'height': 20},
+            # The fourth printed column is divided into recording and return.
+            *[
+                {'name': f'doc_{column}_{row}', 'type': kind, 'left': left, 'top': top,
+                 'width': width, 'height': 36}
+                for row, top in enumerate((774, 815, 857, 979, 1030, 1081))
+                for column, kind, left, width in (
+                    ('sno', 'text', 146, 45),
+                    ('desc', 'textarea', 197, 148),
+                    ('proof', 'textarea', 352, 100),
+                    ('status', 'textarea', 460, 76),
+                    ('return', 'textarea', 543, 77),
+                    ('remarks', 'textarea', 627, 73),
+                )
+            ],
         ],
-        'signature': {'name': 'advocate_signature', 'left': 450, 'top': 1100, 'width': 250, 'height': 45, 'label': 'Signature of Advocate/Party'}
+        'signature': {'name': 'advocate_signature', 'left': 450, 'top': 1163, 'width': 250, 'height': 45,
+                      'legacy_placement': (450, 1100, 250, 45), 'label': 'Signature of Advocate/Party'}
     },
     'litigant_sms_mail': {
         'filename': 'forms_Litigant Form.html',
         'width': 793.33,
         'height': 1122.67,
+        'fixed_field_positions': True,
         'fields': [
             {'name': 'court_complex', 'type': 'text', 'left': 285, 'top': 148, 'pdf_top': 154, 'width': 435, 'height': 24},
             {'name': 'district', 'type': 'text', 'left': 285, 'top': 181, 'pdf_top': 187, 'width': 435, 'height': 24},
@@ -649,9 +635,9 @@ FORM_DEFINITIONS = {
             {'name': 'phone_no', 'type': 'text', 'left': 575, 'top': 513, 'pdf_top': 519, 'width': 145, 'height': 24},
 
             # Footer
-            {'name': 'date_day', 'type': 'text', 'left': 200, 'top': 610, 'pdf_top': 618, 'width': 28, 'height': 20},
-            {'name': 'date_month', 'type': 'text', 'left': 250, 'top': 610, 'pdf_top': 618, 'width': 28, 'height': 20},
-            {'name': 'date_year', 'type': 'text', 'left': 310, 'top': 610, 'pdf_top': 618, 'width': 24, 'height': 20},
+            {'name': 'date_day', 'type': 'text', 'left': 202, 'top': 614, 'width': 27, 'height': 18},
+            {'name': 'date_month', 'type': 'text', 'left': 241, 'top': 614, 'width': 39, 'height': 18},
+            {'name': 'date_year', 'type': 'text', 'left': 293, 'top': 614, 'width': 50, 'height': 18},
         ],
         'signature': {'name': 'litigant_signature', 'left': 480, 'top': 635, 'width': 220, 'height': 45, 'label': 'Signature of Litigant'}
     },
@@ -659,24 +645,25 @@ FORM_DEFINITIONS = {
         'filename': 'forms_Memo of Appearance.html',
         'width': 816,
         'height': 1248,
+        'fixed_field_positions': True,
         'fields': [
             # Header
-            {'name': 'court_name', 'type': 'text', 'left': 250, 'top': 286, 'pdf_top': 286, 'width': 470, 'height': 20},
+            {'name': 'court_name', 'type': 'text', 'left': 244, 'top': 294, 'width': 436, 'height': 18},
             
             # Cause Title
-            {'name': 'plaintiff_name', 'type': 'text', 'left': 200, 'top': 359, 'pdf_top': 359, 'width': 520, 'height': 20},
-            {'name': 'defendant_name', 'type': 'text', 'left': 143, 'top': 470, 'pdf_top': 470, 'width': 577, 'height': 20},
+            {'name': 'plaintiff_name', 'type': 'text', 'left': 194, 'top': 368, 'width': 484, 'height': 18},
+            {'name': 'defendant_name', 'type': 'text', 'left': 145, 'top': 478, 'width': 548, 'height': 18},
 
             # Body
-            {'name': 'party_represented_line1', 'type': 'text', 'left': 545, 'top': 543, 'pdf_top': 543, 'width': 175, 'height': 20},
-            {'name': 'party_represented_line2', 'type': 'text', 'left': 143, 'top': 617, 'pdf_top': 617, 'width': 577, 'height': 20},
-            {'name': 'party_represented_line3', 'type': 'text', 'left': 143, 'top': 690, 'pdf_top': 690, 'width': 577, 'height': 20},
+            {'name': 'party_represented_line1', 'type': 'text', 'left': 537, 'top': 552, 'width': 156, 'height': 18},
+            {'name': 'party_represented_line2', 'type': 'text', 'left': 145, 'top': 625, 'width': 548, 'height': 18},
+            {'name': 'party_represented_line3', 'type': 'text', 'left': 145, 'top': 699, 'width': 548, 'height': 18},
 
-            {'name': 'authorized_by_line1', 'type': 'text', 'left': 385, 'top': 764, 'pdf_top': 764, 'width': 335, 'height': 20},
-            {'name': 'authorized_by_line2', 'type': 'text', 'left': 143, 'top': 838, 'pdf_top': 838, 'width': 577, 'height': 20},
+            {'name': 'authorized_by_line1', 'type': 'text', 'left': 382, 'top': 772, 'width': 308, 'height': 18},
+            {'name': 'authorized_by_line2', 'type': 'text', 'left': 145, 'top': 846, 'width': 548, 'height': 18},
 
             # Footer
-            {'name': 'date', 'type': 'text', 'left': 195, 'top': 966, 'pdf_top': 966, 'width': 180, 'height': 20},
+            {'name': 'date', 'type': 'text', 'left': 184, 'top': 975, 'width': 194, 'height': 18},
         ],
         'signature': {'name': 'advocate_signature', 'left': 500, 'top': 900, 'width': 220, 'height': 50, 'label': 'Signature of Advocate'}
     },
@@ -684,24 +671,25 @@ FORM_DEFINITIONS = {
         'filename': 'forms_Memorandum of Appearance form_6.html',
         'width': 816,
         'height': 1056,
+        'fixed_field_positions': True,
         'fields': [
             # Header
-            {'name': 'court_name', 'type': 'text', 'left': 220, 'top': 357, 'pdf_top': 357, 'width': 500, 'height': 20},
+            {'name': 'court_name', 'type': 'text', 'left': 215, 'top': 365, 'width': 500, 'height': 18},
             
             # Cause Title
-            {'name': 'plaintiff_name', 'type': 'text', 'left': 140, 'top': 396, 'pdf_top': 396, 'width': 580, 'height': 20},
-            {'name': 'defendant_name', 'type': 'text', 'left': 96, 'top': 550, 'pdf_top': 550, 'width': 624, 'height': 20},
+            {'name': 'plaintiff_name', 'type': 'text', 'left': 130, 'top': 404, 'width': 583, 'height': 18},
+            {'name': 'defendant_name', 'type': 'text', 'left': 98, 'top': 558, 'width': 614, 'height': 18},
 
             # Body
-            {'name': 'party_represented_line1', 'type': 'text', 'left': 540, 'top': 573, 'pdf_top': 573, 'width': 180, 'height': 20},
-            {'name': 'party_represented_line2', 'type': 'text', 'left': 96, 'top': 609, 'pdf_top': 609, 'width': 624, 'height': 20},
-            {'name': 'party_represented_line3', 'type': 'text', 'left': 96, 'top': 645, 'pdf_top': 645, 'width': 624, 'height': 20},
+            {'name': 'party_represented_line1', 'type': 'text', 'left': 486, 'top': 581, 'width': 226, 'height': 18},
+            {'name': 'party_represented_line2', 'type': 'text', 'left': 98, 'top': 617, 'width': 614, 'height': 18},
+            {'name': 'party_represented_line3', 'type': 'text', 'left': 98, 'top': 652, 'width': 614, 'height': 18},
 
-            {'name': 'authorized_by_line1', 'type': 'text', 'left': 380, 'top': 680, 'pdf_top': 680, 'width': 340, 'height': 20},
-            {'name': 'authorized_by_line2', 'type': 'text', 'left': 96, 'top': 716, 'pdf_top': 716, 'width': 624, 'height': 20},
+            {'name': 'authorized_by_line1', 'type': 'text', 'left': 337, 'top': 688, 'width': 378, 'height': 18},
+            {'name': 'authorized_by_line2', 'type': 'text', 'left': 98, 'top': 724, 'width': 617, 'height': 18},
 
             # Footer
-            {'name': 'date', 'type': 'text', 'left': 145, 'top': 788, 'pdf_top': 788, 'width': 180, 'height': 20},
+            {'name': 'date', 'type': 'text', 'left': 134, 'top': 795, 'width': 91, 'height': 18},
         ],
         'signature': {'name': 'advocate_signature', 'left': 550, 'top': 830, 'width': 170, 'height': 50, 'label': 'Signature of Advocate'}
     },
@@ -733,68 +721,71 @@ FORM_DEFINITIONS = {
         'filename': 'forms_Personal bail bond form.html',
         'width': 816,
         'height': 1056,
+        'fixed_field_positions': True,
         'fields': [
             # PAGE 0 - Header & Case Details
-            {'name': 'court_name', 'page': 0, 'type': 'text', 'left': 210, 'top': 163, 'pdf_top': 163, 'width': 515, 'height': 20},
-            {'name': 'police_station', 'page': 0, 'type': 'text', 'left': 145, 'top': 199, 'pdf_top': 199, 'width': 255, 'height': 20},
-            {'name': 'under_section', 'page': 0, 'type': 'text', 'left': 145, 'top': 235, 'pdf_top': 235, 'width': 255, 'height': 20},
-            {'name': 'fir_no', 'page': 0, 'type': 'text', 'left': 155, 'top': 271, 'pdf_top': 271, 'width': 245, 'height': 20},
+            {'name': 'court_name', 'page': 0, 'type': 'text', 'left': 217, 'top': 169, 'width': 411, 'height': 18},
+            {'name': 'police_station', 'page': 0, 'type': 'text', 'left': 137, 'top': 205, 'width': 134, 'height': 18},
+            {'name': 'under_section', 'page': 0, 'type': 'text', 'left': 125, 'top': 241, 'width': 148, 'height': 18},
+            {'name': 'fir_no', 'page': 0, 'type': 'text', 'left': 144, 'top': 277, 'width': 133, 'height': 18},
 
             # PAGE 0 - Personal Bond
-            {'name': 'accused_name', 'page': 0, 'type': 'text', 'left': 115, 'top': 342, 'pdf_top': 342, 'width': 205, 'height': 20},
-            {'name': 'father_name', 'page': 0, 'type': 'text', 'left': 455, 'top': 342, 'pdf_top': 342, 'width': 270, 'height': 20},
-            {'name': 'accused_address', 'page': 0, 'type': 'text', 'left': 125, 'top': 365, 'pdf_top': 365, 'width': 550, 'height': 20},
-            {'name': 'acquittal_date', 'page': 0, 'type': 'text', 'left': 365, 'top': 387, 'pdf_top': 387, 'width': 140, 'height': 20},
-            {'name': 'fir_no_repeat', 'page': 0, 'type': 'text', 'left': 96, 'top': 410, 'pdf_top': 410, 'width': 140, 'height': 20},
-            {'name': 'police_station_repeat', 'page': 0, 'type': 'text', 'left': 270, 'top': 410, 'pdf_top': 410, 'width': 155, 'height': 20},
-            {'name': 'under_section_repeat', 'page': 0, 'type': 'text', 'left': 450, 'top': 410, 'pdf_top': 410, 'width': 115, 'height': 20},
-            {'name': 'bond_amount', 'page': 0, 'type': 'text', 'left': 460, 'top': 500, 'pdf_top': 500, 'width': 265, 'height': 20},
-            {'name': 'bond_date', 'page': 0, 'type': 'text', 'left': 140, 'top': 571, 'pdf_top': 571, 'width': 150, 'height': 20},
+            {'name': 'accused_name', 'page': 0, 'type': 'text', 'left': 124, 'top': 348, 'width': 188, 'height': 18},
+            {'name': 'father_name', 'page': 0, 'type': 'text', 'left': 466, 'top': 348, 'width': 254, 'height': 18},
+            {'name': 'accused_address', 'page': 0, 'type': 'text', 'left': 121, 'top': 370, 'width': 506, 'height': 18},
+            {'name': 'acquittal_date', 'page': 0, 'type': 'text', 'left': 374, 'top': 393, 'width': 125, 'height': 18},
+            {'name': 'fir_no_repeat', 'page': 0, 'type': 'text', 'left': 98, 'top': 415, 'width': 132, 'height': 18},
+            {'name': 'police_station_repeat', 'page': 0, 'type': 'text', 'left': 276, 'top': 415, 'width': 148, 'height': 18},
+            {'name': 'under_section_repeat', 'page': 0, 'type': 'text', 'left': 459, 'top': 415, 'width': 101, 'height': 18},
+            {'name': 'bond_amount', 'page': 0, 'type': 'text', 'left': 458, 'top': 505, 'width': 156, 'height': 18},
+            {'name': 'bond_date', 'page': 0, 'type': 'text', 'left': 137, 'top': 577, 'width': 163, 'height': 18},
 
             # PAGE 0 - Surety Bond
-            {'name': 'surety_name', 'page': 0, 'type': 'text', 'left': 115, 'top': 678, 'pdf_top': 678, 'width': 155, 'height': 20},
-            {'name': 'surety_father', 'page': 0, 'type': 'text', 'left': 350, 'top': 678, 'pdf_top': 678, 'width': 200, 'height': 20},
-            {'name': 'surety_address_line1', 'page': 0, 'type': 'text', 'left': 590, 'top': 678, 'pdf_top': 678, 'width': 135, 'height': 20},
-            {'name': 'surety_address_line2', 'page': 0, 'type': 'text', 'left': 96, 'top': 701, 'pdf_top': 701, 'width': 335, 'height': 20},
-            {'name': 'surety_accused_name', 'page': 0, 'type': 'text', 'left': 96, 'top': 723, 'pdf_top': 723, 'width': 210, 'height': 20},
-            {'name': 'surety_accused_father', 'page': 0, 'type': 'text', 'left': 340, 'top': 723, 'pdf_top': 723, 'width': 210, 'height': 20},
-            {'name': 'surety_bond_amount', 'page': 0, 'type': 'text', 'left': 260, 'top': 791, 'pdf_top': 791, 'width': 200, 'height': 20},
-            {'name': 'surety_day', 'page': 0, 'type': 'text', 'left': 170, 'top': 827, 'pdf_top': 827, 'width': 170, 'height': 20},
-            {'name': 'surety_month', 'page': 0, 'type': 'text', 'left': 400, 'top': 827, 'pdf_top': 827, 'width': 150, 'height': 20},
-            {'name': 'surety_year', 'page': 0, 'type': 'text', 'left': 585, 'top': 827, 'pdf_top': 827, 'width': 40, 'height': 20},
+            {'name': 'surety_name', 'page': 0, 'type': 'text', 'left': 125, 'top': 684, 'width': 132, 'height': 18},
+            {'name': 'surety_father', 'page': 0, 'type': 'text', 'left': 364, 'top': 684, 'width': 173, 'height': 18},
+            {'name': 'surety_address_line1', 'page': 0, 'type': 'text', 'left': 602, 'top': 684, 'width': 117, 'height': 18},
+            {'name': 'surety_address_line2', 'page': 0, 'type': 'text', 'left': 98, 'top': 707, 'width': 282, 'height': 18},
+            {'name': 'surety_accused_name', 'page': 0, 'type': 'text', 'left': 98, 'top': 729, 'width': 188, 'height': 18},
+            {'name': 'surety_accused_father', 'page': 0, 'type': 'text', 'left': 318, 'top': 729, 'width': 219, 'height': 18},
+            {'name': 'surety_bond_amount', 'page': 0, 'type': 'text', 'left': 243, 'top': 796, 'width': 140, 'height': 18},
+            {'name': 'surety_day', 'page': 0, 'type': 'text', 'left': 167, 'top': 832, 'width': 170, 'height': 18},
+            {'name': 'surety_month', 'page': 0, 'type': 'text', 'left': 385, 'top': 832, 'width': 97, 'height': 18},
+            {'name': 'surety_year', 'page': 0, 'type': 'text', 'left': 486, 'top': 832, 'width': 41, 'height': 18},
 
             # PAGE 1 - Affidavit
-            {'name': 'aff_deponent_name', 'page': 1, 'type': 'text', 'left': 110, 'top': 150, 'pdf_top': 150, 'width': 250, 'height': 20},
-            {'name': 'aff_parent_name', 'page': 1, 'type': 'text', 'left': 500, 'top': 150, 'pdf_top': 150, 'width': 225, 'height': 20},
-            {'name': 'aff_age', 'page': 1, 'type': 'text', 'left': 170, 'top': 170, 'pdf_top': 170, 'width': 70, 'height': 20},
-            {'name': 'aff_address', 'page': 1, 'type': 'text', 'left': 275, 'top': 170, 'pdf_top': 170, 'width': 450, 'height': 20},
-            {'name': 'aff_ration_card', 'page': 1, 'type': 'text', 'left': 675, 'top': 225, 'pdf_top': 225, 'width': 50, 'height': 20},
-            {'name': 'aff_election_card', 'page': 1, 'type': 'text', 'left': 350, 'top': 245, 'pdf_top': 245, 'width': 240, 'height': 20},
-            {'name': 'aff_accused_relation', 'page': 1, 'type': 'text', 'left': 240, 'top': 266, 'pdf_top': 266, 'width': 460, 'height': 20},
-            {'name': 'aff_profession', 'page': 1, 'type': 'text', 'left': 330, 'top': 328, 'pdf_top': 328, 'width': 180, 'height': 20},
-            {'name': 'aff_work_place', 'page': 1, 'type': 'text', 'left': 540, 'top': 328, 'pdf_top': 328, 'width': 185, 'height': 20},
-            {'name': 'aff_tc_no', 'page': 1, 'type': 'text', 'left': 195, 'top': 348, 'pdf_top': 348, 'width': 170, 'height': 20},
-            {'name': 'aff_monthly_income', 'page': 1, 'type': 'text', 'left': 450, 'top': 348, 'pdf_top': 348, 'width': 180, 'height': 20},
-            {'name': 'aff_household_val', 'page': 1, 'type': 'text', 'left': 540, 'top': 369, 'pdf_top': 369, 'width': 185, 'height': 20},
-            {'name': 'aff_prop_no', 'page': 1, 'type': 'text', 'left': 540, 'top': 390, 'pdf_top': 390, 'width': 185, 'height': 20},
-            {'name': 'aff_prop_sqyards', 'page': 1, 'type': 'text', 'left': 215, 'top': 410, 'pdf_top': 410, 'width': 150, 'height': 20},
-            {'name': 'aff_prop_address', 'page': 1, 'type': 'text', 'left': 480, 'top': 410, 'pdf_top': 410, 'width': 245, 'height': 20},
-            {'name': 'aff_prop_val', 'page': 1, 'type': 'text', 'left': 290, 'top': 430, 'pdf_top': 430, 'width': 170, 'height': 20},
-            {'name': 'aff_fdr_no', 'page': 1, 'type': 'text', 'left': 280, 'top': 492, 'pdf_top': 492, 'width': 210, 'height': 20},
-            {'name': 'aff_fdr_bank', 'page': 1, 'type': 'text', 'left': 560, 'top': 492, 'pdf_top': 492, 'width': 165, 'height': 20},
-            {'name': 'aff_fdr_amount', 'page': 1, 'type': 'text', 'left': 195, 'top': 513, 'pdf_top': 513, 'width': 170, 'height': 20},
-            {'name': 'aff_vehicle_no', 'page': 1, 'type': 'text', 'left': 275, 'top': 533, 'pdf_top': 533, 'width': 140, 'height': 20},
-            {'name': 'aff_vehicle_make', 'page': 1, 'type': 'text', 'left': 460, 'top': 533, 'pdf_top': 533, 'width': 120, 'height': 20},
-            {'name': 'aff_vehicle_rc', 'page': 1, 'type': 'text', 'left': 635, 'top': 533, 'pdf_top': 533, 'width': 90, 'height': 20},
-            {'name': 'aff_vehicle_val', 'page': 1, 'type': 'text', 'left': 430, 'top': 554, 'pdf_top': 554, 'width': 170, 'height': 20},
-            {'name': 'aff_veri_day', 'page': 1, 'type': 'text', 'left': 245, 'top': 707, 'pdf_top': 707, 'width': 125, 'height': 20},
-            {'name': 'aff_veri_year', 'page': 1, 'type': 'text', 'left': 440, 'top': 707, 'pdf_top': 707, 'width': 40, 'height': 20},
+            {'name': 'aff_deponent_name', 'page': 1, 'type': 'text', 'left': 101, 'top': 155, 'width': 223, 'height': 18},
+            {'name': 'aff_parent_name', 'page': 1, 'type': 'text', 'left': 469, 'top': 155, 'width': 217, 'height': 18},
+            {'name': 'aff_age', 'page': 1, 'type': 'text', 'left': 166, 'top': 176, 'width': 59, 'height': 18},
+            {'name': 'aff_address', 'page': 1, 'type': 'text', 'left': 252, 'top': 176, 'width': 451, 'height': 18},
+            {'name': 'aff_ration_card', 'page': 1, 'type': 'text', 'left': 146, 'top': 251, 'width': 96, 'height': 18},
+            {'name': 'aff_election_card', 'page': 1, 'type': 'text', 'left': 376, 'top': 251, 'width': 177, 'height': 18},
+            {'name': 'aff_accused_relation', 'page': 1, 'type': 'text', 'left': 235, 'top': 271, 'width': 472, 'height': 18},
+            {'name': 'aff_profession', 'page': 1, 'type': 'text', 'left': 317, 'top': 333, 'width': 183, 'height': 18},
+            {'name': 'aff_work_place', 'page': 1, 'type': 'text', 'left': 523, 'top': 333, 'width': 188, 'height': 18},
+            {'name': 'aff_tc_no', 'page': 1, 'type': 'text', 'left': 189, 'top': 354, 'width': 173, 'height': 18},
+            {'name': 'aff_monthly_income', 'page': 1, 'type': 'text', 'left': 420, 'top': 354, 'width': 174, 'height': 18},
+            {'name': 'aff_household_val', 'page': 1, 'type': 'text', 'left': 559, 'top': 374, 'width': 144, 'height': 18},
+            {'name': 'aff_prop_no', 'page': 1, 'type': 'text', 'left': 550, 'top': 395, 'width': 159, 'height': 18},
+            {'name': 'aff_prop_sqyards', 'page': 1, 'type': 'text', 'left': 212, 'top': 416, 'width': 157, 'height': 18},
+            {'name': 'aff_prop_address', 'page': 1, 'type': 'text', 'left': 498, 'top': 416, 'width': 218, 'height': 18},
+            {'name': 'aff_prop_val', 'page': 1, 'type': 'text', 'left': 285, 'top': 436, 'width': 140, 'height': 18},
+            {'name': 'aff_fdr_no', 'page': 1, 'type': 'text', 'left': 285, 'top': 498, 'width': 199, 'height': 18},
+            {'name': 'aff_fdr_bank', 'page': 1, 'type': 'text', 'left': 548, 'top': 498, 'width': 147, 'height': 18},
+            {'name': 'aff_fdr_amount', 'page': 1, 'type': 'text', 'left': 189, 'top': 518, 'width': 143, 'height': 18},
+            {'name': 'aff_vehicle_no', 'page': 1, 'type': 'text', 'left': 291, 'top': 539, 'width': 137, 'height': 18},
+            {'name': 'aff_vehicle_make', 'page': 1, 'type': 'text', 'left': 467, 'top': 539, 'width': 102, 'height': 18},
+            {'name': 'aff_vehicle_rc', 'page': 1, 'type': 'text', 'left': 619, 'top': 539, 'width': 86, 'height': 18},
+            {'name': 'aff_vehicle_val', 'page': 1, 'type': 'text', 'left': 468, 'top': 560, 'width': 154, 'height': 18},
+            {'name': 'aff_veri_day', 'page': 1, 'type': 'text', 'left': 240, 'top': 712, 'width': 96, 'height': 18},
+            {'name': 'aff_veri_year', 'page': 1, 'type': 'text', 'left': 382, 'top': 712, 'width': 59, 'height': 18},
         ],
         'signatures': [
             {'name': 'accused_signature', 'page': 0, 'left': 530, 'top': 550, 'width': 190, 'height': 45, 'label': 'Signature of Accused', 'type': 'client'},
             {'name': 'surety_signature', 'page': 0, 'left': 430, 'top': 880, 'width': 220, 'height': 45, 'label': 'Signature of Surety', 'type': 'custom'},
-            {'name': 'deponent_signature', 'page': 1, 'left': 520, 'top': 630, 'width': 200, 'height': 45, 'label': 'Signature of Deponent', 'type': 'custom'},
-            {'name': 'verification_signature', 'page': 1, 'left': 520, 'top': 760, 'width': 200, 'height': 45, 'label': 'Signature of Deponent (Verification)', 'type': 'custom'}
+            {'name': 'deponent_signature', 'page': 1, 'left': 520, 'top': 589, 'width': 200, 'height': 43,
+             'legacy_placement': (520, 630, 200, 45), 'label': 'Signature of Deponent', 'type': 'custom'},
+            {'name': 'verification_signature', 'page': 1, 'left': 520, 'top': 750, 'width': 200, 'height': 36,
+             'legacy_placement': (520, 760, 200, 45), 'label': 'Signature of Deponent (Verification)', 'type': 'custom'}
         ]
     },
     'process_fee_form': {
@@ -849,17 +840,18 @@ FORM_DEFINITIONS = {
         'filename': 'forms_Suriety bond.html',
         'width': 816,
         'height': 1056,
+        'fixed_field_positions': True,
         'fields': [
-            {'name': 'surety_name', 'type': 'text', 'left': 220, 'top': 222, 'pdf_top': 222, 'width': 520, 'height': 20},
-            {'name': 'surety_address', 'type': 'text', 'left': 120, 'top': 255, 'pdf_top': 255, 'width': 280, 'height': 20},
-            {'name': 'accused_name', 'type': 'text', 'left': 120, 'top': 321, 'pdf_top': 321, 'width': 350, 'height': 20},
-            {'name': 'accused_address', 'type': 'text', 'left': 510, 'top': 321, 'pdf_top': 321, 'width': 230, 'height': 20},
-            {'name': 'court_name', 'type': 'text', 'left': 120, 'top': 354, 'pdf_top': 354, 'width': 250, 'height': 20},
-            {'name': 'bond_amount_num', 'type': 'text', 'left': 420, 'top': 519, 'pdf_top': 519, 'width': 240, 'height': 20},
-            {'name': 'bond_amount_words', 'type': 'text', 'left': 190, 'top': 552, 'pdf_top': 552, 'width': 310, 'height': 20},
-            {'name': 'dated_day', 'type': 'text', 'left': 195, 'top': 585, 'pdf_top': 585, 'width': 225, 'height': 20},
-            {'name': 'dated_month', 'type': 'text', 'left': 520, 'top': 585, 'pdf_top': 585, 'width': 100, 'height': 20},
-            {'name': 'dated_year', 'type': 'text', 'left': 635, 'top': 585, 'pdf_top': 585, 'width': 45, 'height': 20},
+            {'name': 'surety_name', 'type': 'text', 'left': 245, 'top': 229, 'width': 468, 'height': 18},
+            {'name': 'surety_address', 'type': 'text', 'left': 122, 'top': 262, 'width': 315, 'height': 18},
+            {'name': 'accused_name', 'type': 'text', 'left': 122, 'top': 328, 'width': 253, 'height': 18},
+            {'name': 'accused_address', 'type': 'text', 'left': 409, 'top': 328, 'width': 204, 'height': 18},
+            {'name': 'court_name', 'type': 'text', 'left': 122, 'top': 361, 'width': 212, 'height': 18},
+            {'name': 'bond_amount_num', 'type': 'text', 'left': 408, 'top': 527, 'width': 245, 'height': 18},
+            {'name': 'bond_amount_words', 'type': 'text', 'left': 192, 'top': 560, 'width': 244, 'height': 18},
+            {'name': 'dated_day', 'type': 'text', 'left': 191, 'top': 593, 'width': 244, 'height': 18},
+            {'name': 'dated_month', 'type': 'text', 'left': 487, 'top': 593, 'width': 108, 'height': 18},
+            {'name': 'dated_year', 'type': 'text', 'left': 601, 'top': 593, 'width': 44, 'height': 18},
         ],
         'signature': {'name': 'surety_signature', 'left': 430, 'top': 640, 'width': 220, 'height': 50, 'label': 'Signature of Surety', 'type': 'custom'}
     },
@@ -867,45 +859,49 @@ FORM_DEFINITIONS = {
         'filename': 'forms_Vakalatnama form.html',
         'width': 816,
         'height': 1344,
+        'fixed_field_positions': True,
         'fields': [
-            {'name': 'court_name', 'type': 'text', 'left': 210, 'top': 118, 'pdf_top': 122, 'width': 518, 'height': 20},
-            {'name': 'case_number', 'type': 'text', 'left': 190, 'top': 148, 'pdf_top': 152, 'width': 230, 'height': 20},
-            {'name': 'jurisdiction', 'type': 'text', 'left': 430, 'top': 148, 'pdf_top': 152, 'width': 175, 'height': 20},
-            {'name': 'case_year', 'type': 'text', 'left': 690, 'top': 148, 'pdf_top': 152, 'width': 40, 'height': 20},
-            {'name': 'plaintiff_name', 'type': 'text', 'left': 96, 'top': 207, 'pdf_top': 211, 'width': 440, 'height': 20},
-            {'name': 'defendant_name', 'type': 'text', 'left': 96, 'top': 296, 'pdf_top': 300, 'width': 380, 'height': 20},
-            {'name': 'client_name_decl', 'type': 'text', 'left': 335, 'top': 312, 'pdf_top': 316, 'width': 393, 'height': 20},
-            {'name': 'client_address_decl', 'type': 'text', 'left': 96, 'top': 329, 'pdf_top': 333, 'width': 632, 'height': 20},
-            {'name': 'advocate_name', 'type': 'text', 'left': 205, 'top': 358, 'pdf_top': 362, 'width': 523, 'height': 20},
-            {'name': 'advocate_details', 'type': 'text', 'left': 96, 'top': 388, 'pdf_top': 392, 'width': 474, 'height': 20},
-            {'name': 'dated_day', 'type': 'text', 'left': 270, 'top': 1098, 'pdf_top': 1102, 'width': 145, 'height': 20},
-            {'name': 'dated_month', 'type': 'text', 'left': 465, 'top': 1098, 'pdf_top': 1102, 'width': 115, 'height': 20},
-            {'name': 'dated_year', 'type': 'text', 'left': 605, 'top': 1098, 'pdf_top': 1102, 'width': 35, 'height': 20},
+            {'name': 'court_name', 'type': 'text', 'left': 193, 'top': 130, 'width': 418, 'height': 18},
+            {'name': 'case_number', 'type': 'text', 'left': 185, 'top': 159, 'width': 216, 'height': 18},
+            {'name': 'jurisdiction', 'type': 'text', 'left': 405, 'top': 159, 'width': 90, 'height': 18},
+            {'name': 'case_year', 'type': 'text', 'left': 591, 'top': 159, 'width': 43, 'height': 18},
+            {'name': 'plaintiff_name', 'type': 'text', 'left': 98, 'top': 219, 'width': 345, 'height': 18},
+            {'name': 'defendant_name', 'type': 'text', 'left': 98, 'top': 308, 'width': 296, 'height': 16},
+            {'name': 'client_name_decl', 'type': 'text', 'left': 287, 'top': 325, 'width': 427, 'height': 16},
+            {'name': 'client_address_decl', 'type': 'text', 'left': 98, 'top': 342, 'width': 615, 'height': 18},
+            {'name': 'advocate_name', 'type': 'text', 'left': 193, 'top': 370, 'width': 521, 'height': 18},
+            {'name': 'advocate_details', 'type': 'text', 'left': 98, 'top': 399, 'width': 408, 'height': 18},
+            {'name': 'dated_day', 'type': 'text', 'left': 286, 'top': 1109, 'width': 108, 'height': 17},
+            {'name': 'dated_month', 'type': 'text', 'left': 430, 'top': 1109, 'width': 64, 'height': 17},
+            {'name': 'dated_year', 'type': 'text', 'left': 495, 'top': 1109, 'width': 29, 'height': 17},
         ],
         'signatures': [
-            {'name': 'advocate_signature', 'left': 96, 'top': 1115, 'width': 180, 'height': 45, 'label': 'Signature of Advocate', 'type': 'advocate'},
-            {'name': 'client_signature', 'left': 510, 'top': 1115, 'width': 180, 'height': 45, 'label': 'Signature of Client', 'type': 'client'}
+            {'name': 'advocate_signature', 'left': 154, 'top': 1142, 'width': 150, 'height': 31,
+             'legacy_placement': (96, 1115, 180, 45), 'label': 'Signature of Advocate', 'type': 'advocate'},
+            {'name': 'client_signature', 'left': 564, 'top': 1142, 'width': 100, 'height': 31,
+             'legacy_placement': (510, 1115, 180, 45), 'label': 'Signature of Client', 'type': 'client'}
         ]
     },
     'vakalatnama': {
         'filename': 'forms_Vakalatnama.html',
         'width': 816,
         'height': 1248,
+        'fixed_field_positions': True,
         'fields': [
             # Page 0
-            {'name': 'court_name', 'page': 0, 'type': 'text', 'left': 265, 'top': 164, 'pdf_top': 164, 'width': 440, 'height': 20},
-            {'name': 'case_number', 'page': 0, 'type': 'text', 'left': 290, 'top': 200, 'pdf_top': 200, 'width': 295, 'height': 20},
-            {'name': 'case_year', 'page': 0, 'type': 'text', 'left': 685, 'top': 219, 'pdf_top': 219, 'width': 35, 'height': 20},
-            {'name': 'plaintiff_name', 'page': 0, 'type': 'text', 'left': 143, 'top': 256, 'pdf_top': 256, 'width': 382, 'height': 20},
-            {'name': 'defendant_name', 'page': 0, 'type': 'text', 'left': 143, 'top': 348, 'pdf_top': 348, 'width': 342, 'height': 20},
-            {'name': 'client_name_decl', 'page': 0, 'type': 'text', 'left': 545, 'top': 403, 'pdf_top': 403, 'width': 160, 'height': 20},
-            {'name': 'client_address_decl', 'page': 0, 'type': 'text', 'left': 143, 'top': 440, 'pdf_top': 440, 'width': 562, 'height': 20},
-            {'name': 'advocate_name', 'page': 0, 'type': 'text', 'left': 265, 'top': 458, 'pdf_top': 458, 'width': 315, 'height': 20},
+            {'name': 'court_name', 'page': 0, 'type': 'text', 'left': 282, 'top': 170, 'width': 404, 'height': 18},
+            {'name': 'case_number', 'page': 0, 'type': 'text', 'left': 295, 'top': 207, 'width': 286, 'height': 18},
+            {'name': 'case_year', 'page': 0, 'type': 'text', 'left': 659, 'top': 225, 'width': 46, 'height': 18},
+            {'name': 'plaintiff_name', 'page': 0, 'type': 'text', 'left': 145, 'top': 262, 'width': 404, 'height': 18},
+            {'name': 'defendant_name', 'page': 0, 'type': 'text', 'left': 145, 'top': 354, 'width': 388, 'height': 18},
+            {'name': 'client_name_decl', 'page': 0, 'type': 'text', 'left': 515, 'top': 410, 'width': 172, 'height': 18},
+            {'name': 'client_address_decl', 'page': 0, 'type': 'text', 'left': 145, 'top': 446, 'width': 541, 'height': 18},
+            {'name': 'advocate_name', 'page': 0, 'type': 'text', 'left': 257, 'top': 465, 'width': 308, 'height': 18},
 
             # Page 1
-            {'name': 'dated_day', 'page': 1, 'type': 'text', 'left': 595, 'top': 440, 'pdf_top': 440, 'width': 110, 'height': 20},
-            {'name': 'dated_month', 'page': 1, 'type': 'text', 'left': 190, 'top': 458, 'pdf_top': 458, 'width': 110, 'height': 20},
-            {'name': 'dated_year', 'page': 1, 'type': 'text', 'left': 350, 'top': 458, 'pdf_top': 458, 'width': 40, 'height': 20},
+            {'name': 'dated_day', 'page': 1, 'type': 'text', 'left': 596, 'top': 446, 'width': 93, 'height': 18},
+            {'name': 'dated_month', 'page': 1, 'type': 'text', 'left': 190, 'top': 465, 'width': 91, 'height': 18},
+            {'name': 'dated_year', 'page': 1, 'type': 'text', 'left': 284, 'top': 465, 'width': 31, 'height': 18},
         ],
         'signatures': [
             {'name': 'advocate_signature', 'page': 1, 'left': 130, 'top': 515, 'width': 160, 'height': 50, 'label': 'Signature of Advocate', 'type': 'advocate'},
@@ -1045,6 +1041,9 @@ def _resolve_signatures(defn, field_values, form_obj):
         s_name = slot.get('name', '')
         s_id = slot.get('id', s_name)
         s_type = slot.get('type', 'custom')
+        default_page = slot.get('page', 0)
+        position_keys = ('left', 'top', 'width', 'height')
+        default_position = {key: slot.get(key) for key in position_keys}
 
         for ps in placed_sigs:
             if ps.get('id') in matched_ps_ids or ps.get('name') in matched_ps_ids:
@@ -1084,6 +1083,11 @@ def _resolve_signatures(defn, field_values, form_obj):
                     slot['page'] = int(override_pos['page'])
                 except (ValueError, TypeError):
                     slot['page'] = 0
+
+        # Update untouched placements saved with the old template coordinates.
+        if (slot.get('page', 0) == default_page and
+                tuple(slot.get(key) for key in position_keys) == slot.get('legacy_placement')):
+            slot.update(default_position)
 
     # 2. Append un-matched placed signatures (custom signatures added dynamically)
     for ps in placed_sigs:
@@ -1423,20 +1427,7 @@ def render_structured_form_html(content, field_values=None, is_edit_mode=False, 
 <script>
 (function() {
     function getAllValues() {
-        var vals = {};
-        var inputs = document.querySelectorAll('[data-field], input[name], textarea[name]');
-        for (var i = 0; i < inputs.length; i++) {
-            var el = inputs[i];
-            var name = el.getAttribute('data-field') || el.getAttribute('name');
-            if (name) {
-                if (el.type === 'checkbox' || el.type === 'radio') {
-                    if (el.checked) vals[name] = el.value;
-                } else {
-                    vals[name] = el.value;
-                }
-            }
-        }
-        return vals;
+        return window.courtFormFields.values();
     }
 
     function sendPageSize() {
@@ -1448,10 +1439,10 @@ def render_structured_form_html(content, field_values=None, is_edit_mode=False, 
         } catch(e) {}
     }
 
-    function broadcastValues() {
+    function broadcastValues(requestId) {
         var vals = getAllValues();
         try {
-            window.parent.postMessage({ type: 'COURT_FORM_VALUES', values: vals }, '*');
+            window.parent.postMessage({ type: 'COURT_FORM_VALUES', values: vals, requestId }, '*');
         } catch(e) {}
     }
 
@@ -1481,17 +1472,10 @@ def render_structured_form_html(content, field_values=None, is_edit_mode=False, 
     });
 
     window.addEventListener('message', function(ev) {
-        if (!ev.data) return;
+        if (ev.source !== window.parent || !ev.data) return;
         var msg = ev.data;
-        if (msg.type === 'SET_COURT_FORM_FIELD_VALUES' && msg.values) {
-            for (var k in msg.values) {
-                var inp = document.querySelector('[data-field="' + k + '"]') || document.querySelector('[name="' + k + '"]');
-                if (inp) {
-                    inp.value = msg.values[k];
-                }
-            }
-        } else if (msg.type === 'GET_COURT_FORM_FIELD_VALUES') {
-            broadcastValues();
+        if (msg.type === 'GET_COURT_FORM_VALUES') {
+            broadcastValues(msg.requestId);
         } else if (msg.type === 'INJECT_COURT_FORM_SIGNATURE' && msg.signature) {
             var sType = msg.signature.type || 'advocate';
             var box = document.querySelector('.cf-sig-box[data-sig-type="' + sType + '"]');
@@ -1532,6 +1516,16 @@ body {{
     box-sizing: border-box;
     box-shadow: 0 4px 14px rgba(0,0,0,0.15);
 }}
+.sheet div, .sheet td, .sheet .cf-filled {{
+    min-width: 0;
+    overflow-wrap: break-word;
+}}
+.sheet .cf-input, .sheet .cf-textarea {{
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+}}
+.sheet .cf-filled {{ white-space: pre-wrap; }}
 .cf-input:focus, .cf-textarea:focus {{
     background: #ffffff !important;
     border-bottom: 2px solid #1d4ed8 !important;
@@ -1539,7 +1533,7 @@ body {{
 }}
 @media print {{
     body {{ background: #fff !important; }}
-    .sheet {{ margin: 0 !important; box-shadow: none !important; width: 100% !important; }}
+    .sheet {{ margin: 0 !important; box-shadow: none !important; width: 100% !important; min-height: 0 !important; }}
     @page {{ size: {page_size_str}; margin: 0; }}
 }}
 </style>
@@ -1548,6 +1542,7 @@ body {{
 <div class="sheet" id="p0">
 {content_html}
 </div>
+{FIELD_BRIDGE if is_edit_mode else ""}
 {edit_scripts}
 </body>
 </html>'''
@@ -1561,6 +1556,16 @@ def _populate_semantic_html(html_str, field_values, val_getter, is_edit_mode=Tru
     """
     import re
     import html as html_lib
+
+    def printed_value(tag, name, value, element='span'):
+        classes = re.search(r'\bclass="([^"]*)"', tag)
+        style = re.search(r'\bstyle="([^"]*)"', tag)
+        extra_classes = (' ' + classes[1]) if classes else ''
+        inline_style = f' style="{style[1]}"' if style else ''
+        return (
+            f'<{element} class="cf-print-val{extra_classes}" data-field="{html_lib.escape(name)}"'
+            f'{inline_style}>{value or "&nbsp;"}</{element}>'
+        )
 
     def _replace_input(match):
         tag = match.group(0)
@@ -1599,17 +1604,19 @@ def _populate_semantic_html(html_str, field_values, val_getter, is_edit_mode=Tru
                 return f'<span class="cf-print-symbol" style="font-size:12px;font-weight:bold;">{symbol}</span>'
 
         else:
+            default = re.search(r'\bvalue=["\']([^"\']*)["\']', tag)
+            if name not in field_values and not val and default:
+                val = html_lib.unescape(default[1])
             escaped_val = html_lib.escape(str(val)) if (val is not None and str(val).strip() != '') else ''
             if is_edit_mode:
                 if 'value=' in tag:
-                    tag = re.sub(r'value=[\"\'][^\"\']*[\"\']', f'value="{escaped_val}"', tag)
+                    tag = re.sub(r'value=[\"\'][^\"\']*[\"\']', lambda _: f'value="{escaped_val}"', tag)
                 else:
                     base = re.sub(r'\/?>$', '', tag).rstrip()
                     tag = f'{base} value="{escaped_val}" />'
                 return tag
             else:
-                display_val = escaped_val if escaped_val else '&nbsp;'
-                return f'<span class="cf-print-val" style="font-weight:bold;color:#000;">{display_val}</span>'
+                return printed_value(tag, name, escaped_val)
 
     def _replace_textarea(match):
         open_tag = match.group(1)
@@ -1626,8 +1633,7 @@ def _populate_semantic_html(html_str, field_values, val_getter, is_edit_mode=Tru
         if is_edit_mode:
             return f'{open_tag}{escaped_val}</textarea>'
         else:
-            display_val = escaped_val if escaped_val else '&nbsp;'
-            return f'<div class="cf-print-val" style="font-weight:bold;color:#000;white-space:pre-wrap;min-height:24px;">{display_val}</div>'
+            return printed_value(open_tag, name, escaped_val, 'div')
 
     html_str = re.sub(r'<input[^>]+>', _replace_input, html_str)
     html_str = re.sub(r'(<textarea[^>]*>)(.*?)(</textarea>)', _replace_textarea, html_str, flags=re.DOTALL)
@@ -1676,6 +1682,15 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
         raw_html = f.read()
 
     field_values = field_values or {}
+    full_year = defn.get('fixed_field_positions') or key in ('notice_produce', 'notice_to_produce_document')
+    year_fields = {'year', 'case_year', 'date_year', 'dated_year', 'surety_year', 'aff_veri_year'}
+
+    def normalize_year(name, value):
+        text = str(value)
+        if full_year and name in year_fields and re.fullmatch(r'\d{2}', text):
+            return f'20{text}'
+        return text
+
     fields = defn.get('fields', [])
     sig_def = defn.get('signature')
     page_w = defn.get('width', 816)
@@ -1701,8 +1716,8 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
 
     def _get_val(name):
         v = field_values.get(name)
-        if v is not None and str(v).strip() != '':
-            return str(v)
+        if v is not None:
+            return normalize_year(name, v)
 
         # Case Information Format & Specific Court Form Mappings
         if name in ['p_name', 'plaintiff_name', 'applicant_name', 'p1_applicant_name', 'p2_applicant_name', 'p3_applicant_name', 'p4_applicant_name']:
@@ -2067,11 +2082,11 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
         elif name in ['year', 'case_year']:
             for alt in ['year', 'case_year']:
                 if field_values.get(alt):
-                    return str(field_values[alt])
+                    return normalize_year(name, field_values[alt])
             if case and getattr(case, 'filing_date', None):
-                return str(case.filing_date.year)[-2:]
+                return str(case.filing_date.year) if full_year else str(case.filing_date.year)[-2:]
             from datetime import date
-            return str(date.today().year)[-2:]
+            return str(date.today().year) if full_year else str(date.today().year)[-2:]
         elif name in ['court_division', 'court_name_div']:
             for alt in ['court_division', 'court_name']:
                 if field_values.get(alt):
@@ -2169,7 +2184,7 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
                     elif name == 'date_month':
                         return m
                     elif name == 'date_year':
-                        return y[-2:] if len(y) == 4 else y
+                        return normalize_year(name, y) if full_year or len(y) != 4 else y[-2:]
         elif name == 'mobile_no':
             for alt in ['phone', 'mobile', 'client_phone']:
                 if field_values.get(alt):
@@ -2360,35 +2375,68 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
             return ''
         return ''
 
-    # Semantic Forms (e.g. Case Information Format): populate input elements directly in HTML
+    descriptions = {}
+    # Semantic forms use flowing markup, but long entries can still consume an
+    # entire fixed table row. Use the same continuation pages for those values.
     if defn.get('is_semantic_form'):
-        raw_html = _populate_semantic_html(raw_html, field_values, _get_val, is_edit_mode=is_edit_mode)
+        semantic_pages = re.split(r'<div\b[^>]+\bid="p\d+"[^>]*>', raw_html)[1:]
+
+        def _semantic_value(name):
+            value = _get_val(name)
+            if is_edit_mode or (len(value) <= 180 and value.count('\n') < 4):
+                return value
+            if name not in descriptions:
+                key = re.compile(rf'(?:name|data-field)=["\']{re.escape(name)}["\']')
+                page = next((index for index, source in enumerate(semantic_pages, 1) if key.search(source)), 1)
+                descriptions[name] = (len(descriptions) + 1, page, value)
+            return f'[{descriptions[name][0]}]'
+
+        raw_html = _populate_semantic_html(raw_html, field_values, _semantic_value, is_edit_mode=is_edit_mode)
         fields = []
 
     # Build injected overlay markup
+    fixed_positions = defn.get('fixed_field_positions', False)
+    slots = field_slots(raw_html, fields, page_w, page_h, fixed_positions=fixed_positions)
     global_styles = []
-    global_scripts = []
+    global_scripts = [FIELD_BRIDGE] if is_edit_mode else []
     page_elements = {}
 
     resolved_signatures = _resolve_signatures(defn, field_values, form_obj)
+    native_signatures = {
+        slot['name']: slot for slot in (defn.get('signatures') or [defn.get('signature')])
+        if slot
+    }
+
+    def place_signature(signature, markup):
+        nonlocal raw_html
+        name = signature.get('name')
+        default = native_signatures.get(name)
+        anchor = f'data-cf-signature-slot="{name}"'
+        positions = ('page', 'left', 'top', 'width', 'height')
+        if default and anchor in raw_html and all(signature.get(p, 0) == default.get(p, 0) for p in positions):
+            raw_html = re.sub(
+                rf'(<div\b[^>]*{re.escape(anchor)})([^>]*>)',
+                lambda match: match[1] + ' data-filled-slot' + match[2] + markup,
+                raw_html,
+                count=1,
+            )
+        else:
+            page_elements.setdefault(signature.get('page', 0), []).append(markup)
 
     if is_edit_mode:
         # Interactive Edit Mode: inject cleanly styled inputs & textareas
         global_styles.append('''
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap');
-.c3, .c4, .c5, .t {
-    font-family: 'f2', 'f3', 'Noto Sans Devanagari', 'Lohit Devanagari', 'Gargi', 'Mangal', 'Arial Unicode MS', sans-serif !important;
-}
 .cf-input {
     border: none !important;
     border-bottom: 2px solid #3b82f6 !important;
     background: rgba(239, 246, 255, 0.85) !important;
     color: #000000 !important;
     font-weight: 700 !important;
-    font-size: 13px !important;
+    font-size: var(--control-font-size, 12px) !important;
     font-family: 'Calibri', 'Arial', sans-serif !important;
-    padding: 2px 6px !important;
+    padding: 0 3px !important;
     box-sizing: border-box !important;
     z-index: 1000 !important;
     outline: none !important;
@@ -2405,15 +2453,15 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
     background: rgba(239, 246, 255, 0.85) !important;
     color: #000000 !important;
     font-weight: 700 !important;
-    font-size: 12.5px !important;
+    font-size: var(--control-font-size, 12px) !important;
     font-family: 'Calibri', 'Arial', sans-serif !important;
-    padding: 6px !important;
+    padding: 0 3px !important;
     box-sizing: border-box !important;
     z-index: 1000 !important;
     outline: none !important;
     resize: none !important;
     border-radius: 2px !important;
-    line-height: 1.4 !important;
+    line-height: 1.15 !important;
     transition: background 0.15s, border-color 0.15s, box-shadow 0.15s !important;
 }
 .cf-textarea:focus {
@@ -2445,6 +2493,13 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
 .cf-sig-box:active {
     cursor: grabbing;
     transform: scale(1.02);
+}
+[data-cf-signature-slot] { position: relative; }
+[data-filled-slot] > span { display: none; }
+[data-cf-signature-slot] > .cf-sig-box {
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
 }
 .cf-sig-box.has-image {
     border: 1.5px dashed rgba(99, 102, 241, 0.45);
@@ -2575,12 +2630,24 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
             p_idx = fld.get('page', 0)
             raw_val = _get_val(fld['name'])
             val = html_lib.escape(raw_val)
-            pos_style = f"position:absolute;left:{fld['left']}px;top:{fld['top']}px;width:{fld['width']}px;height:{fld['height']}px;"
-            if fld['type'] == 'textarea':
-                el = f'<textarea class="cf-textarea" data-field="{fld["name"]}" style="{pos_style}">{val}</textarea>'
+            name = fld['name']
+            label = html_lib.escape(field_label(name))
+            slot = slots.get(name)
+            if slot:
+                left, top, width, height = slot
+                font_size = min(12, int((height - 2) / 1.15))
+                positioning = (
+                    f'style="position:absolute;left:{left:.2f}px;top:{top:.2f}px;'
+                    f'width:{width:.2f}px;height:{height:.2f}px;--control-font-size:{font_size}px;"'
+                )
             else:
-                el = f'<input class="cf-input" type="text" data-field="{fld["name"]}" value="{val}" style="{pos_style}" />'
-            
+                positioning = 'hidden'
+            attrs = f'data-field="{name}" aria-label="{label}" title="{label}" {positioning}'
+            if fld['type'] == 'textarea' or re.search(r'address|description|synopsis|remarks|details|dispute_nature|additional_points', name):
+                el = f'<textarea class="cf-textarea" {attrs}>{val}</textarea>'
+            else:
+                el = f'<input class="cf-input" type="text" {attrs} value="{val}" />'
+
             if p_idx not in page_elements:
                 page_elements[p_idx] = []
             page_elements[p_idx].append(el)
@@ -2621,29 +2688,13 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
                 f'{img_markup}{badge_markup}{close_btn}{resize_handle}'
                 f'</div>'
             )
-            if sig_p not in page_elements:
-                page_elements[sig_p] = []
-            page_elements[sig_p].append(sig_el)
+            place_signature(sig_item, sig_el)
 
         global_scripts.append(f'''
 <script>
 (function() {{
     function getAllValues() {{
-        var vals = {{}};
-        var inputs = document.querySelectorAll('[data-field], input[name], textarea[name]');
-        for (var i = 0; i < inputs.length; i++) {{
-            var el = inputs[i];
-            var name = el.getAttribute('data-field') || el.getAttribute('name');
-            if (name) {{
-                if (el.type === 'checkbox') {{
-                    vals[name] = el.checked ? (el.value || 'yes') : '';
-                }} else if (el.type === 'radio') {{
-                    if (el.checked) vals[name] = el.value;
-                }} else {{
-                    vals[name] = el.value;
-                }}
-            }}
-        }}
+        var vals = window.courtFormFields.values();
 
         // Collect all signature placements with exact page and coordinates
         var sigBoxes = document.querySelectorAll('.cf-sig-box');
@@ -2694,10 +2745,10 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
         }} catch(e) {{}}
     }}
 
-    function broadcastValues() {{
+    function broadcastValues(requestId) {{
         var vals = getAllValues();
         try {{
-            window.parent.postMessage({{ type: 'COURT_FORM_VALUES', values: vals }}, '*');
+            window.parent.postMessage({{ type: 'COURT_FORM_VALUES', values: vals, requestId }}, '*');
         }} catch(e) {{}}
     }}
 
@@ -2725,9 +2776,9 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
     }});
 
     window.addEventListener('message', function(e) {{
-        if (!e.data) return;
+        if (e.source !== window.parent || !e.data) return;
         if (e.data.type === 'GET_COURT_FORM_VALUES' || e.data.type === 'REQUEST_SAVE') {{
-            broadcastValues();
+            broadcastValues(e.data.requestId);
         }} else if (e.data.type === 'UPDATE_SIGNATURE_IMAGE') {{
             var sigId = e.data.sigId;
             var sigName = e.data.sigName;
@@ -2858,9 +2909,23 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
         e.preventDefault();
     }}
 
+    function detachSignatureSlot(box) {{
+        if (box.parentElement.hasAttribute('data-cf-signature-slot')) {{
+            var page = box.closest('.page, .sheet');
+            var pageRect = page.getBoundingClientRect();
+            var boxRect = box.getBoundingClientRect();
+            page.appendChild(box);
+            box.style.left = (boxRect.left - pageRect.left) + 'px';
+            box.style.top = (boxRect.top - pageRect.top) + 'px';
+            box.style.width = boxRect.width + 'px';
+            box.style.height = boxRect.height + 'px';
+        }}
+    }}
+
     function onResizeStart(e, box) {{
         e.stopPropagation();
         e.preventDefault();
+        detachSignatureSlot(box);
         activeResize = box;
         resizeStartW = box.offsetWidth || 160;
         resizeStartH = box.offsetHeight || 50;
@@ -2915,6 +2980,7 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
     function onResizeTouchStart(e, box) {{
         e.stopPropagation();
         e.preventDefault();
+        detachSignatureSlot(box);
         var touch = e.touches[0];
         activeResize = box;
         resizeStartW = box.offsetWidth || 160;
@@ -3249,19 +3315,14 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
 ''')
     else:
         # PDF Mode
-        is_landscape = page_w > page_h
-        if is_landscape:
-            page_size_rule = f"{int(page_w)}px {int(page_h)}px"
-        elif page_w == 794 and page_h == 1123:
-            page_size_rule = "A4 portrait"
-        else:
-            page_size_rule = f"{int(page_w)}px {int(page_h)}px"
+        page_size_rule = f"{page_w}px {page_h}px"
 
         global_styles.append(f'''
 <style>
-@page {{
+{f'@page {{ size: {page_size_rule}; margin: 0; }}' if not defn.get('is_semantic_form') else ''}
+@page court-form-details {{
     size: {page_size_rule};
-    margin: 0;
+    margin: 55px;
 }}
 body {{
     margin: 0 !important;
@@ -3276,36 +3337,28 @@ body {{
 ''')
         global_styles.append('''
 <style>
-.c3, .c4, .c5, .t {
-    font-family: 'f2', 'f3', 'Noto Sans Devanagari', 'Lohit Devanagari', 'Gargi', 'Mangal', 'Arial Unicode MS', 'DejaVu Sans', sans-serif !important;
-}
 .cf-pdf-val {
-    position: absolute !important;
-    color: #000000 !important;
-    font-weight: 700 !important;
-    font-size: 13px !important;
-    font-family: 'Calibri', 'Arial', 'Noto Sans Devanagari', 'Lohit Devanagari', 'DejaVu Sans', sans-serif !important;
-    z-index: 1000 !important;
-    box-sizing: border-box !important;
-    white-space: pre-wrap !important;
-    line-height: 1.2 !important;
-    padding-left: 4px !important;
-    padding-top: 2px !important;
+    position: absolute;
+    color: #000;
+    font: bold 12px/1.15 Arial, 'Noto Sans Devanagari', 'DejaVu Sans', sans-serif;
+    z-index: 9500;
+    box-sizing: border-box;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    padding: 1px 2px;
 }
-.cf-pdf-cell {
-    position: absolute !important;
-    color: #000000 !important;
-    font-weight: 700 !important;
-    font-size: 11.5px !important;
-    font-family: 'Calibri', 'Arial', 'Noto Sans Devanagari', 'Lohit Devanagari', 'DejaVu Sans', sans-serif !important;
-    z-index: 1000 !important;
-    box-sizing: border-box !important;
-    white-space: pre-wrap !important;
-    word-break: break-word !important;
-    overflow-wrap: break-word !important;
-    line-height: 1.35 !important;
-    padding: 3px !important;
+.cf-form-details {
+    page: court-form-details;
+    break-before: page;
+    font: 13px/1.4 Arial, 'Noto Sans Devanagari', 'DejaVu Sans', sans-serif;
 }
+.cf-form-details h1 { font-size: 20px; }
+.cf-form-details dt { font-weight: bold; break-after: avoid; }
+.cf-form-details dd, .cf-print-val, .cf-filled {
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+.cf-form-details dd { margin: 2px 0 12px; }
 .cf-pdf-sig {
     position: absolute;
     z-index: 1000;
@@ -3316,6 +3369,9 @@ body {{
     max-height: 100%;
     object-fit: contain;
 }
+[data-filled-slot] { position: relative; display: flex !important; }
+[data-filled-slot] > span { display: none; }
+[data-filled-slot] > .cf-pdf-sig { position: static; width: 100% !important; height: 100% !important; }
 </style>
 ''')
 
@@ -3324,18 +3380,22 @@ body {{
             if not val:
                 continue
             p_idx = fld.get('page', 0)
-            escaped_val = html_lib.escape(val).replace('\n', '<br/>')
-            top_val = fld.get('pdf_top', fld['top'])
-            pos_style = f"left:{fld['left']}px;top:{top_val}px;width:{fld['width']}px;"
-            if fld['type'] == 'textarea':
-                pos_style += f"height:{fld['height']}px;"
-                el = f'<div class="cf-pdf-cell" style="{pos_style}">{escaped_val}</div>'
-            else:
-                el = f'<div class="cf-pdf-val" style="{pos_style}">{escaped_val}</div>'
-            
-            if p_idx not in page_elements:
-                page_elements[p_idx] = []
-            page_elements[p_idx].append(el)
+            name = fld['name']
+            slot = slots.get(name)
+            size = fitting_size(val, slot[2], slot[3], fld['type'] == 'textarea') if slot else None
+            if size is None:
+                number = len(descriptions) + 1
+                descriptions[name] = (number, p_idx + 1, val)
+                val = f'[{number}]'
+                size = fitting_size(val, slot[2], slot[3], False) if slot else None
+            if size is None:
+                continue
+            left, top, width, _ = slot
+            pos_style = f"left:{left}px;top:{top}px;width:{width}px;font-size:{size}px;"
+            if fixed_positions:
+                pos_style += 'background:#fff;'
+            el = f'<div class="cf-pdf-val" data-field="{name}" style="{pos_style}">{html_lib.escape(val)}</div>'
+            page_elements.setdefault(p_idx, []).append(el)
 
         for sig_item in resolved_signatures:
             sig_url = sig_item.get('image_url')
@@ -3344,14 +3404,11 @@ body {{
                 top_pos = sig_item.get('top', 700)
                 width_val = sig_item.get('width', 160)
                 height_val = sig_item.get('height', 50)
-                sig_p = sig_item.get('page', 0)
                 sig_label = sig_item.get('label', 'Signature')
 
                 pos_style = f"left:{left_pos}px;top:{top_pos}px;width:{width_val}px;height:{height_val}px;"
                 sig_el = f'<div class="cf-pdf-sig" style="{pos_style}"><img src="{sig_url}" alt="{sig_label}" /></div>'
-                if sig_p not in page_elements:
-                    page_elements[sig_p] = []
-                page_elements[sig_p].append(sig_el)
+                place_signature(sig_item, sig_el)
 
     final_html = raw_html
     
@@ -3390,16 +3447,37 @@ body {{
         injected_str = '\n'.join(all_content)
         final_html = final_html.replace('</body>', f'{injected_str}\n</body>')
 
+    if not is_edit_mode and defn.get('is_semantic_form'):
+        final_html = final_html.replace('</head>', '''
+<style media="print">
+#p0, #p1, .sheet {max-width: 100% !important; min-height: 0 !important; overflow: visible !important;}
+.cf-print-val, td {min-width: 0; overflow-wrap: break-word;}
+.cf-print-val {display: inline-block; max-width: 100%; font-weight: bold; color: #000;}
+.cf-print-val.cf-table-input, .cf-print-val.cf-table-textarea {display: block; width: 100%;}
+table {max-width: 100%; table-layout: fixed;}
+</style>
+</head>''')
+    if descriptions:
+        title = html_lib.escape(template_name)
+        items = ''.join(
+            f'<dt>[{number}] {html_lib.escape(field_label(name))} (form page {page})</dt>'
+            f'<dd>{html_lib.escape(value)}</dd>'
+            for name, (number, page, value) in descriptions.items()
+        )
+        details = f'<section class="cf-form-details"><h1>{title} — continued details</h1><dl>{items}</dl></section>'
+        final_html = final_html.replace('</body>', f'{details}\n</body>')
+
     return final_html
 
-def _weasyprint_worker(html_string, result_queue):
+def _weasyprint_worker(html_string, connection):
     try:
-        import weasyprint as wp
-        pdf_bytes = wp.HTML(string=html_string).write_pdf()
-        result_queue.put(('success', pdf_bytes))
-    except Exception as e:
+        pdf_bytes = weasyprint.HTML(string=html_string).write_pdf()
+        connection.send(('success', pdf_bytes))
+    except Exception:
         import traceback
-        result_queue.put(('error', traceback.format_exc()))
+        connection.send(('error', traceback.format_exc()))
+    finally:
+        connection.close()
 
 def generate_pdf_from_html_template(form_obj):
     """
@@ -3419,18 +3497,24 @@ def generate_pdf_from_html_template(form_obj):
             # Run WeasyPrint in an isolated subprocess on macOS to prevent Pango GC segfaults
             import multiprocessing
             ctx = multiprocessing.get_context('spawn')
-            q = ctx.Queue()
-            p = ctx.Process(target=_weasyprint_worker, args=(rendered_html, q))
-            p.start()
-            p.join()
-            
-            if not q.empty():
-                status, data = q.get()
+            reader, writer = ctx.Pipe(duplex=False)
+            worker = ctx.Process(target=_weasyprint_worker, args=(rendered_html, writer))
+            worker.start()
+            writer.close()
+            try:
+                if not reader.poll(90):
+                    raise TimeoutError('Court form PDF generation timed out')
+                status, data = reader.recv()
                 if status == 'success':
                     return data
-                else:
-                    print(f"WeasyPrint subprocess error: {data}")
-            return None
+                print(f"WeasyPrint subprocess error: {data}")
+                return None
+            finally:
+                reader.close()
+                worker.join(timeout=1)
+                if worker.is_alive():
+                    worker.terminate()
+                    worker.join()
         else:
             wp = weasyprint
             if wp is None:

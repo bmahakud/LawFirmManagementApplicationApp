@@ -484,7 +484,7 @@ export default function LandingPage() {
         }`}
         aria-label="Main Navigation"
       >
-        <div className="max-w-7xl mx-auto px-6 h-[72px] flex items-center justify-between">
+        <div className="site-frame h-[72px] flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5 group" aria-label="AntLegal Home">
             <motion.div
               whileHover={{ rotate: -5, scale: 1.08 }}
@@ -533,7 +533,7 @@ export default function LandingPage() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className="md:hidden bg-white border-t border-gray-100 px-6 py-5 space-y-4"
+              className="site-frame md:hidden border-t border-gray-100 bg-white py-4 workspace-stack"
             >
               {["Platform", "Features", "AI Capabilities", "Pricing", "FAQ"].map((item) => (
                 <a key={item} href={`#${item.toLowerCase().replace(" ", "-")}`}
@@ -578,7 +578,7 @@ export default function LandingPage() {
           </svg>
         </div>
 
-        <div className="max-w-7xl mx-auto px-6 relative z-10 w-full">
+        <div className="site-frame relative z-10 w-full">
           <div className="grid lg:grid-cols-2 gap-16 items-center">
             {/* Left */}
             <motion.div
@@ -754,7 +754,7 @@ export default function LandingPage() {
 
       {/* ── STATS ─────────────────────────────── */}
       <section className="py-20 bg-[var(--surface)]">
-        <div className="max-w-7xl mx-auto px-6">
+        <div className="site-frame">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
             {[
               { value: "500+", label: "Law Firms", icon: Building2, sub: "Across 12 countries" },
@@ -784,7 +784,7 @@ export default function LandingPage() {
 
       {/* ── STICKY SCROLL FEATURES ────────────── */}
       <section ref={featureSectionRef} className="bg-white" id="features">
-        <div className="max-w-7xl mx-auto px-6 py-24">
+        <div className="site-frame py-24">
           {/* Heading */}
           <motion.div
             initial={{ opacity: 0, y: 24 }}
@@ -928,7 +928,7 @@ export default function LandingPage() {
           </svg>
         </div>
 
-        <div className="max-w-7xl mx-auto px-6 relative z-10">
+        <div className="site-frame relative z-10">
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -987,7 +987,7 @@ export default function LandingPage() {
 
       {/* ── BENTO PLATFORM GRID ──────────────── */}
       <section className="py-24 bg-white" id="platform">
-        <div className="max-w-7xl mx-auto px-6">
+        <div className="site-frame">
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -1071,6 +1071,7 @@ export default function LandingPage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ delay: 0.2 }}
+              data-ui-tone="inverse"
               className="lg:col-span-2 bg-gray-900 rounded-2xl p-8 text-white card-hover overflow-hidden relative"
             >
               <div className="absolute inset-0 opacity-5" style={{ backgroundImage: "radial-gradient(circle at 2px 2px, white 1px, transparent 0)", backgroundSize: "24px 24px" }} />
@@ -1109,7 +1110,7 @@ export default function LandingPage() {
 
       {/* ── TESTIMONIALS ─────────────────────── */}
       <section className="py-24 bg-[var(--surface)]">
-        <div className="max-w-7xl mx-auto px-6">
+        <div className="site-frame">
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -1180,7 +1181,7 @@ export default function LandingPage() {
 
       {/* ── PRICING ──────────────────────────── */}
       <section className="py-24 bg-white border-t border-gray-100" id="pricing">
-        <div className="max-w-7xl mx-auto px-6">
+        <div className="site-frame">
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -1251,6 +1252,7 @@ export default function LandingPage() {
             ].map((plan, i) => (
               <motion.div
                 key={plan.name}
+                data-ui-tone={plan.popular ? "inverse" : undefined}
                 initial={{ opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
@@ -1442,8 +1444,8 @@ export default function LandingPage() {
       </main>
 
       {/* ── FOOTER ───────────────────────────── */}
-      <footer className="bg-gray-950 text-gray-500">
-        <div className="max-w-7xl mx-auto px-6 pt-16 pb-8">
+      <footer data-ui-tone="inverse" className="bg-gray-950 text-gray-500">
+        <div className="site-frame pt-16 pb-8">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-10 mb-14">
             <div className="col-span-2">
               <div className="flex items-center gap-2.5 mb-4">

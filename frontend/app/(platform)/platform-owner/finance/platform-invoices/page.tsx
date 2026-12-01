@@ -204,7 +204,7 @@ export default function PlatformOwnerBillingPage() {
 
       {/* -------------------- FULL MODE -------------------- */}
       {viewMode === 'full' && (
-        <div className="w-full max-w-[1600px] mx-auto h-[calc(100vh-120px)] flex flex-col">
+        <div className="w-full h-[calc(100vh-120px)] flex flex-col">
 
           {/* Fixed header */}
           <div className="shrink-0 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-3 px-2 pt-4">
@@ -226,7 +226,7 @@ export default function PlatformOwnerBillingPage() {
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-full"
+              className="overflow-hidden flex flex-col h-full workspace-card"
             >
               {/* Filter bar */}
               <div className="shrink-0 p-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3 bg-slate-50/50">

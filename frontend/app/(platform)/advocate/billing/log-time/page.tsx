@@ -124,7 +124,7 @@ export default function LogTimeEntryPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 pb-10">
+    <div className="max-w-4xl mx-auto pb-10 workspace-stack">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <button 
@@ -143,7 +143,7 @@ export default function LogTimeEntryPage() {
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col overflow-hidden"
+        className="flex flex-col overflow-hidden workspace-card"
       >
         <form onSubmit={handleSubmit} className="p-6 sm:p-8 flex flex-col gap-8">
           {error && (
@@ -163,7 +163,7 @@ export default function LogTimeEntryPage() {
                 <select
                   value={formData.case}
                   onChange={e => setFormData(prev => ({ ...prev, case: e.target.value }))}
-                  className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none appearance-none text-sm font-medium text-gray-900 cursor-pointer shadow-sm transition-all"
+                  className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent outline-none appearance-none text-sm font-medium text-gray-900 cursor-pointer shadow-sm transition-all"
                 >
                   <option value="" className="text-gray-500">Select a Case (Optional)</option>
                   {cases.map(c => (
@@ -195,7 +195,7 @@ export default function LogTimeEntryPage() {
                 type="date"
                 value={formData.date}
                 onChange={e => setFormData(prev => ({ ...prev, date: e.target.value }))}
-                className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm font-medium text-gray-900 shadow-sm transition-all [color-scheme:light]"
+                className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent outline-none text-sm font-medium text-gray-900 shadow-sm transition-all [color-scheme:light]"
               />
             </div>
 
@@ -207,7 +207,7 @@ export default function LogTimeEntryPage() {
                 <select
                   value={formData.status}
                   onChange={e => setFormData(prev => ({ ...prev, status: e.target.value }))}
-                  className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none appearance-none text-sm font-medium text-gray-900 cursor-pointer shadow-sm transition-all"
+                  className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent outline-none appearance-none text-sm font-medium text-gray-900 cursor-pointer shadow-sm transition-all"
                 >
                   <option value="draft">Draft</option>
                   <option value="submitted">Submitted</option>
@@ -227,7 +227,7 @@ export default function LogTimeEntryPage() {
                 <select
                   value={formData.activity_type}
                   onChange={e => setFormData(prev => ({ ...prev, activity_type: e.target.value }))}
-                  className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none appearance-none text-sm font-medium text-gray-900 cursor-pointer shadow-sm transition-all"
+                  className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent outline-none appearance-none text-sm font-medium text-gray-900 cursor-pointer shadow-sm transition-all"
                 >
                   {ACTIVITY_TYPES.map(type => (
                     <option key={type.value} value={type.value}>{type.label}</option>
@@ -239,7 +239,7 @@ export default function LogTimeEntryPage() {
 
             <div className="space-y-2 flex flex-col justify-center">
               <label className="flex items-center gap-3 cursor-pointer group w-max mt-2">
-                <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${formData.billable ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-300 text-transparent group-hover:border-blue-400'}`}>
+                <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${formData.billable ? 'bg-advocate-brand border-advocate-brand text-white' : 'bg-white border-gray-300 text-transparent group-hover:border-advocate-brand-accent'}`}>
                    <Check className="w-3.5 h-3.5" />
                 </div>
                 <div className="flex flex-col">
@@ -268,7 +268,7 @@ export default function LogTimeEntryPage() {
                 placeholder="0.0"
                 value={formData.hours}
                 onChange={e => setFormData(prev => ({ ...prev, hours: e.target.value }))}
-                className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm font-medium text-gray-900 shadow-sm transition-all placeholder:text-gray-400"
+                className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent outline-none text-sm font-medium text-gray-900 shadow-sm transition-all placeholder:text-gray-400"
               />
             </div>
 
@@ -284,7 +284,7 @@ export default function LogTimeEntryPage() {
                 placeholder="0.00"
                 value={formData.hourly_rate}
                 onChange={e => setFormData(prev => ({ ...prev, hourly_rate: e.target.value }))}
-                className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm font-medium text-gray-900 shadow-sm transition-all placeholder:text-gray-400"
+                className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent outline-none text-sm font-medium text-gray-900 shadow-sm transition-all placeholder:text-gray-400"
               />
             </div>
 
@@ -299,7 +299,7 @@ export default function LogTimeEntryPage() {
                 placeholder="Detail the services rendered..."
                 value={formData.description}
                 onChange={e => setFormData(prev => ({ ...prev, description: e.target.value }))}
-                className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none resize-none text-sm font-medium text-gray-900 shadow-sm transition-all placeholder:text-gray-400"
+                className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent outline-none resize-none text-sm font-medium text-gray-900 shadow-sm transition-all placeholder:text-gray-400"
               />
             </div>
 
@@ -313,7 +313,7 @@ export default function LogTimeEntryPage() {
                 placeholder="Private notes..."
                 value={formData.notes}
                 onChange={e => setFormData(prev => ({ ...prev, notes: e.target.value }))}
-                className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none resize-none text-sm font-medium text-gray-900 shadow-sm transition-all placeholder:text-gray-400"
+                className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-advocate-brand-accent/20 focus:border-advocate-brand-accent outline-none resize-none text-sm font-medium text-gray-900 shadow-sm transition-all placeholder:text-gray-400"
               />
             </div>
           </div>
@@ -322,7 +322,7 @@ export default function LogTimeEntryPage() {
              <button
               type="submit"
               disabled={loading}
-              className="px-6 py-2.5 bg-gray-900 hover:bg-black text-white rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm min-w-[140px]"
+              className="px-6 py-2.5 advocate-action rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm min-w-[140px]"
             >
               {loading ? (
                 <Loader2 className="w-5 h-5 animate-spin" />

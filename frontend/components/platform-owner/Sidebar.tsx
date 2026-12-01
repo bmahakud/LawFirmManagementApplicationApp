@@ -91,11 +91,11 @@ export default function Sidebar() {
   const iconColor = (active: boolean) =>
     `w-4 h-4 ${active ? 'text-[#071526]' : 'text-gray-700 group-hover:text-gray-900'}`;
 
-  const sidebarContent = (
-    <aside className={`${isCollapsed ? 'w-20' : 'w-64'} h-full bg-white border-r border-gray-100 flex flex-col overflow-hidden transition-all duration-300`}>
+  const renderSidebar = (collapsed: boolean) => (
+    <aside className="h-full w-full bg-white lg:rounded-xl lg:border lg:border-gray-200 flex flex-col overflow-hidden transition-all duration-300">
       {/* Logo */}
-      <div className={`px-4 py-5 border-b border-gray-100 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
-        {!isCollapsed && (
+      <div className={`px-4 py-5 border-b border-gray-100 flex items-center ${collapsed ? 'justify-center' : 'justify-between'}`}>
+        {!collapsed && (
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 bg-[#071526] rounded-lg flex items-center justify-center shadow-md shrink-0">
               <Scale className="w-4 h-4 text-white" />
@@ -108,20 +108,20 @@ export default function Sidebar() {
 
         <button
           onClick={toggleCollapse}
-          title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+          title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
           className="hidden lg:flex p-2 rounded-xl text-gray-700 hover:text-gray-950 hover:bg-gray-100 transition-colors"
         >
-          {isCollapsed ? <PanelLeftOpen className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
+          {collapsed ? <PanelLeftOpen className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
         </button>
 
-        <button onClick={closeSidebar} className="lg:hidden p-2 text-gray-700 hover:text-gray-950">
+        <button type="button" aria-label="Close navigation" onClick={closeSidebar} className="lg:hidden p-2 text-gray-700 hover:text-gray-950">
           <X className="w-5 h-5" />
         </button>
       </div>
 
       {/* Nav */}
       <nav className="flex-1 px-3 py-5 space-y-0.5 overflow-y-auto">
-        {!isCollapsed && (
+        {!collapsed && (
           <div className="px-3 mb-3 lg:hidden">
             <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-gray-800">
               Platform Owner
@@ -133,14 +133,14 @@ export default function Sidebar() {
         {navItems.map(({ label, path, icon: Icon }) => {
           const active = isActive(path);
           return (
-            <Link key={path} href={path} onClick={closeSidebar} title={isCollapsed ? label : undefined}>
+            <Link key={path} href={path} onClick={closeSidebar} title={collapsed ? label : undefined}>
               <div className={navRow(active)}>
                 {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#071526]" />}
-                <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+                <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
                   <div className={iconBox(active)}><Icon className={iconColor(active)} /></div>
-                  {!isCollapsed && <span className="text-sm font-semibold">{label}</span>}
+                  {!collapsed && <span className="text-sm font-semibold">{label}</span>}
                 </div>
-                {active && !isCollapsed && <ChevronRight className="w-3.5 h-3.5 text-[#071526]/40" />}
+                {active && !collapsed && <ChevronRight className="w-3.5 h-3.5 text-[#071526]/40" />}
               </div>
             </Link>
           );
@@ -150,14 +150,14 @@ export default function Sidebar() {
         {(() => {
           const active = pathname.startsWith('/platform-owner/firms');
           return (
-            <Link href="/platform-owner/firms" onClick={closeSidebar} title={isCollapsed ? "Firms" : undefined}>
+            <Link href="/platform-owner/firms" onClick={closeSidebar} title={collapsed ? "Firms" : undefined}>
               <div className={navRow(active)}>
                 {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#071526]" />}
-                <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+                <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
                   <div className={iconBox(active)}><Building2 className={iconColor(active)} /></div>
-                  {!isCollapsed && <span className="text-sm font-semibold">Firms</span>}
+                  {!collapsed && <span className="text-sm font-semibold">Firms</span>}
                 </div>
-                {active && !isCollapsed && <ChevronRight className="w-3.5 h-3.5 text-[#071526]/40" />}
+                {active && !collapsed && <ChevronRight className="w-3.5 h-3.5 text-[#071526]/40" />}
               </div>
             </Link>
           );
@@ -173,35 +173,35 @@ export default function Sidebar() {
             <div>
               <button
                 type="button"
-                title={isCollapsed ? "User Management" : undefined}
+                title={collapsed ? "User Management" : undefined}
                 onClick={(e) => { e.preventDefault(); setUserMenuOpen((o) => !o); }}
                 className={navRow(userSectionActive) + ' w-full'}
               >
                 {userSectionActive && (
                   <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#071526]" />
                 )}
-                <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+                <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
                   <div className={iconBox(userSectionActive)}>
                     <Users className={iconColor(userSectionActive)} />
                   </div>
-                  {!isCollapsed && <span className="text-sm font-semibold">User Management</span>}
+                  {!collapsed && <span className="text-sm font-semibold">User Management</span>}
                 </div>
-                {!isCollapsed && (
+                {!collapsed && (
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-300 ${userMenuOpen ? 'rotate-180 text-[#071526]' : 'text-gray-500'}`} />
                 )}
               </button>
 
               <div className={`overflow-hidden transition-all duration-300 ease-in-out ${userMenuOpen ? 'max-h-48 opacity-100' : 'max-h-0 opacity-0'}`}>
-                <div className={`${isCollapsed ? 'pl-0 border-none' : 'ml-[22px] border-l-2 border-[#071526]/15 pl-3.5'} mt-1 mb-1 space-y-0.5`}>
+                <div className={`${collapsed ? 'pl-0 border-none' : 'ml-[22px] border-l-2 border-[#071526]/15 pl-3.5'} mt-1 mb-1 space-y-0.5`}>
                   {userSubItems.map(({ label, path, icon: Icon }) => {
                     const active = pathname.startsWith(path);
                     return (
-                      <Link key={path} href={path} onClick={closeSidebar} title={isCollapsed ? label : undefined}>
-                        <div className={`group flex items-center ${isCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-lg transition-all duration-150 cursor-pointer ${active ? 'bg-[#071526]/8 text-[#071526]' : 'text-gray-700 hover:bg-gray-50 hover:text-gray-950'
+                      <Link key={path} href={path} onClick={closeSidebar} title={collapsed ? label : undefined}>
+                        <div className={`group flex items-center ${collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-lg transition-all duration-150 cursor-pointer ${active ? 'bg-[#071526]/8 text-[#071526]' : 'text-gray-700 hover:bg-gray-50 hover:text-gray-950'
                           }`}>
                           <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#071526]' : 'text-gray-600 group-hover:text-gray-900'}`} />
-                          {!isCollapsed && <span className={`text-[13px] font-semibold ${active ? 'text-[#071526]' : ''}`}>{label}</span>}
-                          {active && !isCollapsed && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#071526]" />}
+                          {!collapsed && <span className={`text-[13px] font-semibold ${active ? 'text-[#071526]' : ''}`}>{label}</span>}
+                          {active && !collapsed && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#071526]" />}
                         </div>
                       </Link>
                     );
@@ -219,35 +219,35 @@ export default function Sidebar() {
             <div>
               <button
                 type="button"
-                title={isCollapsed ? "Finance" : undefined}
+                title={collapsed ? "Finance" : undefined}
                 onClick={(e) => { e.preventDefault(); setFinanceMenuOpen((o) => !o); }}
                 className={navRow(financeSectionActive) + ' w-full'}
               >
                 {financeSectionActive && (
                   <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#071526]" />
                 )}
-                <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+                <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
                   <div className={iconBox(financeSectionActive)}>
                     <IndianRupee className={iconColor(financeSectionActive)} />
                   </div>
-                  {!isCollapsed && <span className="text-sm font-semibold">Finance</span>}
+                  {!collapsed && <span className="text-sm font-semibold">Finance</span>}
                 </div>
-                {!isCollapsed && (
+                {!collapsed && (
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-300 ${financeMenuOpen ? 'rotate-180 text-[#071526]' : 'text-gray-500'}`} />
                 )}
               </button>
               <div className={`overflow-hidden transition-all duration-300 ease-in-out ${financeMenuOpen ? 'max-h-72 opacity-100' : 'max-h-0 opacity-0'}`}>
-                <div className={`${isCollapsed ? 'pl-0 border-none' : 'ml-[22px] border-l-2 border-[#071526]/15 pl-3.5'} mt-1 mb-1 space-y-0.5`}>
+                <div className={`${collapsed ? 'pl-0 border-none' : 'ml-[22px] border-l-2 border-[#071526]/15 pl-3.5'} mt-1 mb-1 space-y-0.5`}>
                   {financeSubItems.map(({ label, path, icon: Icon }) => {
                     const active = path === '/platform-owner/finance'
                       ? pathname === '/platform-owner/finance'
                       : pathname.startsWith(path);
                     return (
-                      <Link key={path} href={path} onClick={closeSidebar} title={isCollapsed ? label : undefined}>
-                        <div className={`group flex items-center ${isCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-lg transition-all duration-150 cursor-pointer ${active ? 'bg-[#071526]/8 text-[#071526]' : 'text-gray-700 hover:bg-gray-50 hover:text-gray-950'}`}>
+                      <Link key={path} href={path} onClick={closeSidebar} title={collapsed ? label : undefined}>
+                        <div className={`group flex items-center ${collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-lg transition-all duration-150 cursor-pointer ${active ? 'bg-[#071526]/8 text-[#071526]' : 'text-gray-700 hover:bg-gray-50 hover:text-gray-950'}`}>
                           <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#071526]' : 'text-gray-600 group-hover:text-gray-900'}`} />
-                          {!isCollapsed && <span className={`text-[13px] font-semibold ${active ? 'text-[#071526]' : ''}`}>{label}</span>}
-                          {active && !isCollapsed && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#071526]" />}
+                          {!collapsed && <span className={`text-[13px] font-semibold ${active ? 'text-[#071526]' : ''}`}>{label}</span>}
+                          {active && !collapsed && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#071526]" />}
                         </div>
                       </Link>
                     );
@@ -261,7 +261,7 @@ export default function Sidebar() {
         {(isActive('/platform-owner/profile') || isActive('/platform-owner/settings')) && (
           <>
             <div className="my-3 border-t border-gray-100" />
-            {!isCollapsed && (
+            {!collapsed && (
               <div className="px-3 mb-1">
                 <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-gray-800">Account Context</span>
               </div>
@@ -272,14 +272,14 @@ export default function Sidebar() {
             ].map(({ label, path, icon: Icon }) => {
               const active = isActive(path);
               return (
-                <Link key={path} href={path} onClick={closeSidebar} title={isCollapsed ? label : undefined}>
+                <Link key={path} href={path} onClick={closeSidebar} title={collapsed ? label : undefined}>
                   <div className={navRow(active)}>
                     {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#071526]" />}
-                    <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+                    <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
                       <div className={iconBox(active)}><Icon className={iconColor(active)} /></div>
-                      {!isCollapsed && <span className="text-sm font-semibold">{label}</span>}
+                      {!collapsed && <span className="text-sm font-semibold">{label}</span>}
                     </div>
-                    {active && !isCollapsed && <ChevronRight className="w-3.5 h-3.5 text-[#071526]/40" />}
+                    {active && !collapsed && <ChevronRight className="w-3.5 h-3.5 text-[#071526]/40" />}
                   </div>
                 </Link>
               );
@@ -290,9 +290,9 @@ export default function Sidebar() {
 
       {/* Bottom user card */}
       <div className="border-t border-gray-100 px-3 py-3 flex justify-center">
-        <button onClick={handleLogout} title={isCollapsed ? "Log Out" : undefined} className={`flex items-center ${isCollapsed ? 'justify-center w-full' : 'gap-2 px-2'} text-[#071526] hover:opacity-75 transition-opacity`}>
+        <button onClick={handleLogout} title={collapsed ? "Log Out" : undefined} className={`flex items-center ${collapsed ? 'justify-center w-full' : 'gap-2 px-2'} text-[#071526] hover:opacity-75 transition-opacity`}>
           <LogOut className="w-4 h-4 shrink-0" />
-          {!isCollapsed && <span className="text-[15px] font-semibold">Log Out</span>}
+          {!collapsed && <span className="text-[15px] font-semibold">Log Out</span>}
         </button>
       </div>
     </aside>
@@ -300,8 +300,8 @@ export default function Sidebar() {
 
   return (
     <>
-      <div className={`hidden lg:flex ${isCollapsed ? 'w-20' : 'w-64'} h-screen shrink-0 sticky top-0 transition-all duration-300`}>
-        {sidebarContent}
+      <div className={`hidden lg:flex ${isCollapsed ? 'w-20' : 'w-64'} workspace-sidebar-frame h-full shrink-0 transition-[width] duration-300`}>
+        {renderSidebar(isCollapsed)}
       </div>
 
       <AnimatePresence>
@@ -319,9 +319,9 @@ export default function Sidebar() {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="absolute inset-y-0 left-0 w-64 shadow-2xl"
+              className="absolute inset-y-0 left-0 w-64 max-w-[85vw] shadow-2xl"
             >
-              {sidebarContent}
+              {renderSidebar(false)}
             </motion.div>
           </div>
         )}

@@ -286,8 +286,8 @@
       <input type="text" name="case_number" data-field="case_number" class="cf-inline-input" style="flex:1; min-width:140px;" placeholder="e.g. Spl. Civil Suit No. 123" />
       <span class="fixed">of</span>
       <input type="text" name="case_type" data-field="case_type" class="cf-inline-input" style="width:170px;" placeholder="Civil Suit / Misc. Application" />
-      <span class="fixed">20</span>
-      <input type="text" name="year" data-field="year" class="cf-inline-input text-center" style="width:55px;" placeholder="24" maxlength="4" />
+      <span class="fixed">Year</span>
+      <input type="text" name="year" data-field="year" class="cf-inline-input text-center" style="width:55px;" placeholder="YYYY" maxlength="4" />
     </div>
   </div>
 
@@ -375,13 +375,13 @@
 
   <div class="sign-row">
     <div class="sign-box">
-      <div class="sig-space" style="height:55px; display:flex; align-items:flex-end; justify-content:center; padding-bottom:4px;">
+      <div class="sig-space" data-cf-signature-slot="plaintiff_advocate_signature" style="height:55px; display:flex; align-items:flex-end; justify-content:center; padding-bottom:4px;">
         <span style="font-size:11px; color:#94a3b8; font-style:italic;">(Advocate for Plaintiff Signature)</span>
       </div>
       <div class="sign-label">For Plaintiff / Advocate</div>
     </div>
     <div class="sign-box">
-      <div class="sig-space" style="height:55px; display:flex; align-items:flex-end; justify-content:center; padding-bottom:4px;">
+      <div class="sig-space" data-cf-signature-slot="defendant_advocate_signature" style="height:55px; display:flex; align-items:flex-end; justify-content:center; padding-bottom:4px;">
         <span style="font-size:11px; color:#94a3b8; font-style:italic;">(Advocate for Defendant / Receiver)</span>
       </div>
       <div class="sign-label">For Defendant / Advocate</div>

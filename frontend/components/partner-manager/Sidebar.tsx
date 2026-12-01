@@ -48,10 +48,10 @@ export default function PartnerManagerSidebar() {
   const iconColor = (active: boolean) =>
     `w-4 h-4 ${active ? 'text-[#0d3826]' : 'text-gray-700 group-hover:text-gray-900'}`;
 
-  const sidebarContent = (
-    <aside className={`${isCollapsed ? 'w-20' : 'w-64'} h-full bg-white border-r border-gray-100 flex flex-col overflow-hidden transition-all duration-300`}>
-      <div className={`px-4 py-5 border-b border-gray-100 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
-        {!isCollapsed && (
+  const renderSidebar = (collapsed: boolean) => (
+    <aside className="h-full w-full bg-white lg:rounded-xl lg:border lg:border-gray-200 flex flex-col overflow-hidden transition-all duration-300">
+      <div className={`px-4 py-5 border-b border-gray-100 flex items-center ${collapsed ? 'justify-center' : 'justify-between'}`}>
+        {!collapsed && (
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 bg-[#0d3826] rounded-lg flex items-center justify-center shadow-md shrink-0">
               <Scale className="w-4 h-4 text-white" />
@@ -64,19 +64,19 @@ export default function PartnerManagerSidebar() {
 
         <button
           onClick={toggleCollapse}
-          title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+          title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
           className="hidden lg:flex p-2 rounded-xl text-gray-700 hover:text-gray-950 hover:bg-gray-100 transition-colors"
         >
-          {isCollapsed ? <PanelLeftOpen className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
+          {collapsed ? <PanelLeftOpen className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
         </button>
 
-        <button onClick={closeSidebar} className="lg:hidden p-2 text-gray-700 hover:text-gray-950">
+        <button type="button" aria-label="Close navigation" onClick={closeSidebar} className="lg:hidden p-2 text-gray-700 hover:text-gray-950">
           <X className="w-5 h-5" />
         </button>
       </div>
 
       <nav className="flex-1 px-3 py-5 space-y-0.5 overflow-y-auto">
-        {!isCollapsed && (
+        {!collapsed && (
           <div className="px-3 mb-3 lg:hidden">
             <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-gray-800">
               Partner Manager
@@ -87,14 +87,14 @@ export default function PartnerManagerSidebar() {
         {navItems.map(({ label, path, icon: Icon }) => {
           const active = isActive(path);
           return (
-            <Link key={path} href={path} onClick={closeSidebar} title={isCollapsed ? label : undefined}>
+            <Link key={path} href={path} onClick={closeSidebar} title={collapsed ? label : undefined}>
               <div className={navRow(active)}>
                 {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#0d3826]" />}
-                <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
+                <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
                   <div className={iconBox(active)}><Icon className={iconColor(active)} /></div>
-                  {!isCollapsed && <span className="text-sm font-semibold">{label}</span>}
+                  {!collapsed && <span className="text-sm font-semibold">{label}</span>}
                 </div>
-                {active && !isCollapsed && <ChevronRight className="w-3.5 h-3.5 text-[#0d3826]/40" />}
+                {active && !collapsed && <ChevronRight className="w-3.5 h-3.5 text-[#0d3826]/40" />}
               </div>
             </Link>
           );
@@ -102,7 +102,7 @@ export default function PartnerManagerSidebar() {
       </nav>
 
       <div className="border-t border-gray-100">
-        {!isCollapsed && (
+        {!collapsed && (
           <div className="px-4 py-3.5 flex items-center gap-3">
             <div className="w-8 h-8 rounded-full bg-[#0d3826] flex items-center justify-center text-white text-xs font-bold shrink-0">
               PM
@@ -114,9 +114,9 @@ export default function PartnerManagerSidebar() {
           </div>
         )}
         <div className="border-t border-gray-100 px-3 py-3 flex justify-center">
-          <button onClick={handleLogout} title={isCollapsed ? "Sign Out" : undefined} className={`flex items-center ${isCollapsed ? 'justify-center w-full' : 'gap-2 px-2'} text-[#0d3826] hover:opacity-75 transition-opacity`}>
+          <button onClick={handleLogout} title={collapsed ? "Sign Out" : undefined} className={`flex items-center ${collapsed ? 'justify-center w-full' : 'gap-2 px-2'} text-[#0d3826] hover:opacity-75 transition-opacity`}>
             <LogOut className="w-4 h-4 shrink-0" />
-            {!isCollapsed && <span className="text-[13px] font-semibold">Sign Out</span>}
+            {!collapsed && <span className="text-[13px] font-semibold">Sign Out</span>}
           </button>
         </div>
       </div>
@@ -125,8 +125,8 @@ export default function PartnerManagerSidebar() {
 
   return (
     <>
-      <div className={`hidden lg:flex ${isCollapsed ? 'w-20' : 'w-64'} h-screen shrink-0 sticky top-0 transition-all duration-300`}>
-        {sidebarContent}
+      <div className={`hidden lg:flex ${isCollapsed ? 'w-20' : 'w-64'} workspace-sidebar-frame h-full shrink-0 transition-[width] duration-300`}>
+        {renderSidebar(isCollapsed)}
       </div>
 
       <AnimatePresence>
@@ -144,9 +144,9 @@ export default function PartnerManagerSidebar() {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="absolute inset-y-0 left-0 w-64 shadow-2xl"
+              className="absolute inset-y-0 left-0 w-64 max-w-[85vw] shadow-2xl"
             >
-              {sidebarContent}
+              {renderSidebar(false)}
             </motion.div>
           </div>
         )}

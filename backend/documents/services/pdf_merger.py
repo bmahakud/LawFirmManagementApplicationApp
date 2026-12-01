@@ -667,23 +667,34 @@ def generate_cover_and_index_pdf(case_obj, document_summary_list):
 
     # 2. Case Number Line (Formal Court Registration Number if registered, otherwise blank underline)
     COURT_CASE_TYPES = {
-        '0JC', '1990', 'ABLAPL', 'A D', 'AD', 'ADMLS', 'AHO', 'ARBA', 'ARBP', 'AS', 'BLAPL', 'CA', 'CEREF',
-        'CIVIL', 'CIVIL CRIMINAL APPEAL', 'CIVIL REFERENCE', 'CIVIL REVIEW', 'CIVIL REVISION', 'CMAPL',
-        'CMP', 'CMPACT', 'CMPAT', 'CMPMC', 'COA', 'COAPL', 'COMP ACT', 'COMPAT', 'CONTAC', 'CONTAR',
-        'CONTC', 'CONTC (CP)', 'CONTC(CPB)', 'CONTC (CPC)', 'CONTC(PC)', 'CONTR', 'COPET', 'CR', 'CRA',
-        'CRLREV', 'CRL', 'CRLA', 'CRLGA', 'CRLLP', 'CRLMA', 'CRLMC', 'CRLMP', 'CRLREF', 'CRMC', 'CRP',
-        'CRREF', 'CRREV', 'CVA', 'CVREV', 'CVRVW', 'DREF', 'DSREF', 'ELA', 'EXOS', 'FA', 'FAO', 'FAOSL',
-        'GA', 'GCRA', 'GCRLA', 'GTA', 'GUAP', 'ITA', 'JAIL CRMC', 'JCR', 'JCRA', 'JCRL', 'JCRLA',
-        'JCRLMC', 'JCRREV', 'JCRMC', 'JCRRV', 'JURY REF', 'JURYREF', 'LAA', 'LPA', 'MA', 'MAC', 'MACA',
-        'MACASL', 'MATA', 'MATREF', 'MFA', 'MISS CASE', 'MJC', 'MSA', 'OA', 'OCRMC', 'OJC', 'OJC(PIL)',
-        'OR. CR. MISC. (DB)', 'OS', 'OTAPL', 'OTC', 'OTR', 'PCA', 'RFA', 'RPFAM', 'RSA', 'RVWPET',
-        'RVWPET(RP)', 'RVWPET(RPB)', 'RVWPET(RPC)', 'SA', 'SAO', 'SCA', 'SER CRMC', 'SJC', 'SL', 'SM',
-        'SM CRMC', 'SMCRMC', 'SMCRRE', 'SMCRREV', 'SMOCRMC', 'SMTRPCRL', 'SOMOTOCRREV', 'SUO MOTU CONTC',
-        'SOUMOTU', 'SOUMOTU(PIL)', 'SPA', 'SPJC', 'STREV', 'SUO CRMC', 'SUOMOTU', 'SUOMOTU CONTR',
-        'SUOMOTU CR', 'SUO MOTUCRLREV', 'SUO MOTU CRMC', 'SUO MOTU CRREV', 'SUOMOTUCRREV', 'SUO MOTU OCRMC',
-        'SUOMOTURPCRL', 'TA', 'TAX', 'TAX CASES', 'TESTIMENTARY MISC CASE', 'TREV', 'TRP(C)', 'TRPCRL',
-        'WA', 'WP(C)', 'WPCRL', 'WPC(OA)', 'WPC(OAB)', 'WPC(OAC)', 'WPC(OAP)', 'WPC(OAPC)', 'WPC(OAPP)',
-        'WPC(OAS)', 'WPC(OCA)', 'WP(C) PIL', 'WPC(T)', 'WPC(TA)', 'WPC(TAC)', 'WTA'
+        '0JC', '1990', 'A D', 'ABLAPL', 'AD', 'ADMLS', 'AHO', 'ARBA',
+        'ARBA(ICA)', 'ARBITRATION APPEAL', 'ARBP', 'ARBP(ICA)', 'AS', 'BKGP', 'BLAPL', 'CA',
+        'CEREF', 'CIVIL', 'CIVIL CRIMINAL APPEAL', 'CIVIL REFERENCE', 'CIVIL REVIEW', 'CIVIL REVISION', 'CMAPL', 'CMP',
+        'CMPA', 'CMPACT', 'CMPAT', 'CMPMC', 'CO', 'COA', 'COAPL', 'COCAS',
+        'COMP ACT', 'COMPAT', 'CONTAC', 'CONTAR', 'CONTC', 'CONTC (CP)', 'CONTC (CPC)', 'CONTC(CP)',
+        'CONTC(CPB)', 'CONTC(CPC)', 'CONTC(CPS)', 'CONTC(PC)', 'CONTR', 'COPET', 'CR', 'CRA',
+        'CRL', 'CRLA', 'CRLGA', 'CRLLP', 'CRLMA', 'CRLMC', 'CRLMP', 'CRLREF',
+        'CRLREV', 'CRLTR', 'CRMC', 'CRP', 'CRREF', 'CRREV', 'CS', 'CS(OS)',
+        'CUSREF', 'CVA', 'CVREF', 'CVREV', 'CVRVW', 'DREF', 'DSREF', 'EC',
+        'EDA', 'EDR', 'ELA', 'ELPET', 'EP', 'EXFA', 'EXOS', 'EXP',
+        'EXSA', 'FA', 'FA(OS)', 'FAO', 'FAOSL', 'GA', 'GCRA', 'GCRLA',
+        'GTA', 'GTR', 'GUAP', 'IA', 'INSA', 'INSREF', 'INTEST', 'IP(M)',
+        'IPAPL', 'ITA', 'ITR', 'JAIL CRMC', 'JCR', 'JCRA', 'JCRL', 'JCRLA',
+        'JCRLMC', 'JCRLRV', 'JCRMC', 'JCRREV', 'JCRRV', 'JURY REF', 'JURYREF', 'LAA',
+        'LAREF', 'LPA', 'MA', 'MAC', 'MACA', 'MACASL', 'MATA', 'MATCAS',
+        'MATREF', 'MFA', 'MISS CASE', 'MJC', 'MREF', 'MSA', 'MSREF', 'NM',
+        'OA', 'OCRMC', 'OJC', 'OJC(PIL)', 'OR. CR. MISC. (DB)', 'OREF', 'OS', 'OTAPL',
+        'OTC', 'OTR', 'OVTA', 'PCA', 'RCC', 'RCFA', 'RCREV', 'RCSA',
+        'RFA', 'RMC', 'RPFAM', 'RSA', 'RVWPET', 'RVWPET(RP)', 'RVWPET(RPB)', 'RVWPET(RPC)',
+        'RVWPET(RPS)', 'SA', 'SAO', 'SCA', 'SCLP', 'SER CRMC', 'SJC', 'SL',
+        'SM', 'SM CRMC', 'SMCRMC', 'SMCRRE', 'SMCRREV', 'SMOCRMC', 'SMTRPCRL', 'SOMOTOCRREV',
+        'SOUMOTU', 'SOUMOTU(PIL)', 'SPA', 'SPJC', 'STAPL', 'STREF', 'STREV', 'SUO CRMC',
+        'SUO MOTU CONTC', 'SUO MOTU CRMC', 'SUO MOTU CRREV', 'SUO MOTU OCRMC', 'SUO MOTUCRLREV', 'SUOMOTU', 'SUOMOTU CONTR', 'SUOMOTU CR',
+        'SUOMOTUCRREV', 'SUOMOTURPCRL', 'TA', 'TAX', 'TAX CASES', 'TEST', 'TESTIMENTARY MISC CASE', 'TMC',
+        'TREV', 'TRP(C)', 'TRPCRL', 'WA', 'WP(C)', 'WP(C) PIL', 'WPC(OA)', 'WPC(OAB)',
+        'WPC(OAC)', 'WPC(OAP)', 'WPC(OAPB)', 'WPC(OAPC)', 'WPC(OAPP)', 'WPC(OAPPB)', 'WPC(OAPPC)', 'WPC(OAPPS)',
+        'WPC(OAPS)', 'WPC(OAS)', 'WPC(OCA)', 'WPC(T)', 'WPC(TA)', 'WPC(TAB)', 'WPC(TAC)', 'WPC(TAS)',
+        'WPCRL', 'WTA', 'WTR',
     }
 
     c_type = str(getattr(case_obj, 'case_type', '') or '').strip()
@@ -700,26 +711,40 @@ def generate_cover_and_index_pdf(case_obj, document_summary_list):
     else:
         case_type = 'W.P.(C)'
 
-    is_reg = bool(getattr(case_obj, 'is_registered', False))
+    filing_stage = str(getattr(case_obj, 'filing_stage', '') or '').strip().lower()
+    is_reg = bool(getattr(case_obj, 'is_registered', False)) or filing_stage == 'registered'
+    reg_case_no = str(getattr(case_obj, 'registered_case_no', '') or '').strip()
     reg_num = str(getattr(case_obj, 'registration_number', '') or '').strip()
+    case_no = str(getattr(case_obj, 'case_no', '') or '').strip()
+    case_year = str(getattr(case_obj, 'case_year', '') or '').strip()
+    unreg_no = str(getattr(case_obj, 'unregistered_no', '') or '').strip()
+    adv_ref = str(getattr(case_obj, 'advocate_ref_no', '') or getattr(case_obj, 'case_number', '') or '').strip()
+
+    if not case_year:
+        case_year = str(case_obj.filing_date.year) if getattr(case_obj, 'filing_date', None) else str(timezone.now().year)
+
     if reg_num.upper().startswith('D_'):
-        # D_... denotes an internal/unregistered diary code, not a formal court registration
         is_reg = False
 
-    filing_year = str(case_obj.filing_date.year) if getattr(case_obj, 'filing_date', None) else str(timezone.now().year)
-
-    if is_reg and reg_num:
-        reg_upper = reg_num.upper()
+    if is_reg and (reg_case_no or reg_num or case_no):
+        active_reg = reg_case_no or reg_num or case_no
+        reg_upper = active_reg.upper()
         if case_type.upper() in reg_upper:
             # Full case string e.g. "BLAPL No. 9999 of 2026" or "BLAPL 9999/2026"
-            case_no_str = f"<u>{reg_num}</u>"
-        elif f"of {filing_year}" in reg_num.lower() or f"/{filing_year}" in reg_num:
-            case_no_str = f"<u>{case_type} No. {reg_num}</u>"
+            case_no_str = f"<u>{active_reg}</u>"
+        elif f"of {case_year}" in active_reg.lower() or f"/{case_year}" in active_reg:
+            case_no_str = f"<u>{case_type} No. {active_reg}</u>"
         else:
-            case_no_str = f"<u>{case_type} No. {reg_num} of {filing_year}</u>"
+            case_no_str = f"<u>{case_type} No. {active_reg} of {case_year}</u>"
+    elif filing_stage == 'checking' or (unreg_no and not is_reg):
+        active_diary = unreg_no or reg_num
+        if case_type.upper() in active_diary.upper() or active_diary.upper().startswith('D_'):
+            case_no_str = f"<u>{active_diary}</u>"
+        else:
+            case_no_str = f"<u>{case_type} ({active_diary}) of {case_year}</u>"
     else:
-        # Unregistered or no court registration number: show blank underline
-        case_no_str = f"<u>{case_type} No. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; of {filing_year}</u>"
+        # Unregistered or filing temp: show blank underline for formal registration
+        case_no_str = f"<u>{case_type} No. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; of {case_year}</u>"
     elements.append(Paragraph(case_no_str, case_no_style))
 
     # 3. Cause Title (Petitioner Vrs. Opposite Parties)
@@ -1356,6 +1381,112 @@ def migrate_draft_versions_background(case_id, page_mapping, page_mapping_id, ol
     t.start()
 
 
+def parse_bookmark_group(raw_bg):
+    """
+    Parses bookmark_group into parent_key and style flags (bold, italic, underline).
+    Format e.g.: parent:<doc_id>#style:bold,underline or INDEX#style:bold or NONE
+    """
+    raw = str(raw_bg or '').strip()
+    style_part = ''
+    parent_part = raw
+    if '#style:' in raw:
+        parent_part, style_part = raw.split('#style:', 1)
+    elif '#s:' in raw:
+        parent_part, style_part = raw.split('#s:', 1)
+
+    parent_part = parent_part.strip()
+    styles = [s.strip().lower() for s in style_part.split(',') if s.strip()]
+    is_bold = 'bold' in styles or 'b' in styles
+    is_italic = 'italic' in styles or 'i' in styles
+    is_underline = 'underline' in styles or 'u' in styles
+
+    if not parent_part or parent_part.lower() in ('none', 'no_group', 'ungrouped', 'root', 'no_subbookmark', '__none__', 'direct', 'general filings'):
+        parent_key = None
+    elif parent_part.startswith('📅') or parent_part.lower().startswith('date:'):
+        parent_key = None
+    elif parent_part.lower() in ('index', 'table of contents', 'case overview', 'overview'):
+        parent_key = 'INDEX'
+    elif parent_part.startswith('parent:'):
+        parent_key = parent_part[7:].strip()
+    else:
+        parent_key = parent_part
+
+    return parent_key, is_bold, is_italic, is_underline
+
+
+def filing_bookmark_order(items):
+    """Yield physical sequence, filing item and resolved parent in PDF outline insertion order."""
+    aliases = {'index': 'INDEX', 'case overview': 'INDEX', 'table of contents': 'INDEX'}
+    pending = list(enumerate(items, 1))
+    first_pass = True
+    while pending:
+        deferred = []
+        for index, item in pending:
+            key, *_ = parse_bookmark_group(item.get('bookmark_group'))
+            parent_id = aliases.get(key.lower()) if key else None
+            if key and not parent_id:
+                if not first_pass:
+                    parent_id = next((v for k, v in aliases.items() if key.lower() in k), None)
+                if not parent_id:
+                    deferred.append((index, item))
+                    continue
+            item_id = str(item['id'])
+            aliases[item_id.lower()] = item_id
+            title = (item.get('title') or '').strip().lower()
+            if title:
+                aliases[title] = item_id
+            yield index, item, parent_id
+        if not first_pass and len(deferred) == len(pending):
+            # Broken legacy references and cycles appear at the top level.
+            for index, item in deferred:
+                yield index, item, None
+            break
+        first_pass = False
+        pending = deferred
+
+
+def filing_page_order(items):
+    """Lay out each bookmark's pages, then its complete subtree, in sidebar order."""
+    children = {}
+    for _, item, parent_id in filing_bookmark_order(items):
+        item['bookmark_parent_id'] = parent_id
+        children.setdefault(parent_id, []).append(item)
+
+    # INDEX is the first (cover) bookmark and can itself have children.
+    pending = list(reversed(children.get('INDEX', []) + children.get(None, [])))
+    ordered = []
+    while pending:
+        item = pending.pop()
+        ordered.append(item)
+        pending.extend(reversed(children.get(str(item['id']), [])))
+    return ordered
+
+
+def encode_bookmark_group(parent_key, is_bold=False, is_italic=False, is_underline=False):
+    """
+    Encodes parent_key and style flags into bookmark_group string.
+    """
+    p = str(parent_key or '').strip()
+    if not p or p.lower() in ('none', 'root', '__none__', ''):
+        p = 'NONE'
+    elif p.lower() in ('index', 'table of contents', 'overview'):
+        p = 'INDEX'
+    elif not p.startswith('parent:'):
+        p = f"parent:{p}"
+
+    styles = []
+    if is_bold:
+        styles.append('bold')
+    if is_italic:
+        styles.append('italic')
+    if is_underline:
+        styles.append('underline')
+
+    if styles:
+        return f"{p}#style:{','.join(styles)}"
+    return p
+
+
 def generate_merged_case_filing_pdf(case_id, user=None):
     """
     Main Compilation Function (Thread-Safe):
@@ -1391,7 +1522,7 @@ def _generate_merged_case_filing_pdf_locked(case_id, user=None):
     
     # 1. Fetch Filled Court Forms (exclude drafts - only finalized forms are merged into Master Pack)
     filled_forms = FilledCourtForm.objects.filter(
-        case_id=case_id
+        case_id=case_id, is_in_filing_pack=True
     ).exclude(
         status='draft'
     ).order_by('created_at')
@@ -1528,6 +1659,8 @@ def _generate_merged_case_filing_pdf_locked(case_id, user=None):
         # Default order: Court Forms first, then Evidence Documents
         summary_list = court_form_entries + document_entries
 
+    summary_list = filing_page_order(summary_list)
+
     # Dynamic 2-Pass Cover & Table of Contents Calculation:
     # Pass 1: Estimate cover page count based on items
     total_items = len(summary_list)
@@ -1557,56 +1690,13 @@ def _generate_merged_case_filing_pdf_locked(case_id, user=None):
     # Enable automatic Bookmarks/Outlines panel opening in all PDF viewers
     writer.page_mode = "/UseOutlines"
     
-    # 1. Append Cover Page & Table of Contents
+    # 1. Append Cover Page & Table of Contents (INDEX)
     cover_reader = PdfReader(io.BytesIO(cover_pdf_bytes))
     writer.append(cover_reader, import_outline=False)
-    writer.add_outline_item("📑 Case Overview & Table of Contents", writer.pages[0])
+    index_outline = writer.add_outline_item("INDEX", writer.pages[0], is_open=True)
 
-    # 2. Append All Items in Custom Sorted Sequence with Outlines & Date Sub-Bookmarks
-    def get_item_date_bookmark_group(item):
-        import re
-        from datetime import datetime
-
-        bg = str(item.get('bookmark_group') or '').strip()
-        if bg:
-            if bg.lower() in ('none', 'no_group', 'ungrouped', 'root', 'no_subbookmark', '__none__', 'direct'):
-                return '__NONE__'
-            return bg if (bg.startswith('📅') or bg.startswith('📁') or bg.startswith('📂')) else f"📅 {bg}"
-
-        d_date = item.get('document_date')
-        if d_date:
-            try:
-                if isinstance(d_date, str):
-                    dt = datetime.strptime(d_date[:10], '%Y-%m-%d')
-                    return f"📅 Date: {dt.strftime('%d/%m/%Y')}"
-                elif hasattr(d_date, 'strftime'):
-                    return f"📅 Date: {d_date.strftime('%d/%m/%Y')}"
-            except Exception:
-                return f"📅 Date: {d_date}"
-
-        full_text = f"{item.get('title', '')} {item.get('annexure', '')}"
-        m = re.search(r'(?:dated|date|dt\.?)\s*[:\-]?\s*(\d{1,2}[\.\/\-]\d{1,2}[\.\/\-]\d{2,4})', full_text, re.IGNORECASE)
-        if m:
-            raw_d = m.group(1).replace('-', '/').replace('.', '/')
-            return f"📅 Date: {raw_d}"
-
-        raw_date = item.get('date') or ''
-        if raw_date and raw_date != 'N/A':
-            try:
-                dt = datetime.strptime(raw_date[:10], '%Y-%m-%d')
-                return f"📅 Date: {dt.strftime('%d/%m/%Y')}"
-            except Exception:
-                return f"📅 Date: {raw_date}"
-
-        return "📅 General Filings"
-
-    filing_parent = writer.add_outline_item(
-        "📁 Case Filings & Evidence Pack", 
-        writer.pages[1] if len(writer.pages) > 1 else writer.pages[0],
-        is_open=True
-    )
-
-    def format_bookmark_title(idx, badge_icon, title, annexure, start_page):
+    # 2. Append All Items and Build Document-to-Document Bookmark Tree (No artificial folders)
+    def format_bookmark_title(idx, title, annexure):
         import re
         t_str = str(title or '').strip()
         a_str = str(annexure or '').strip()
@@ -1620,62 +1710,35 @@ def _generate_merged_case_filing_pdf_locked(case_id, user=None):
         # Clean any redundant "[Annexure ...]" or "Annexure: ..." if accidentally embedded
         clean_annex = re.sub(r'^(?:\[\s*annexure\s*:?\s*|annexure\s*:?\s*)', '', a_str, flags=re.IGNORECASE).rstrip(']').strip()
 
-        # Description of document shows 1st with no bracket; then in bracket shows the annexure what is written for that document
         if clean_annex:
             content = f"{t_str} [{clean_annex}]"
         else:
             content = t_str
 
-        return f"{idx}. {badge_icon} {content} (Page {start_page + 1})"
+        # If already starts with a number like "1.", don't duplicate
+        if re.match(r'^\d+\.', content):
+            return content
+        return f"{idx}. {content}"
 
-    group_parents = {}
-
-    def get_or_create_bookmark_parent(group_title, page_idx):
-        if not group_title or group_title == '__NONE__':
-            return filing_parent
-
-        # Split by '/' or ' > ' to handle nested sub-bookmarks e.g. "new case date / Pleadings"
-        raw_segments = [s.strip() for s in re.split(r'\s*[\/>]\s*', group_title) if s.strip()]
-        if not raw_segments:
-            return filing_parent
-
-        current_parent = filing_parent
-        accumulated_path = ''
-        for depth, seg in enumerate(raw_segments):
-            accumulated_path = f"{accumulated_path} / {seg}" if accumulated_path else seg
-            if accumulated_path not in group_parents:
-                clean_title = seg.replace('📅', '').replace('📁', '').replace('📂', '').strip()
-                display_title = seg
-                if not any(display_title.startswith(em) for em in ('📅', '📁', '📂')):
-                    if depth == 0 and any(kw in clean_title.lower() for kw in ('date', '202', '201', 'hearing')):
-                        display_title = f"📅 {clean_title}"
-                    else:
-                        display_title = f"📁 {clean_title}"
-
-                group_parents[accumulated_path] = writer.add_outline_item(
-                    display_title,
-                    writer.pages[page_idx],
-                    parent=current_parent,
-                    is_open=True
-                )
-            current_parent = group_parents[accumulated_path]
-        return current_parent
-
-    for idx, item in enumerate(summary_list, 1):
+    # Append all item PDFs first to establish final physical page indices
+    for item in summary_list:
         try:
             reader = PdfReader(io.BytesIO(item['pdf_bytes']))
-            start_page = len(writer.pages)
-            # import_outline=False prevents rogue sub-PDF bookmarks from polluting master outline
+            item['actual_start_page'] = len(writer.pages)
             writer.append(reader, import_outline=False)
-            
-            group_title = get_item_date_bookmark_group(item)
-            target_parent = get_or_create_bookmark_parent(group_title, start_page)
-                
-            badge_icon = "🏛️" if item['format'] == 'FORM' else ("🖼️" if item['format'] == 'PHOTO' else "📄")
-            bookmark_title = format_bookmark_title(idx, badge_icon, item.get('title'), item.get('annexure'), start_page)
-            writer.add_outline_item(bookmark_title, writer.pages[start_page], parent=target_parent)
         except Exception as e:
-            print(f"Error appending item {item['title']}: {e}")
+            print(f"Error appending item {item.get('title')}: {e}")
+            item['actual_start_page'] = max(0, len(writer.pages) - 1)
+
+    outlines = {'INDEX': index_outline}
+    for idx, item in enumerate(summary_list, 1):
+        _, bold, italic, _ = parse_bookmark_group(item.get('bookmark_group'))
+        page = min(item['actual_start_page'], len(writer.pages) - 1)
+        title = format_bookmark_title(idx, item.get('title'), item.get('annexure'))
+        outlines[str(item['id'])] = writer.add_outline_item(
+            title, writer.pages[page], parent=outlines.get(item['bookmark_parent_id']),
+            is_open=True, bold=bold, italic=italic,
+        )
 
     # 4. Stamp Running Continuous Page Numbers on ALL pages (Page X of Total)
     total_compiled_pages = len(writer.pages)

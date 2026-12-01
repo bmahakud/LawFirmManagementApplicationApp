@@ -112,7 +112,7 @@ export default function BranchSettingsPage({ params }: { params: Promise<{ branc
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center p-20 bg-white rounded-xl border border-gray-200 shadow-sm">
+      <div className="flex flex-col items-center justify-center p-20 workspace-card">
         <Loader2 className="h-8 w-8 animate-spin text-[#984c1f]" />
         <p className="mt-4 text-sm text-gray-400 font-medium tracking-wide">Loading settings...</p>
       </div>
@@ -131,8 +131,8 @@ export default function BranchSettingsPage({ params }: { params: Promise<{ branc
   });
 
   return (
-    <div className="space-y-6">
-      <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex justify-between items-center">
+    <div className="workspace-stack">
+      <div className="flex justify-between items-center workspace-panel">
         <div>
           <h2 className="text-xl font-extrabold text-gray-900 tracking-tight">Branch Settings</h2>
           <p className="text-xs text-gray-500 mt-1 font-medium">Update contact information, location, and operational status.</p>
@@ -154,7 +154,7 @@ export default function BranchSettingsPage({ params }: { params: Promise<{ branc
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="md:col-span-2 space-y-6">
-          <div className="bg-white p-8 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="workspace-panel">
             <h3 className="text-sm font-bold text-gray-900 mb-6 flex items-center gap-2 uppercase tracking-wider">
               Primary Identification
             </h3>
@@ -193,7 +193,7 @@ export default function BranchSettingsPage({ params }: { params: Promise<{ branc
             </div>
           </div>
 
-          <div className="bg-white p-8 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="workspace-panel">
             <h3 className="text-sm font-bold text-gray-900 mb-6 flex items-center gap-2 uppercase tracking-wider">
               Location & Logistics
             </h3>
@@ -232,7 +232,7 @@ export default function BranchSettingsPage({ params }: { params: Promise<{ branc
         </div>
 
         <div className="space-y-6">
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="workspace-panel">
             <h3 className="text-sm font-bold text-gray-900 mb-4">Availability</h3>
             <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-100">
               <div>
@@ -253,7 +253,7 @@ export default function BranchSettingsPage({ params }: { params: Promise<{ branc
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm space-y-3">
+          <div className="space-y-3 workspace-panel">
              <button 
                type="submit" 
                disabled={saving || !hasChanges}

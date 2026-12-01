@@ -115,8 +115,8 @@ export default function ExpensesPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-[#fafafa] p-4 md:p-6 lg:p-4 font-sans relative overflow-hidden">
-      <div className="w-full max-w-[1600px] mx-auto space-y-6 pb-10">
+    <div className="relative min-w-0 overflow-hidden font-sans">
+      <div className="w-full space-y-6 pb-10">
 
         {/* Header Actions & Summary */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-2">
@@ -138,7 +138,7 @@ export default function ExpensesPage() {
         </div>
 
         {/* Expenses Tracking Table */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div className="overflow-hidden flex flex-col workspace-card">
           {/* Actions Toolbar */}
           <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50/50">
             <div className="relative w-full sm:w-72">

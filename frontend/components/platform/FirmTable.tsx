@@ -120,7 +120,7 @@ export default function FirmTable() {
 
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-16 flex flex-col items-center justify-center gap-3">
+      <div className="p-16 flex flex-col items-center justify-center gap-3 workspace-card">
         <Loader2 className="w-8 h-8 text-[#0e2340] animate-spin" />
         <p className="text-sm text-gray-400 font-medium">Loading firms…</p>
       </div>
@@ -136,7 +136,7 @@ export default function FirmTable() {
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col w-full">
+    <div className="overflow-hidden flex flex-col w-full workspace-card">
       {/* Control / Filter Bar */}
       <div className="p-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-3 bg-slate-50/50">
         <div>

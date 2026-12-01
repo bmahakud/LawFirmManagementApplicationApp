@@ -151,10 +151,10 @@ export default function ClientDashboard() {
   ];
 
   return (
-    <div className="space-y-6 max-w-6xl">
+    <div className="workspace-stack">
 
       {/* ── WELCOME HEADER ── */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm px-6 py-5 flex items-center justify-between">
+      <div className="px-6 py-5 flex items-center justify-between workspace-card">
         <div className="flex items-center gap-4">
           <div
             className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold text-lg shrink-0"
@@ -190,7 +190,7 @@ export default function ClientDashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {stats.map((s, i) => (
           <Link key={i} href={s.href} className="group block">
-            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 hover:border-gray-200 hover:shadow-md transition-all">
+            <div className="hover:border-gray-200 hover:shadow-md transition-all workspace-panel">
               <div className={`w-10 h-10 rounded-xl ${s.lightBg} flex items-center justify-center mb-4 group-hover:scale-110 transition-transform`}>
                 <s.icon className={`w-5 h-5 ${s.textColor}`} />
               </div>
@@ -205,7 +205,7 @@ export default function ClientDashboard() {
 
       {/* ── CASE TIMELINE / UPDATES ── */}
       {/* ── CASE UPDATES ── */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="overflow-hidden workspace-card">
         <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
           <h2 className="text-sm font-bold text-gray-900">Recent Case Activity</h2>
           <Link href="/client/cases" className="text-xs font-bold text-indigo-600 hover:text-indigo-700 transition-colors">
@@ -255,7 +255,7 @@ export default function ClientDashboard() {
       </div>
 
       {/* ── QUICK ACTIONS ── */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="overflow-hidden workspace-card">
         <div className="px-6 py-4 border-b border-gray-50">
           <h2 className="text-sm font-bold text-gray-900">Quick Access</h2>
           <p className="text-xs text-gray-400 mt-0.5">Jump to any section of your portal</p>

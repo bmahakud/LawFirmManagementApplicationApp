@@ -166,7 +166,7 @@ export default function JoinLinksPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -184,7 +184,7 @@ export default function JoinLinksPage() {
 
       {/* Links Grid */}
       {links.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-12 text-center">
+        <div className="p-12 text-center workspace-card">
           <Link2 className="w-12 h-12 text-gray-300 mx-auto mb-4" />
           <p className="text-gray-500">No join links created yet</p>
           <button
@@ -199,7 +199,7 @@ export default function JoinLinksPage() {
           {links.map((link) => (
             <div
               key={link.id}
-              className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 hover:shadow-md transition-shadow"
+              className="hover:shadow-md transition-shadow workspace-panel"
             >
               <div className="flex items-start justify-between mb-4">
                 <div className="flex items-center gap-3">

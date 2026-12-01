@@ -141,7 +141,7 @@ export default function PlatformOwnerSubscriptionsPage() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
+      <div className="flex flex-col items-center justify-center min-h-[60vh] workspace-stack">
         <Loader2 className="w-10 h-10 animate-spin text-blue-600" />
         <p className="text-sm font-bold text-gray-400 uppercase tracking-widest animate-pulse">Loading Subscriptions...</p>
       </div>
@@ -150,7 +150,7 @@ export default function PlatformOwnerSubscriptionsPage() {
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-[#fafafa] font-sans pb-10">
-      <div className="w-full max-w-[1600px] mx-auto space-y-6">
+      <div className="w-full space-y-6">
 
         {/* Tab Toggle */}
         <div className="flex items-center gap-2 pt-2">
@@ -186,7 +186,7 @@ export default function PlatformOwnerSubscriptionsPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="overflow-hidden workspace-card">
               <table className="w-full text-left">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200">
@@ -264,6 +264,7 @@ export default function PlatformOwnerSubscriptionsPage() {
                 return (
                   <motion.div
                     key={plan.id || idx}
+                    data-ui-tone={isPremium ? "inverse" : undefined}
                     initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.08 }}
                     className={`relative rounded-2xl p-7 flex flex-col ${isPremium ? 'bg-gradient-to-b from-[#0f172a] to-[#1e293b] text-white' : 'bg-white border border-slate-100 shadow-sm'} ${!plan.is_active ? 'grayscale opacity-75' : ''}`}
                   >

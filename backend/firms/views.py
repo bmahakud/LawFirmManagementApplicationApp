@@ -157,8 +157,8 @@ class DashboardViewSet(viewsets.ViewSet):
                 'subscription_type', 'is_active', 'created_at'
             )),
             'recent_activity': list(AuditLog.objects.filter(
-                user__firm__in=firms_qs
-            )[:10].values('action', 'description', 'created_at', 'user__email'))
+                firm__in=firms_qs
+            ).exclude(action__startswith='api_')[:10].values('action', 'description', 'created_at', 'user__email'))
         }
 
     def get_super_admin_stats(self, user, firm):
@@ -243,7 +243,7 @@ class DashboardViewSet(viewsets.ViewSet):
                 'phone_number', 'email', 'is_active'
             )),
             'recent_activity': list(AuditLog.objects.filter(
-                user__firm=firm
+                firm=firm
             )[:10].values('action', 'description', 'created_at', 'user__email'))
         }
     
@@ -361,8 +361,8 @@ class DashboardViewSet(viewsets.ViewSet):
             },
             'branch_info': branch_info,
             'recent_activity': list(AuditLog.objects.filter(
-                user__firm=firm
-            )[:10].values('action', 'description', 'created_at', 'user__email'))
+                firm=firm
+            ).exclude(action__startswith='api_')[:10].values('action', 'description', 'created_at', 'user__email'))
         }
     
     def get_advocate_stats(self, user, firm):

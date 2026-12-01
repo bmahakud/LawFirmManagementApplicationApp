@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Briefcase, Gavel, User, Users, Store, AlertCircle, Loader2, CheckCircle2, FileText, ChevronDown, Save, X, Hash, MapPin, Layers, Building2, Check, Scale, FileCheck, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Briefcase, Gavel, User, Users, Store, AlertCircle, Loader2, CheckCircle2, FileText, ChevronDown, Save, X, Hash, MapPin, Layers, Building2, Check, Scale, FileCheck, ChevronLeft, ChevronRight, Clock, ArrowRight, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
+import { getDirectoryForCategory, withCaseDirectory } from '@/lib/caseWorkspace';
 import { Panel, classNames } from './ui';
 import CaseTypeSelect from './CaseTypeSelect';
 
@@ -39,14 +40,15 @@ function sanitizeDecimalInput(value: string): string {
 const MANDATORY_FIELDS = {
   case_title: true,
   case_type: true,
+  advocate_ref_no: true,
   client: true,
   assigned_advocate: true,
   branch: false, // optional for solo advocates
 };
 
 const STEPS = [
+  { id: 'identity', title: 'Matter', description: 'Type & Numbers', icon: Scale },
   { id: 'court', title: 'Court', description: 'Jurisdiction', icon: Building2 },
-  { id: 'identity', title: 'Identity', description: 'Legal Classification', icon: Scale },
   { id: 'assignments', title: 'Personnel', description: 'Branch & Staff', icon: Users },
   { id: 'economics', title: 'Finalize', description: 'Financials & Docs', icon: FileCheck },
 ];
@@ -69,10 +71,17 @@ export default function CaseAddForm({
   const [currentStep, setCurrentStep] = useState(0);
 
   // -- State --
+  const currentYear = new Date().getFullYear().toString();
   const [form, setForm] = useState({
     case_title: '',
     case_number: '',
-    is_registered: true,
+    advocate_ref_no: '',
+    unregistered_no: '',
+    registered_case_no: '',
+    case_no: '',
+    case_year: currentYear,
+    filing_stage: 'filing' as 'filing' | 'checking' | 'registered',
+    is_registered: false,
     registration_number: '',
     case_type: '',
     category: targetCategory,
@@ -208,7 +217,6 @@ export default function CaseAddForm({
 
         // Auto-select branch
         if (!form.branch && branchOptions.length > 0) {
-          // 1. Check if user has an assigned branch in their details
           const userBranchId = currentUser?.branch_id || 
                              currentUser?.branch ||
                              currentUser?.branch_uuid ||
@@ -220,9 +228,7 @@ export default function CaseAddForm({
             if (match) {
               setForm(p => ({ ...p, branch: match.value }));
             }
-          } 
-          // 2. Fallback: Auto-select if only one branch exists
-          else if (branchOptions.length === 1) {
+          } else if (branchOptions.length === 1) {
             setForm(p => ({ ...p, branch: branchOptions[0].value }));
           }
         }
@@ -233,7 +239,6 @@ export default function CaseAddForm({
         setFetchingData(false);
       }
     };
-    // Wait until we know if user is advocate
     if (currentUser !== null) fetchData();
   }, [currentUser, isAdvocate]);
 
@@ -253,15 +258,20 @@ export default function CaseAddForm({
     const newErrors: Record<string, string[]> = {};
     const missing: string[] = [];
 
-    if (currentStep === 1) {
-      if (!form.case_title) {
-        newErrors.case_title = ["Case Title is required."];
-        missing.push("Case Title");
-        hasError = true;
-      }
+    if (currentStep === 0) {
       if (!form.case_type) {
         newErrors.case_type = ["Case Type is required."];
         missing.push("Case Type");
+        hasError = true;
+      }
+      if (!form.case_title?.trim()) {
+        newErrors.case_title = ["Remarks (Case Title) is required."];
+        missing.push("Remarks (Case Title)");
+        hasError = true;
+      }
+      if (!form.advocate_ref_no?.trim() && !form.case_number?.trim()) {
+        newErrors.advocate_ref_no = ["Advocate Case Ref No is required."];
+        missing.push("Advocate Case Ref No");
         hasError = true;
       }
     } else if (currentStep === 2) {
@@ -275,7 +285,6 @@ export default function CaseAddForm({
         missing.push("Assigned Advocate");
         hasError = true;
       }
-      // Branch is only required for firm advocates (who have branches)
       if (!isAdvocate && !form.branch && options.branches.length > 0) {
         newErrors.branch = ["Branch is required."];
         missing.push("Branch");
@@ -309,17 +318,39 @@ export default function CaseAddForm({
 
     try {
       const optionalStringFields = [
-        'court_name', 'description', 'opposing_counsel',
-        'respondent_name', 'case_number', 'registration_number', 'court_no', 'judge_name',
+        'court_name', 'opposing_counsel',
+        'respondent_name', 'registration_number', 'court_no', 'judge_name',
         'district', 'state', 'representing', 'cnr_number', 'case_summary',
         'payment_terms', 'loe_notes', 'petitioner_name', 'next_hearing_date',
-        'assigned_paralegal',
+        'assigned_paralegal', 'advocate_ref_no', 'unregistered_no', 'registered_case_no', 'case_no', 'case_year',
       ];
       const payload: Record<string, any> = { ...form };
 
       optionalStringFields.forEach((field) => {
         if (payload[field] === '') payload[field] = null;
       });
+
+      // Ensure description is an optional string (never null)
+      payload.description = payload.description || payload.case_summary || '';
+
+      // Synchronize 3 numbers
+      if (!payload.advocate_ref_no && payload.case_number) {
+        payload.advocate_ref_no = payload.case_number;
+      }
+      if (!payload.case_number && payload.advocate_ref_no) {
+        payload.case_number = payload.advocate_ref_no;
+      }
+
+      // Newly created cases ALWAYS start at Stage 1: When Filing (Advocate Ref No)
+      payload.filing_stage = 'filing';
+      payload.is_registered = false;
+      payload.unregistered_no = null;
+      payload.registered_case_no = null;
+      payload.registration_number = null;
+      payload.advocate_ref_no = (form.advocate_ref_no || form.case_number || '').trim();
+      payload.case_number = payload.advocate_ref_no;
+      payload.case_no = payload.advocate_ref_no;
+      payload.case_year = (form.case_year || currentYear).trim();
 
       if (payload.estimated_value === '' || payload.estimated_value === null) {
         payload.estimated_value = null;
@@ -364,9 +395,9 @@ export default function CaseAddForm({
           const formatField = (key: string) => key.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
           const missingFields = errorKeys.map(formatField).join(', ');
 
-          if (errorKeys.some(k => ['court_name', 'filing_date', 'respondent_name'].includes(k))) {
+          if (errorKeys.some(k => ['case_title', 'case_type', 'case_number', 'advocate_ref_no', 'unregistered_no', 'registered_case_no', 'case_no', 'case_year', 'filing_stage', 'category'].includes(k))) {
             setCurrentStep(0);
-          } else if (errorKeys.some(k => ['case_title', 'case_type', 'case_number', 'category'].includes(k))) {
+          } else if (errorKeys.some(k => ['court_name', 'filing_date', 'respondent_name'].includes(k))) {
             setCurrentStep(1);
           } else if (errorKeys.some(k => ['client', 'assigned_advocate', 'branch'].includes(k))) {
             setCurrentStep(2);
@@ -380,8 +411,10 @@ export default function CaseAddForm({
 
       setSuccess(true);
       setTimeout(() => {
-        // Redirect to the detail page of the newly created case
-        router.push(`${redirectBase}/${data.id || data.uuid}`);
+        const directory = ['/advocate/cases', '/super-admin/cases'].includes(redirectBase)
+          ? getDirectoryForCategory(urlCategory)
+          : null;
+        router.push(withCaseDirectory(`${redirectBase}/${data.id || data.uuid}`, directory));
       }, 1500);
     } catch (err: any) {
       setError(err.message);
@@ -404,8 +437,8 @@ export default function CaseAddForm({
 
   if (fetchingData) {
     return (
-      <div className="flex flex-col items-center justify-center p-20 bg-white rounded-2xl border border-gray-100 shadow-sm">
-        <Loader2 className="h-10 w-10 animate-spin text-[#0e2340]" />
+      <div className="flex flex-col items-center justify-center p-20 workspace-card">
+        <Loader2 className="h-10 w-10 animate-spin text-[#0e2340] advocate:text-advocate-brand" />
         <p className="mt-4 text-sm font-semibold text-gray-500 tracking-wide">Initializing Case Form...</p>
       </div>
     );
@@ -419,65 +452,59 @@ export default function CaseAddForm({
   );
 
   const StepIndicator = () => (
-    <div className="mb-20">
-      <div className="flex items-center justify-between relative max-w-4xl mx-auto px-4">
-        {/* Progress Line */}
-        <div className="absolute top-1/2 left-0 w-full h-0.5 bg-gray-100 -translate-y-1/2 z-0" />
-        <div 
-          className="absolute top-1/2 left-0 h-0.5 bg-[#0e2340] -translate-y-1/2 z-0 transition-all duration-500" 
+    <div className="relative">
+      <div aria-hidden="true" className="absolute inset-x-[12.5%] top-[1.125rem] h-px bg-gray-200">
+        <div
+          className="h-full bg-[#0e2340] transition-[width] advocate:bg-advocate-brand"
           style={{ width: `${(currentStep / (STEPS.length - 1)) * 100}%` }}
         />
-
+      </div>
+      <ol className="relative grid grid-cols-4 gap-1">
         {STEPS.map((step, idx) => {
           const isActive = idx === currentStep;
           const isCompleted = idx < currentStep;
           const Icon = step.icon;
 
           return (
-            <div key={idx} className="relative z-10 flex flex-col items-center">
+            <li key={step.title} aria-current={isActive ? 'step' : undefined} className="min-w-0 text-center">
               <button
                 type="button"
+                aria-label={step.title}
                 disabled={!isCompleted && !isActive}
                 onClick={() => isCompleted && setCurrentStep(idx)}
                 className={classNames(
-                  "w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-300 border-2",
-                  isActive 
-                    ? "bg-[#0e2340] border-[#0e2340] text-white shadow-xl shadow-[#0e2340]/20 scale-110" 
-                    : isCompleted 
-                      ? "bg-white border-[#0e2340] text-[#0e2340]" 
-                      : "bg-white border-gray-100 text-gray-300"
+                  'mx-auto grid size-9 place-items-center rounded-lg border transition-colors',
+                  isActive
+                    ? 'border-[#0e2340] bg-[#0e2340] text-white advocate:border-advocate-brand advocate:bg-advocate-brand'
+                    : isCompleted
+                      ? 'border-[#0e2340] bg-white text-[#0e2340] advocate:border-advocate-brand advocate:text-advocate-brand'
+                      : 'border-gray-200 bg-white text-gray-500'
                 )}
               >
-                {isCompleted ? <Check className="w-5 h-5" /> : <Icon className="w-5 h-5" />}
+                {isCompleted ? <Check className="size-4" /> : <Icon className="size-4" />}
               </button>
-              <div className="absolute top-16 text-center w-32">
-                <p className={classNames(
-                  "text-[10px] font-bold uppercase tracking-widest transition-colors",
-                  isActive ? "text-[#0e2340]" : "text-gray-400"
-                )}>
-                  {step.title}
-                </p>
-                {isActive && (
-                  <motion.p initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} className="text-[9px] text-gray-400 mt-0.5 font-medium">
-                    {step.description}
-                  </motion.p>
-                )}
-              </div>
-            </div>
+              <p className={classNames(
+                'mt-1.5 break-words text-xs font-semibold leading-tight',
+                isActive ? 'text-[#0e2340] advocate:text-advocate-brand' : 'text-gray-500'
+              )}>
+                {step.title}
+              </p>
+              {isActive && <p className="mt-0.5 text-xs leading-tight text-gray-500">{step.description}</p>}
+            </li>
           );
         })}
-      </div>
+      </ol>
     </div>
   );
 
   const renderStepContent = () => {
     switch (currentStep) {
-      case 1:
+      case 0:
         return (
-          <motion.div key="step0" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-6">
-            <Panel title="Matter Identity" subtitle="Primary title and legal classification.">
-              <div className="space-y-5">
-                {/* Field 1: Case Type (Dropdown at Top) */}
+          <motion.div key="step-matter" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-6">
+            <Panel title="Matter Identity" subtitle="Primary legal classification, title remarks, and case reference.">
+              <div className="space-y-6">
+                {/* 1. Case Type Select */}
                 <CaseTypeSelect
                   required={MANDATORY_FIELDS.case_type}
                   value={form.case_type}
@@ -485,170 +512,113 @@ export default function CaseAddForm({
                   error={fieldErrors.case_type ? fieldErrors.case_type[0] : undefined}
                 />
 
-                {/* Field 2: Case Title */}
+                {/* 2. Remarks (Case Title) */}
                 <div className="flex flex-col gap-1.5">
-                  <FieldLabel required={MANDATORY_FIELDS.case_title}>Case Title</FieldLabel>
+                  <FieldLabel required={MANDATORY_FIELDS.case_title}>Remarks (Case Title)</FieldLabel>
                   <div className="relative group">
-                    <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-[#0e2340] transition-colors" />
+                    <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-[#0e2340] advocate:group-focus-within:text-advocate-brand transition-colors" />
                     <input
                       required
                       value={form.case_title}
                       onChange={e => set('case_title', e.target.value)}
-                      placeholder="e.g. IP Case - Emily Chen"
+                      placeholder="e.g. Property Dispute - Saroj Das vs State of Odisha"
                       className={classNames(
                         "h-11 w-full rounded-xl border pl-11 px-4 text-sm font-semibold text-gray-900 outline-none transition-all",
-                        fieldErrors.case_title ? "border-red-200 bg-red-50/50" : "border-gray-100 bg-gray-50/50 focus:bg-white focus:border-[#0e2340] focus:ring-4 focus:ring-[#0e2340]/5"
+                        fieldErrors.case_title ? "border-red-200 bg-red-50/50" : "border-gray-100 bg-gray-50/50 focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-[#0e2340]/5 advocate:focus:ring-advocate-brand/5"
                       )}
                     />
                   </div>
-                  {fieldErrors.case_title && <p className="text-[10px] text-red-500 font-bold ml-1">{fieldErrors.case_title[0]}</p>}
+                  {fieldErrors.case_title ? (
+                    <p className="text-[10px] text-red-500 font-bold ml-1">{fieldErrors.case_title[0]}</p>
+                  ) : (
+                    <p className="text-[11px] text-gray-400 pl-1">
+                      Enter general remarks or main title describing the matter.
+                    </p>
+                  )}
                 </div>
 
-                {/* Field 3: Advocate Internal Case Number */}
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between">
-                    <FieldLabel>Case Number</FieldLabel>
-                    <span className="text-[10px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200/60">
-                      Advocate / Matter Ref
-                    </span>
-                  </div>
-                  <div className="relative group">
-                    <Hash className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-[#0e2340] transition-colors" />
-                    <input
-                      value={form.case_number}
-                      onChange={e => {
-                        const val = e.target.value;
-                        setForm(prev => {
-                          const year = new Date().getFullYear();
-                          // If user is unregistered and hasn't manually customized diary no, auto-reflect base ref
-                          const isAutoDiary = !prev.is_registered && (!prev.registration_number || prev.registration_number.startsWith('D_'));
-                          return {
-                            ...prev,
-                            case_number: val,
-                            registration_number: isAutoDiary ? `D_${val.trim() || '101'}_${year}` : prev.registration_number
-                          };
-                        });
-                      }}
-                      placeholder="e.g. 2026-TS-67 or MURD999"
-                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-11 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] focus:ring-4 focus:ring-[#0e2340]/5 transition-all"
-                    />
-                  </div>
-                  <p className="text-[11px] text-gray-400 pl-1">
-                    Internal advocate matter / case number (shown in Assigned Matters list).
-                  </p>
-                </div>
-
-                {/* Field 2: Registration Status & Court / Diary No. (Completely Optional) */}
-                <div className="flex flex-col gap-3 p-4 bg-slate-50/80 rounded-2xl border border-slate-100">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <FieldLabel>Court Registration Status & Filing No.</FieldLabel>
-                      <p className="text-[11px] text-slate-500 mt-0.5">Completely optional at case creation — can be added or updated later.</p>
-                    </div>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/60 text-slate-600 uppercase tracking-wider">
-                      Optional
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setForm(prev => ({
-                          ...prev,
-                          is_registered: true,
-                          registration_number: prev.registration_number?.startsWith('D_') ? '' : prev.registration_number
-                        }));
-                      }}
-                      className={classNames(
-                        "h-10 rounded-xl px-3 text-xs font-bold transition-all flex items-center justify-center gap-2 border",
-                        form.is_registered
-                          ? "bg-[#0e2340] text-white border-[#0e2340] shadow-sm shadow-[#0e2340]/10"
-                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
-                      )}
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Registered Case
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const year = new Date().getFullYear();
-                        const baseRef = form.case_number?.trim() || '101';
-                        setForm(prev => ({
-                          ...prev,
-                          is_registered: false,
-                          registration_number: prev.registration_number && prev.registration_number.startsWith('D_')
-                            ? prev.registration_number
-                            : `D_${baseRef}_${year}`
-                        }));
-                      }}
-                      className={classNames(
-                        "h-10 rounded-xl px-3 text-xs font-bold transition-all flex items-center justify-center gap-2 border",
-                        !form.is_registered
-                          ? "bg-amber-600 text-white border-amber-600 shadow-sm shadow-amber-600/10"
-                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
-                      )}
-                    >
-                      <Hash className="w-3.5 h-3.5" />
-                      Unregistered (Diary)
-                    </button>
-                  </div>
-
-                  {/* Registration / Diary Number input */}
-                  <div className="flex flex-col gap-1.5 pt-1">
+                {/* 3. Advocate Case Ref No & Case Year (Side-by-side) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Advocate Case Ref No */}
+                  <div className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between">
-                      <FieldLabel>
-                        {form.is_registered ? 'Court Registration / Case No. (Optional)' : 'Diary / Unregistered No. (Auto D_ Prefix)'}
-                      </FieldLabel>
-                      {!form.is_registered && (
-                        <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/60">
-                          Prefix D_ applied (Editable)
-                        </span>
-                      )}
+                      <FieldLabel required={MANDATORY_FIELDS.advocate_ref_no}>Advocate Case Ref No</FieldLabel>
+                      <span className="text-[10px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200/60">
+                        Temp Filing Ref
+                      </span>
                     </div>
                     <div className="relative group">
-                      <FileText className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-[#0e2340] transition-colors" />
+                      <Hash className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-[#0e2340] advocate:group-focus-within:text-advocate-brand transition-colors" />
                       <input
-                        value={form.registration_number}
-                        onChange={e => setForm(prev => ({ ...prev, registration_number: e.target.value }))}
-                        placeholder={form.is_registered ? "e.g. WP/452/2026 or leave blank for now" : `D_${form.case_number?.trim() || '101'}_${new Date().getFullYear()}`}
-                        className="h-11 w-full rounded-xl border border-gray-100 bg-white pl-11 px-4 text-sm font-semibold text-gray-900 outline-none focus:border-[#0e2340] focus:ring-4 focus:ring-[#0e2340]/5 transition-all"
+                        required
+                        value={form.advocate_ref_no}
+                        onChange={e => {
+                          const val = e.target.value;
+                          setForm(prev => ({
+                            ...prev,
+                            advocate_ref_no: val,
+                            case_number: val,
+                            case_no: val,
+                          }));
+                        }}
+                        placeholder="e.g. 2023 or 2026-TS-67 or ADV/2026/832"
+                        className={classNames(
+                          "h-11 w-full rounded-xl border pl-11 px-4 text-sm font-semibold text-gray-900 outline-none transition-all",
+                          fieldErrors.advocate_ref_no ? "border-red-300 ring-2 ring-red-100" : "border-gray-100 bg-gray-50/50 focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-[#0e2340]/5 advocate:focus:ring-advocate-brand/5"
+                        )}
                       />
                     </div>
+                    {fieldErrors.advocate_ref_no ? (
+                      <p className="text-[10px] text-red-500 font-bold ml-1">{fieldErrors.advocate_ref_no[0]}</p>
+                    ) : (
+                      <p className="text-[11px] text-gray-400 pl-1">
+                        Advocate matter reference / case number during preparation and filing.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Case Year */}
+                  <div className="flex flex-col gap-1.5">
+                    <FieldLabel required>Case Year</FieldLabel>
+                    <input
+                      type="text"
+                      value={form.case_year}
+                      onChange={e => set('case_year', e.target.value)}
+                      placeholder="e.g. 2026"
+                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-[#0e2340]/5 advocate:focus:ring-advocate-brand/5 transition-all"
+                    />
                     <p className="text-[11px] text-gray-400 pl-1">
-                      {form.is_registered
-                        ? 'Leave blank if not yet registered in court, or enter the formal court number.'
-                        : 'Auto-formatted as (D_case no_case year). You can freely edit this number.'}
+                      Filing or registration year.
                     </p>
                   </div>
                 </div>
 
+                {/* Category & Stage */}
                 <div className="grid md:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1.5">
                     <FieldLabel>Category</FieldLabel>
                     <select
                       value={form.category}
                       onChange={e => set('category', e.target.value)}
-                      className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
+                      className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
                     >
-                      <option value="pre_litigation">Pre-litigation</option>
                       <option value="court_case">Court Case</option>
+                      <option value="pre_litigation">Pre-litigation</option>
                     </select>
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Stage</FieldLabel>
+                    <FieldLabel>Filing Process Stage</FieldLabel>
                     <select
                       value={form.stage}
                       onChange={e => set('stage', e.target.value)}
-                      className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
+                      className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
                     >
+                      <option value="case_filing">Case Filing</option>
                       <option value="initial_consultation">Initial Consultation and Case Assessment</option>
                       <option value="document_collection">Document Collection</option>
                       <option value="case_research">Case Research and Analysis</option>
                       <option value="notice_drafting">Notice / Legal Drafting</option>
                       <option value="negotiation">Negotiation / Mediation</option>
-                      <option value="case_filing">Case Filing</option>
                       <option value="hearing">Hearing</option>
                       <option value="evidence">Evidence and Arguments</option>
                       <option value="judgment">Judgment / Order</option>
@@ -662,25 +632,126 @@ export default function CaseAddForm({
             </Panel>
           </motion.div>
         );
+
+      case 1:
+        return (
+          <motion.div key="step-court" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-6">
+            <Panel title="Court Information" subtitle="Legal jurisdiction, timeline, and presiding bench.">
+              <div className="space-y-5">
+                <div className="flex flex-col gap-1.5">
+                  <FieldLabel>Court Name</FieldLabel>
+                  <div className="relative group">
+                    <Building2 className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <input
+                      value={form.court_name}
+                      onChange={e => set('court_name', e.target.value)}
+                      placeholder="e.g. High Court of Orissa, Cuttack"
+                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-11 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <FieldLabel>Filing Date</FieldLabel>
+                    <input
+                      type="date"
+                      value={form.filing_date}
+                      onChange={e => set('filing_date', e.target.value)}
+                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <FieldLabel>Court / Hall No.</FieldLabel>
+                    <input
+                      value={form.court_no}
+                      onChange={e => set('court_no', e.target.value)}
+                      placeholder="e.g. Court Hall 04"
+                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <FieldLabel>Judge Name</FieldLabel>
+                    <input
+                      value={form.judge_name}
+                      onChange={e => set('judge_name', e.target.value)}
+                      placeholder="Hon. Justice..."
+                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <FieldLabel>CNR Number</FieldLabel>
+                    <input
+                      value={form.cnr_number}
+                      onChange={e => set('cnr_number', e.target.value)}
+                      placeholder="e.g. ORHC010023452026"
+                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <FieldLabel>District</FieldLabel>
+                    <input
+                      value={form.district}
+                      onChange={e => set('district', e.target.value)}
+                      placeholder="e.g. Cuttack"
+                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <FieldLabel>State</FieldLabel>
+                    <select
+                      value={form.state}
+                      onChange={e => set('state', e.target.value)}
+                      className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
+                    >
+                      <option value="">Select State</option>
+                      {STATE_OPTIONS.map((state) => <option key={state} value={state}>{state}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <FieldLabel>Representing</FieldLabel>
+                  <select
+                    value={form.representing}
+                    onChange={e => set('representing', e.target.value)}
+                    className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
+                  >
+                    <option value="">Select Party</option>
+                    <option value="petitioner">Petitioner / Complainant</option>
+                    <option value="respondent">Respondent / Accused</option>
+                  </select>
+                </div>
+              </div>
+            </Panel>
+          </motion.div>
+        );
+
       case 2:
         return (
-          <motion.div key="step1" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-6">
+          <motion.div key="step-assignments" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-6">
             <Panel title="Assignments" subtitle="Clients and personnel allocation.">
               <div className="space-y-5">
                 <div className="flex flex-col gap-1.5">
                   <FieldLabel required={MANDATORY_FIELDS.client}>Client</FieldLabel>
                   <div className="relative group">
-                    <Users className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <Users className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-[#0e2340] advocate:group-focus-within:text-advocate-brand transition-colors" />
                     <select
                       required
                       value={form.client}
                       onChange={e => set('client', e.target.value)}
                       className={classNames(
                         "h-11 w-full appearance-none rounded-xl border pl-11 pr-10 text-sm font-semibold text-gray-800 outline-none transition-all",
-                        fieldErrors.client ? "border-red-200 bg-red-50/50" : "border-gray-100 bg-gray-50/50 focus:bg-white focus:border-[#0e2340] focus:ring-4 focus:ring-[#0e2340]/5"
+                        fieldErrors.client ? "border-red-200 bg-red-50/50" : "border-gray-100 bg-gray-50/50 focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-[#0e2340]/5 advocate:focus:ring-advocate-brand/5"
                       )}
                     >
-                      <option value="">Select a Client</option>
+                      <option value="">Select Client</option>
                       {options.clients.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                     </select>
                     <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
@@ -690,9 +761,9 @@ export default function CaseAddForm({
 
                 <div className="grid md:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1.5">
-                    <FieldLabel required={MANDATORY_FIELDS.assigned_advocate}>Assigned Advocate</FieldLabel>
+                    <FieldLabel required={MANDATORY_FIELDS.assigned_advocate}>Lead Advocate</FieldLabel>
                     <div className="relative group">
-                      <User className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                      <Users className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                       <select
                         required
                         value={form.assigned_advocate}
@@ -701,7 +772,7 @@ export default function CaseAddForm({
                         className={classNames(
                           "h-11 w-full appearance-none rounded-xl border pl-11 pr-10 text-sm font-semibold text-gray-800 outline-none transition-all",
                           isAdvocate ? 'bg-gray-100 cursor-not-allowed opacity-75' : '',
-                          fieldErrors.assigned_advocate ? "border-red-200 bg-red-50/50" : "border-gray-100 bg-gray-50/50 focus:bg-white focus:border-[#0e2340] focus:ring-4 focus:ring-[#0e2340]/5"
+                          fieldErrors.assigned_advocate ? "border-red-200 bg-red-50/50" : "border-gray-100 bg-gray-50/50 focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-[#0e2340]/5 advocate:focus:ring-advocate-brand/5"
                         )}
                       >
                         <option value="">Select Advocate</option>
@@ -723,7 +794,7 @@ export default function CaseAddForm({
                       <select
                         value={form.assigned_paralegal}
                         onChange={e => set('assigned_paralegal', e.target.value)}
-                        className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 pl-11 pr-10 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
+                        className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 pl-11 pr-10 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
                       >
                         <option value="">Select Paralegal</option>
                         {options.paralegals.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
@@ -732,6 +803,7 @@ export default function CaseAddForm({
                     </div>
                   </div>
                 </div>
+
                 <div className="grid md:grid-cols-2 gap-4">
                   {options.branches.length > 0 && (
                   <div className="flex flex-col gap-1.5">
@@ -745,7 +817,7 @@ export default function CaseAddForm({
                         className={classNames(
                           "h-11 w-full appearance-none rounded-xl border pl-11 pr-10 text-sm font-semibold text-gray-800 outline-none transition-all",
                           (isFirmAdmin && !!form.branch) ? 'bg-gray-100 cursor-not-allowed opacity-75' : '',
-                          fieldErrors.branch ? "border-red-200 bg-red-50/50" : "border-gray-100 bg-gray-50/50 focus:bg-white focus:border-[#0e2340] focus:ring-4 focus:ring-[#0e2340]/5"
+                          fieldErrors.branch ? "border-red-200 bg-red-50/50" : "border-gray-100 bg-gray-50/50 focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-[#0e2340]/5 advocate:focus:ring-advocate-brand/5"
                         )}
                       >
                         <option value="">Select Branch</option>
@@ -766,129 +838,10 @@ export default function CaseAddForm({
             </Panel>
           </motion.div>
         );
-      case 0:
-        return (
-          <motion.div key="step2" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-6">
-            <Panel title="Court Information" subtitle="Legal jurisdiction and timeline.">
-              <div className="space-y-5">
-                <div className="flex flex-col gap-1.5">
-                  <FieldLabel>Court Name</FieldLabel>
-                  <div className="relative group">
-                    <Building2 className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input
-                      value={form.court_name}
-                      onChange={e => set('court_name', e.target.value)}
-                      placeholder="e.g. High Court"
-                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-11 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                    />
-                  </div>
-                </div>
 
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Filing Date</FieldLabel>
-                    <input
-                      type="date"
-                      value={form.filing_date}
-                      onChange={e => set('filing_date', e.target.value)}
-                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Opposing Counsel</FieldLabel>
-                    <input
-                      value={form.opposing_counsel}
-                      onChange={e => set('opposing_counsel', e.target.value)}
-                      placeholder="Counsel Name"
-                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <FieldLabel>Respondent Name</FieldLabel>
-                  <input
-                    value={form.respondent_name}
-                    onChange={e => set('respondent_name', e.target.value)}
-                    placeholder="Opposing Party Name"
-                    className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                  />
-                </div>
-
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Court No.</FieldLabel>
-                    <input
-                      value={form.court_no}
-                      onChange={e => set('court_no', e.target.value)}
-                      placeholder="Room 4"
-                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Judge Name</FieldLabel>
-                    <input
-                      value={form.judge_name}
-                      onChange={e => set('judge_name', e.target.value)}
-                      placeholder="Hon. Justice..."
-                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <FieldLabel>District</FieldLabel>
-                    <input
-                      value={form.district}
-                      onChange={e => set('district', e.target.value)}
-                      placeholder="District"
-                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <FieldLabel>State</FieldLabel>
-                    <select
-                      value={form.state}
-                      onChange={e => set('state', e.target.value)}
-                      className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                    >
-                      <option value="">Select State</option>
-                      {STATE_OPTIONS.map((state) => <option key={state} value={state}>{state}</option>)}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <FieldLabel>CNR Number</FieldLabel>
-                    <input
-                      value={form.cnr_number}
-                      onChange={e => set('cnr_number', e.target.value)}
-                      placeholder="CNR..."
-                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Representing</FieldLabel>
-                    <select
-                      value={form.representing}
-                      onChange={e => set('representing', e.target.value)}
-                      className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                    >
-                      <option value="">Select Party</option>
-                      <option value="petitioner">Petitioner</option>
-                      <option value="respondent">Respondent</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-            </Panel>
-          </motion.div>
-        );
       case 3:
         return (
-          <motion.div key="step3" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-6">
+          <motion.div key="step-finalize" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-6">
             <Panel title="Economics & Documentation" subtitle="Priority, billing, and summary.">
               <div className="space-y-5">
                 <div className="grid md:grid-cols-2 gap-4 text-center">
@@ -901,8 +854,8 @@ export default function CaseAddForm({
                           type="button"
                           onClick={() => set('priority', p)}
                           className={classNames(
-                            "flex-1 py-2 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all",
-                            form.priority === p ? "bg-white text-gray-900 shadow-sm ring-1 ring-gray-200" : "text-gray-400 hover:text-gray-600"
+                            "flex-1 py-2 text-xs font-bold rounded-lg capitalize transition-all",
+                            form.priority === p ? "bg-[#0e2340] advocate:bg-advocate-brand text-white shadow-xs" : "text-gray-500 hover:text-gray-900"
                           )}
                         >
                           {p}
@@ -911,90 +864,18 @@ export default function CaseAddForm({
                     </div>
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Status</FieldLabel>
-                    <select
-                      value={form.status}
-                      onChange={e => set('status', e.target.value)}
-                      className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                    >
-                      <option value="open">Open</option>
-                      <option value="in_progress">In Progress</option>
-                      <option value="on_hold">On Hold</option>
-                      <option value="closed">Closed</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Billing Type</FieldLabel>
+                    <FieldLabel>Billing Model</FieldLabel>
                     <select
                       value={form.billing_type}
                       onChange={e => set('billing_type', e.target.value)}
-                      className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
+                      className="h-11 w-full appearance-none rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-800 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
                     >
-                      <option value="hourly">Hourly</option>
+                      <option value="hourly">Hourly Rate</option>
                       <option value="flat_fee">Flat Fee</option>
                       <option value="retainer">Retainer</option>
                       <option value="contingency">Contingency</option>
                     </select>
                   </div>
-                  <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Value (Est.)</FieldLabel>
-                    <div className="relative">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-gray-400">₹</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={form.estimated_value}
-                        onChange={e => set('estimated_value', sanitizeDecimalInput(e.target.value))}
-                        placeholder="45000.00"
-                        className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-11 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Total Fee</FieldLabel>
-                    <div className="relative">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-gray-400">₹</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={form.total_fee}
-                        onChange={e => set('total_fee', sanitizeDecimalInput(e.target.value))}
-                        placeholder="80000.00"
-                        className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-11 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                      />
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Hearing Fee</FieldLabel>
-                    <div className="relative">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-gray-400">₹</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={form.hearing_fee}
-                        onChange={e => set('hearing_fee', sanitizeDecimalInput(e.target.value))}
-                        placeholder="5000.00"
-                        className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 pl-11 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <FieldLabel>Matter Description</FieldLabel>
-                  <textarea
-                    value={form.description}
-                    onChange={e => set('description', e.target.value)}
-                    placeholder="e.g. Filing patent for new biotech innovation..."
-                    rows={4}
-                    className="w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 py-3 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all resize-none"
-                  />
                 </div>
 
                 <div className="grid md:grid-cols-2 gap-4">
@@ -1004,7 +885,28 @@ export default function CaseAddForm({
                       value={form.petitioner_name}
                       onChange={e => set('petitioner_name', e.target.value)}
                       placeholder="Petitioner name"
-                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
+                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <FieldLabel>Respondent / Opp. Party</FieldLabel>
+                    <input
+                      value={form.respondent_name}
+                      onChange={e => set('respondent_name', e.target.value)}
+                      placeholder="e.g. State of Odisha & Others."
+                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <FieldLabel>Opposing Counsel</FieldLabel>
+                    <input
+                      value={form.opposing_counsel}
+                      onChange={e => set('opposing_counsel', e.target.value)}
+                      placeholder="Opposing counsel name"
+                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
@@ -1013,24 +915,36 @@ export default function CaseAddForm({
                       type="date"
                       value={form.next_hearing_date}
                       onChange={e => set('next_hearing_date', e.target.value)}
-                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] transition-all"
+                      className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
                     />
                   </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <FieldLabel>Case Summary & Notes</FieldLabel>
+                  <textarea
+                    rows={3}
+                    value={form.case_summary}
+                    onChange={e => set('case_summary', e.target.value)}
+                    placeholder="Brief background and summary of legal grounds..."
+                    className="w-full rounded-xl border border-gray-100 bg-gray-50/50 p-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
+                  />
                 </div>
               </div>
             </Panel>
           </motion.div>
         );
+
       default:
         return null;
     }
   };
 
   return (
-    <div className="max-w-4xl mx-auto pb-20 mt-8">
+    <div className="workspace-stack mx-auto w-full max-w-4xl">
       <StepIndicator />
 
-      <div className="mt-12">
+      <div className="workspace-stack">
         {error && (
           <div className="mb-6 px-6 py-4 bg-red-50 border border-red-100 text-red-600 rounded-xl text-sm flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
             <AlertCircle className="w-5 h-5 flex-shrink-0" />
@@ -1042,11 +956,11 @@ export default function CaseAddForm({
           {renderStepContent()}
         </AnimatePresence>
 
-        <div className="flex items-center justify-between mt-10 pt-8 border-t border-gray-100">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
           <button
             type="button"
             onClick={currentStep === 0 ? () => router.back() : prevStep}
-            className="px-6 py-3 rounded-xl font-bold text-gray-500 hover:text-[#0e2340] hover:bg-gray-100 transition-all flex items-center gap-2"
+            className="px-6 py-3 rounded-xl font-bold text-gray-500 hover:text-[#0e2340] advocate:hover:text-advocate-brand hover:bg-gray-100 transition-all flex items-center gap-2"
           >
             <ChevronLeft className="w-4 h-4" />
             {currentStep === 0 ? 'Cancel' : 'Back'}
@@ -1056,14 +970,20 @@ export default function CaseAddForm({
             type="button"
             onClick={nextStep}
             disabled={loading}
-            className="px-8 py-3.5 rounded-xl shadow-lg text-[15px] font-bold text-white bg-[#0e2340] hover:bg-[#1a3a5c] transition-all flex items-center gap-2 disabled:opacity-50"
+            className="px-8 py-3 bg-[#0e2340] advocate:bg-advocate-brand hover:bg-[#1a3a60] advocate:hover:bg-advocate-brand-hover text-white rounded-xl font-bold transition-all shadow-md shadow-[#0e2340]/10 advocate:shadow-advocate-brand/10 flex items-center gap-2 group cursor-pointer disabled:opacity-50"
           >
             {loading ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : currentStep === STEPS.length - 1 ? (
-              <>Register Matter <Check className="w-4 h-4" /></>
+              <>
+                <FileCheck className="w-4 h-4" />
+                Register Matter
+              </>
             ) : (
-              <>Continue <ChevronRight className="w-4 h-4" /></>
+              <>
+                Continue
+                <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+              </>
             )}
           </button>
         </div>

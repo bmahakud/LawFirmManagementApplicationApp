@@ -3,7 +3,7 @@ import { ComingSoonMask } from '@/components/platform/ui';
 
 export default function PlatformOwnerSalesPage() {
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       <ComingSoonMask 
         title="CRM & Sales Pipeline Coming Soon" 
         message="Advanced lead management, conversion tracking, and sales performance analytics for the platform sales team are currently being built."

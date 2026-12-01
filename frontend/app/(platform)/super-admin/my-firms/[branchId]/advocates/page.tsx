@@ -7,7 +7,7 @@ const mockAdvocates = [
 
 export default function BranchAdvocatesPage() {
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-xl font-bold text-gray-900">Branch Advocates</h2>
@@ -19,7 +19,7 @@ export default function BranchAdvocatesPage() {
         </button>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="overflow-hidden workspace-card">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200">

@@ -59,7 +59,7 @@ export default function FirmAdminCourtFormDetailPage() {
   const caseId = fromCase || formData?.case || formData?.case_id;
 
   return (
-    <div className="p-6 bg-white rounded-2xl border border-gray-200 shadow-sm min-h-[85vh]">
+    <div className="min-h-[85vh] workspace-panel">
       <PDFCourtFormEditor
         caseId={caseId || ''}
         clientId={formData?.client || formData?.client_id || ''}

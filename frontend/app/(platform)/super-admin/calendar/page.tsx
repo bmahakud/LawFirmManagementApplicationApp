@@ -33,7 +33,7 @@ export default function SuperAdminCalendarPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       {error && (
         <div className="bg-amber-50 border border-amber-200 text-amber-700 px-6 py-4 rounded-3xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-500">
           <AlertCircle className="w-5 h-5 text-amber-500" />

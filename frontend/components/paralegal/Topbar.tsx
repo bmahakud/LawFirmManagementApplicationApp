@@ -51,24 +51,26 @@ export default function ParalegalTopbar() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
   return (
-    <header className="h-[72px] bg-white border-b border-gray-100 flex items-center justify-between px-4 sm:px-8 shrink-0 sticky top-0 z-30">
-      <div className="flex items-center gap-4">
+    <header className="workspace-topbar">
+      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
         <button
+          type="button"
+          aria-label="Open navigation"
           onClick={toggleSidebar}
-          className="p-2 rounded-xl bg-gray-50 text-gray-500 hover:bg-gray-100 lg:hidden transition-colors"
+          className="shrink-0 rounded-lg border border-gray-200 bg-gray-50 p-2 text-gray-600 transition-colors hover:bg-gray-100 lg:hidden"
         >
           <Menu className="w-5 h-5" />
         </button>
-        <div>
-          <h1 className="text-base font-bold text-[#053b40] leading-tight">{page.title}</h1>
-          <p className="text-xs text-gray-700 mt-0.5 hidden sm:block">{page.sub}</p>
+        <div className="min-w-0">
+          <h1 className="truncate text-base font-bold text-[#053b40] leading-tight">{page.title}</h1>
+          <p className="truncate text-xs text-gray-700 mt-0.5 hidden sm:block">{page.sub}</p>
         </div>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="ml-2 flex shrink-0 items-center gap-1.5 sm:gap-2">
         <button className="relative w-9 h-9 rounded-xl bg-[#f7f8fa] border border-gray-100 flex items-center justify-center hover:bg-gray-100 transition-colors">
           <Bell className="w-4 h-4 text-gray-900" />
         </button>
-        <div className="w-px h-6 bg-gray-100 mx-1" />
+        <div className="mx-1 hidden h-6 w-px bg-gray-200 sm:block" />
         {/* Profile Dropdown */}
         <div className="relative" ref={profileRef}>
           <button 

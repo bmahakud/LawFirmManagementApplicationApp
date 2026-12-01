@@ -442,6 +442,8 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
         user = self.request.user
         if user.user_type == 'platform_owner':
             return AuditLog.objects.all()
-        elif user.user_type in ['super_admin', 'admin']:
-            return AuditLog.objects.filter(user__firm=user.firm)
-        return AuditLog.objects.filter(user=user)
+        elif user.user_type == 'super_admin' and user.firm_id:
+            return AuditLog.objects.filter(firm_id=user.firm_id)
+        elif user.user_type == 'admin' and user.firm_id:
+            return AuditLog.objects.filter(firm_id=user.firm_id).exclude(action__startswith='api_')
+        return AuditLog.objects.filter(user=user).exclude(action__startswith='api_')

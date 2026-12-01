@@ -183,7 +183,7 @@ export default function SubscriptionsPage() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
+      <div className="flex flex-col items-center justify-center min-h-[60vh] workspace-stack">
         <Loader2 className="w-10 h-10 animate-spin text-blue-600" />
         <p className="text-sm font-bold text-gray-400 uppercase tracking-widest animate-pulse">
           Loading Subscription...
@@ -193,8 +193,8 @@ export default function SubscriptionsPage() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-[#fafafa] p-4 md:p-4 lg:p-1 font-sans">
-      <div className="w-full max-w-[1600px] mx-auto space-y-12 pb-10 relative">
+    <div className="font-sans">
+      <div className="w-full space-y-12 pb-10 relative">
 
         {/* Modal Overlay */}
         {selectedPlan && (
@@ -336,7 +336,7 @@ export default function SubscriptionsPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
 
                   {/* Days Left Metric */}
-                  <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col justify-between">
+                  <div className="flex flex-col justify-between workspace-panel">
                     <div className="flex justify-between items-start mb-6">
                       <div className="p-3 bg-blue-50 rounded-xl">
                         <Calendar className="w-6 h-6 text-blue-600" />
@@ -355,7 +355,7 @@ export default function SubscriptionsPage() {
                   </div>
 
                   {/* Users Metric */}
-                  <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col justify-between">
+                  <div className="flex flex-col justify-between workspace-panel">
                     <div className="flex justify-between items-start mb-6">
                       <div className="p-3 bg-emerald-50 rounded-xl">
                         <Users className="w-6 h-6 text-emerald-600" />
@@ -374,7 +374,7 @@ export default function SubscriptionsPage() {
                   </div>
 
                   {/* Storage Metric */}
-                  <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col justify-between">
+                  <div className="flex flex-col justify-between workspace-panel">
                     <div className="flex justify-between items-start mb-6">
                       <div className="p-3 bg-amber-50 rounded-xl">
                         <HardDrive className="w-6 h-6 text-amber-600" />
@@ -395,7 +395,7 @@ export default function SubscriptionsPage() {
                 </div>
 
                 {/* Billing Summary Box */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm overflow-hidden relative">
+                <div className="overflow-hidden relative workspace-panel">
                   <h3 className="text-lg font-bold text-slate-900 mb-6 flex items-center gap-2"><CreditCard className="w-5 h-5 text-slate-400" /> Payment Information</h3>
 
                   <div className="flex flex-col md:flex-row justify-between items-start md:items-center border border-slate-100 bg-slate-50 rounded-xl p-4 mb-4 gap-4">
@@ -463,6 +463,7 @@ export default function SubscriptionsPage() {
                     return (
                       <motion.div
                         key={plan.id}
+                        data-ui-tone={styleMeta.isPremium && !styleMeta.highlighted ? "inverse" : undefined}
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: idx * 0.1 }}

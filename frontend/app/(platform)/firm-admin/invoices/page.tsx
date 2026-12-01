@@ -3,7 +3,7 @@ import { ComingSoonMask } from '@/components/platform/ui';
 
 export default function FirmAdminInvoicesPage() {
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       <ComingSoonMask
         title="Invoices Coming Soon"
         message="Firm-wide billing, invoice generation, and account receivables management are currently being integrated."

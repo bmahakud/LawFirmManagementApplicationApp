@@ -3,7 +3,7 @@ import { ComingSoonMask } from '@/components/platform/ui';
 
 export default function AdvocateChatPage() {
   return (
-    <div className="space-y-6">
+    <div className="workspace-stack">
       <ComingSoonMask
         title="Chat Coming Soon"
         message="Real-time multi-party chat, client notifications, and internal team messaging are currently being developed."
