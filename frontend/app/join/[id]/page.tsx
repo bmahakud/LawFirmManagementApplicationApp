@@ -9,6 +9,7 @@ import { toast } from 'react-hot-toast';
 
 interface LinkDetails {
   firm_name: string;
+  branch_name?: string | null;
   user_type: string;
   user_type_display: string;
   expires_at: string | null;
@@ -126,7 +127,8 @@ export default function JoinPage() {
         }
       } else {
         const errorData = await response.json();
-        toast.error(errorData.error || 'Failed to join. Please try again.');
+        const validationMessage = Object.entries(errorData).map(([field, messages]) => `${field.replaceAll('_', ' ')}: ${Array.isArray(messages) ? messages.join(' ') : messages}`).join(' · ');
+        toast.error(errorData.error || errorData.detail || validationMessage || 'Failed to join. Please try again.');
       }
     } catch (err: any) {
       console.error('Error joining:', err);
@@ -140,8 +142,8 @@ export default function JoinPage() {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
         <div className="text-center">
-          <Loader2 className="w-12 h-12 animate-spin text-white mx-auto mb-4" />
-          <p className="text-white text-lg">Loading invitation...</p>
+          <Loader2 className="w-12 h-12 animate-spin text-slate-700 mx-auto mb-4" />
+          <p className="text-slate-700 text-lg">Loading invitation...</p>
         </div>
       </div>
     );
@@ -182,6 +184,7 @@ export default function JoinPage() {
               As {linkDetails.user_type_display}
             </span>
           </div>
+          {['admin', 'advocate', 'paralegal'].includes(linkDetails.user_type) && <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">{linkDetails.branch_name ? `Branch: ${linkDetails.branch_name}` : 'No branch assigned · your firm can assign one later.'}</p>}
         </div>
 
         {/* Form */}

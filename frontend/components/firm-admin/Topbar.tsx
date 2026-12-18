@@ -1,9 +1,10 @@
 'use client';
 
+import DraftNotifications from '@/components/platform/DraftNotifications';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, LogOut, Settings, UserCheck, Menu } from 'lucide-react';
+import { LogOut, Settings, UserCheck, Menu } from 'lucide-react';
 import { customFetch } from '@/lib/fetch';
 import { API, API_BASE_URL } from '@/lib/api';
 
@@ -11,6 +12,9 @@ import { resolveRouteMeta } from '@/components/platform/route-meta';
 import { useTopbar } from '@/components/platform/TopbarContext';
 
 const pageTitles = [
+  { match: '/firm-admin/users/advocate', title: 'Advocates', sub: 'Manage advocate profiles and case assignments.' },
+  { match: '/firm-admin/users/client', title: 'Clients', sub: 'Manage client accounts and contact details.' },
+  { match: '/firm-admin/users/paralegal', title: 'Paralegals', sub: 'Manage paralegal profiles and advocate assignments.' },
   { match: '/firm-admin/dashboard', title: 'Admin Dashboard', sub: 'Manage cases and coordinate firm operations.' },
   { match: '/firm-admin/cases/new', title: 'Create New Case', sub: 'Register a new matter and assign it to your branch team' },
   { match: '/firm-admin/cases', title: 'Cases', sub: 'Assign advocates, monitor hearings, and review matter status.' },
@@ -101,10 +105,7 @@ export default function FirmAdminTopbar() {
         </div>
       </div>
       <div className="ml-2 flex shrink-0 items-center gap-1.5 sm:gap-2">
-        <button className="relative w-9 h-9 rounded-xl bg-[#f7f8fa] border border-gray-100 flex items-center justify-center hover:bg-gray-100 transition-colors">
-          <Bell className="w-4 h-4 text-gray-900" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#1a2a40] border-2 border-white" />
-        </button>
+        <DraftNotifications />
         <div className="mx-1 hidden h-6 w-px bg-gray-200 sm:block" />
         {/* Profile Dropdown */}
         <div className="relative" ref={profileRef}>

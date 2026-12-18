@@ -64,6 +64,15 @@
   --color-advocate-sidebar-muted: #ddcbbf;
 }
 
+.client-sidebar {
+  --color-advocate-sidebar: #0f172a;
+  --color-advocate-sidebar-card: #1e293b;
+  --color-advocate-sidebar-active: #334155;
+  --color-advocate-sidebar-line: #334155;
+  --color-advocate-sidebar-muted: #cbd5e1;
+  --color-advocate-brand-border: #cbd5e1;
+}
+
 @utility advocate-sidebar-control {
   color: var(--color-advocate-sidebar-text);
 

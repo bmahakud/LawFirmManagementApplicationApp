@@ -10,6 +10,7 @@ from .views_templates import (
     PersonalizedTemplateViewSet
 )
 from .views_versions import CaseDraftVersionViewSet
+from .views_annotation_shares import PdfAnnotationShareViewSet
 
 router = DefaultRouter()
 # Register specific routes BEFORE generic routes to avoid conflicts
@@ -20,6 +21,7 @@ router.register(r'filled-court-forms', FilledCourtFormViewSet, basename='filled-
 router.register(r'case-signatures', CaseSignatureViewSet, basename='case-signature')
 router.register(r'personalized-templates', PersonalizedTemplateViewSet, basename='personalized-template')
 router.register(r'draft-versions', CaseDraftVersionViewSet, basename='draft-version')
+router.register(r'annotation-shares', PdfAnnotationShareViewSet, basename='annotation-share')
 router.register(r'', UserDocumentViewSet, basename='document')
 
 urlpatterns = [

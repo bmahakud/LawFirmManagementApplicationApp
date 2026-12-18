@@ -1,0 +1,12 @@
+.user-form-layout { counter-reset: user-section; }
+.user-form-main > div { display: grid; gap: 16px; }
+.user-form-main section.workspace-card > div:first-child { padding: 18px 22px; background: #fafbfd; }
+.user-form-main section.workspace-card > div:first-child h3 { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 650; scroll-margin-top: 100px; }
+.user-form-main section.workspace-card > div:first-child h3::before { counter-increment: user-section; content: counter(user-section, decimal-leading-zero); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: #eef2f7; color: #64748b; font-size: 11px; }
+.user-form-main section.workspace-card > div:nth-child(2) { padding: 22px; }
+.user-form-layout label { text-transform: none; letter-spacing: normal; color: #475569; font-weight: 500; font-size: 12px; }
+.user-form-layout input:not([type=checkbox]):not([type=file]):not([type=range]), .user-form-layout select, .user-form-layout textarea { border-radius: 8px; background-color: white; font-weight: 500; }
+.user-form-layout input:focus-visible, .user-form-layout select:focus-visible, .user-form-layout button:focus-visible { outline: 2px solid #94a3b8; outline-offset: 2px; }
+.user-form-sidebar > div { display: grid; gap: 16px; }
+.user-form-sidebar > div > section { margin: 0; }
+@media (max-width: 639px) { .user-form-main section.workspace-card > div:first-child, .user-form-main section.workspace-card > div:nth-child(2) { padding: 16px; } }

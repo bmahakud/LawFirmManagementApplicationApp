@@ -175,6 +175,11 @@ class Case(models.Model):
     
     filing_date = models.DateField(null=True, blank=True)
     next_hearing_date = models.DateTimeField(null=True, blank=True)
+    court_imported = models.BooleanField(default=False, editable=False)
+    court_filing_number = models.CharField(max_length=150, null=True, blank=True)
+    court_registration_date = models.DateField(null=True, blank=True)
+    court_previous_hearing_date = models.DateField(null=True, blank=True)
+    court_next_hearing_date = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -185,13 +190,31 @@ class Case(models.Model):
         return f"{self.case_title or self.case_number} ({self.case_number})"
 
     def save(self, *args, **kwargs):
+        from django.db import transaction, IntegrityError
+        from .court_import.identity import identity_key, claim_case_identity, CaseIdentityConflict
+        with transaction.atomic():
+            old = Case.objects.filter(pk=self.pk).first() if self.pk else None
+            old_key = identity_key(old) if old else None
+            try:
+                self._save_with_lifecycle(*args, **kwargs)
+                persisted = Case.objects.only('id', 'firm_id', 'solo_advocate_id', 'cnr_number').get(pk=self.pk)
+                claim_case_identity(persisted, old_key)
+            except IntegrityError as exc:
+                # The PostgreSQL trigger covers bulk/raw SQL too. Do not echo
+                # constraint detail (which includes tenant and court identifiers).
+                name = getattr(getattr(exc.__cause__, 'diag', None), 'constraint_name', '') or ''
+                if name.startswith('court_identity_'):
+                    raise CaseIdentityConflict('A case with this CNR already exists in this scope.') from None
+                raise
+
+    def _save_with_lifecycle(self, *args, **kwargs):
         import datetime
         current_year = str(datetime.date.today().year)
 
         # 1. Ensure case_year is populated
         if self.description is None:
             self.description = ''
-        if not self.case_year:
+        if not self.case_year and not self.court_imported:
             if self.filing_date:
                 try:
                     self.case_year = str(self.filing_date.year)
@@ -201,30 +224,31 @@ class Case(models.Model):
                 self.case_year = current_year
 
         # 2. Maintain advocate_ref_no / case_number / case_no synchronization
-        if not self.advocate_ref_no and self.case_number:
+        if not self.court_imported and not self.advocate_ref_no and self.case_number:
             self.advocate_ref_no = self.case_number
-        elif self.advocate_ref_no and not self.case_number:
+        elif not self.court_imported and self.advocate_ref_no and not self.case_number:
             self.case_number = self.advocate_ref_no
-        if not self.case_no and self.advocate_ref_no:
+        if not self.court_imported and not self.case_no and self.advocate_ref_no:
             self.case_no = self.advocate_ref_no
 
         # 3. Synchronize lifecycle stage & registration status
         if self.filing_stage == 'registered':
             self.is_registered = True
             # Registered case number is provided by the court
-            if self.registered_case_no:
+            if self.registered_case_no and not self.court_imported:
                 self.registration_number = self.registered_case_no
-            elif self.registration_number:
+            elif self.registration_number and not self.court_imported:
                 self.registered_case_no = self.registration_number
         elif self.filing_stage == 'checking':
             self.is_registered = False
             # Unregistered case number primary structure: D_case type_Case no_Case Year
-            if not self.unregistered_no:
+            if not self.unregistered_no and not self.court_imported:
                 c_type = (self.case_type or 'CASE').strip()
                 c_no = (self.case_no or self.advocate_ref_no or self.case_number or '101').strip()
                 c_year = (self.case_year or current_year).strip()
                 self.unregistered_no = f"D_{c_type}_{c_no}_{c_year}"
-            self.registration_number = self.unregistered_no
+            if not self.court_imported:
+                self.registration_number = self.unregistered_no
         else:
             # Stage: 'filing' (Default initial state when drafting / preparing)
             self.filing_stage = 'filing'
@@ -531,6 +555,7 @@ from .models_document_requests import CaseDocumentRequest
 
 # Service tracking model
 from .models_service import ServiceAttempt
+from .court_import.models import CourtImportSession, CaseCourtIdentity, CaseCourtProvenance
 
 # Pre-litigation models
 from .models_prelitigation import (
@@ -542,7 +567,7 @@ from .models_prelitigation import (
 
 __all__ = [
     'Case', 'CaseActivity', 'Hearing', 'CaseDraft', 
-    'CaseDocumentRequest', 'ServiceAttempt',
+    'CaseDocumentRequest', 'ServiceAttempt', 'CourtImportSession', 'CaseCourtIdentity', 'CaseCourtProvenance',
     'DocumentChecklist', 'CaseDocumentChecklistItem',
     'CaseResearch', 'LegalNotice'
 ]

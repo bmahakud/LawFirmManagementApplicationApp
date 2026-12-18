@@ -17,12 +17,16 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
+import { courtDate } from '@/lib/ecourts-import';
 import { useTopbarTitle } from './TopbarContext';
 import DocumentManager from './DocumentManager';
+import CourtImportSourceDetails, { type CourtSourceDetails } from './CourtImportSourceDetails';
+import ECourtsImportLauncher from './ECourtsImportLauncher';
+import { importPortalAllowed } from '@/lib/ecourts-import';
 import DocumentVerificationSystem from './DocumentVerificationSystem';
 import PDFCourtFormEditor from './PDFCourtFormEditor';
 import PersonalizedTemplatesManager from './PersonalizedTemplatesManager';
-import { DocuMindIntegration } from './DocuMindIntegration';
+import { DocuMindIntegration, SharedCaseDraft } from './DocuMindIntegration';
 import CaseTypeSelect from './CaseTypeSelect';
 import CaseBillingPanel from './CaseBillingPanel';
 import { useCaseNavigation } from './CaseNavigationGuard';
@@ -40,6 +44,8 @@ interface CaseHearing {
 }
 
 interface CaseData {
+  court_imported?: boolean;
+  court_import_details?: CourtSourceDetails | null;
   id: string;
   case_title: string;
   case_number: string;
@@ -65,6 +71,7 @@ interface CaseData {
   cnr_number: string;
   filing_date: string;
   next_hearing_date: string;
+  court_next_hearing_date?: string | null;
   client_name: string;
   advocate_name: string;
   branch_name: string;
@@ -91,6 +98,9 @@ const formatCurrency = (value: string | number) => {
   const num = typeof value === 'string' ? parseFloat(value) : value;
   return `₹ ${num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
+
+const formatNextHearing = (record: CaseData) => record.next_hearing_date ? formatDate(record.next_hearing_date)
+  : record.court_next_hearing_date ? `${courtDate(record.court_next_hearing_date)} (court date only)` : '—';
 
 const formatTitleCase = (str: string) => {
   if (!str) return '—';
@@ -208,7 +218,7 @@ function CaseOverviewDetails({ caseData, compact, showRecordDetails, onUpdateDet
   onUpdateDetails: () => void;
 }) {
   const card = compact ? overviewCard : 'min-w-0 rounded-xl border border-gray-200 bg-white p-6 shadow-sm';
-  const refNumber = caseData.advocate_ref_no || caseData.case_number;
+  const refNumber = caseData.advocate_ref_no || (caseData.court_imported ? null : caseData.case_number);
   const registered = caseData.filing_stage === 'registered';
   const registeredNumber = caseData.registered_case_no || caseData.registration_number;
   const lifecycle = [
@@ -316,7 +326,7 @@ function CaseOverviewDetails({ caseData, compact, showRecordDetails, onUpdateDet
         <Field label="Judge" value={caseData.judge_name} />
         <Field label="Filing Date" value={formatDate(caseData.filing_date)} />
         <Field label="CNR Number" value={caseData.cnr_number} copyable={showRecordDetails} />
-        <Field label="Next Hearing" value={formatDate(caseData.next_hearing_date)} />
+        <Field label="Next Hearing" value={formatNextHearing(caseData)} />
       </dl>
     </section>
   );
@@ -477,6 +487,7 @@ export function CaseWorkspace({
   const isSuperAdmin = role === 'super-admin';
   const caseDirectory = focusedWorkspace ? getCaseDirectory(searchParams) : null;
   const initialTabFromUrl = searchParams.get('tab');
+  const sharedDraftId = role === 'advocate' ? searchParams.get('sharedDraft') : null;
   const initialSubTabFromUrl = searchParams.get('subtab');
   const initialFormId = searchParams.get('formId');
   const newBlank = searchParams.get('newBlank') === 'true';
@@ -582,6 +593,7 @@ export function CaseWorkspace({
   };
 
   const [caseData, setCaseData] = useState<CaseData | null>(null);
+  const [courtRefreshRevision, setCourtRefreshRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [caseError, setCaseError] = useState(false);
 
@@ -628,19 +640,19 @@ export function CaseWorkspace({
       district: caseData.district || '',
       state: caseData.state || '',
       case_number: caseData.case_number || '',
-      advocate_ref_no: caseData.advocate_ref_no || caseData.case_number || '',
+      advocate_ref_no: caseData.advocate_ref_no || (caseData.court_imported ? '' : caseData.case_number) || '',
       unregistered_no: caseData.unregistered_no || '',
       registered_case_no: caseData.registered_case_no || (caseData.is_registered ? caseData.registration_number : '') || '',
       case_no: caseData.case_no || '',
-      case_year: caseData.case_year || (caseData.filing_date ? caseData.filing_date.substring(0, 4) : new Date().getFullYear().toString()),
+      case_year: caseData.case_year || (caseData.court_imported ? '' : caseData.filing_date ? caseData.filing_date.substring(0, 4) : new Date().getFullYear().toString()),
       filing_stage: initialStage as any,
       is_registered: caseData.is_registered ?? true,
       registration_number: caseData.registration_number || '',
       cnr_number: caseData.cnr_number || '',
       case_type: caseData.case_type || '',
-      filing_date: caseData.filing_date ? caseData.filing_date.split('T')[0] : new Date().toISOString().split('T')[0],
+      filing_date: caseData.filing_date ? caseData.filing_date.split('T')[0] : caseData.court_imported ? '' : new Date().toISOString().split('T')[0],
       next_hearing_date: caseData.next_hearing_date ? caseData.next_hearing_date.split('T')[0] : '',
-      petitioner_name: caseData.petitioner_name || caseData.client_name || '',
+      petitioner_name: caseData.petitioner_name || (caseData.court_imported ? '' : caseData.client_name) || '',
       respondent_name: caseData.respondent_name || '',
       opposing_counsel: caseData.opposing_counsel || '',
       representing: caseData.representing || 'petitioner',
@@ -670,10 +682,12 @@ export function CaseWorkspace({
 
     try {
       const payload: any = { ...detailsForm };
-      payload.advocate_ref_no = detailsForm.advocate_ref_no || detailsForm.case_number;
-      payload.case_number = detailsForm.advocate_ref_no || detailsForm.case_number;
+      payload.advocate_ref_no = caseData?.court_imported ? detailsForm.advocate_ref_no || null : detailsForm.advocate_ref_no || detailsForm.case_number;
+      payload.case_number = caseData?.court_imported ? detailsForm.case_number : detailsForm.advocate_ref_no || detailsForm.case_number;
       payload.is_registered = detailsForm.filing_stage === 'registered';
-      if (detailsForm.filing_stage === 'registered') {
+      if (caseData?.court_imported) {
+        payload.registration_number = caseData.registration_number || null;
+      } else if (detailsForm.filing_stage === 'registered') {
         payload.registration_number = detailsForm.registered_case_no || '';
       } else if (detailsForm.filing_stage === 'checking') {
         payload.registration_number = detailsForm.unregistered_no || '';
@@ -682,7 +696,7 @@ export function CaseWorkspace({
       }
 
       Object.keys(payload).forEach((k) => {
-        if (payload[k] === '') payload[k] = null;
+        if (payload[k] === '' && !(caseData?.court_imported && ['case_number', 'case_type', 'description'].includes(k))) payload[k] = null;
       });
 
       const res = await customFetch(API.CASES.DETAIL(caseId), {
@@ -785,7 +799,7 @@ export function CaseWorkspace({
     };
     if (caseId) void fetchCase();
     return () => controller.abort();
-  }, [caseId]);
+  }, [caseId, courtRefreshRevision]);
 
   if (loading) return (
     <div role="status" aria-label="Loading case" className="flex min-h-[45vh] items-center justify-center">
@@ -811,7 +825,8 @@ export function CaseWorkspace({
     { name: 'Billing', icon: CreditCard },
   ];
 
-  const editCaseButton = role !== 'client' && (
+  const editCaseButton = role !== 'client' && (<div className="flex flex-wrap items-center gap-2">
+    {caseData.court_imported && caseData.cnr_number && importPortalAllowed(viewBase) && <ECourtsImportLauncher accent={accent} viewBase={viewBase} refreshTarget={{ id: caseId, cnr: caseData.cnr_number, onUpdated: () => setCourtRefreshRevision(value => value + 1) }} />}
     <button
       type="button"
       onClick={() => router.push(withCaseDirectory(`${casePath}/edit`, caseDirectory))}
@@ -820,14 +835,14 @@ export function CaseWorkspace({
     >
       <Edit2 aria-hidden="true" className="size-4" />
       Edit Case
-    </button>
+    </button></div>
   );
 
   const caseInformation = showCaseDetails && (
     <dl className={focusedWorkspace
       ? 'mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-gray-100 pt-3 @min-[40rem]/case-overview:grid-cols-4 @min-[74rem]/case-overview:grid-cols-8'
       : 'flex flex-wrap gap-6 text-center'}>
-      <Field label="Advocate Ref No." value={caseData.advocate_ref_no || caseData.case_number} />
+      <Field label="Advocate Ref No." value={caseData.advocate_ref_no || (caseData.court_imported ? null : caseData.case_number)} />
       <Field label="Unregistered (Diary)" value={caseData.unregistered_no} />
       <Field label="Registered Case No." value={caseData.filing_stage === 'registered' ? caseData.registered_case_no || caseData.registration_number : '—'} />
       <Field label="Client" value={caseData.client_name} />
@@ -837,7 +852,7 @@ export function CaseWorkspace({
       <Field label="Next Hearing" value={(
         <span className="inline-flex items-center gap-1.5" style={{ color: accent }}>
           <Calendar aria-hidden="true" className="size-4 shrink-0" />
-          {formatDate(caseData.next_hearing_date)}
+          {formatNextHearing(caseData)}
         </span>
       )} />
     </dl>
@@ -958,7 +973,8 @@ export function CaseWorkspace({
       {/* Tab Content Areas */}
       <div className={compactOverview ? '@container/case-overview w-full' : 'w-full'}>
         {activeTab === 'Overview' && (
-          <CaseOverviewDetails caseData={caseData} compact={focusedWorkspace} showRecordDetails={isSuperAdmin} onUpdateDetails={() => setShowDetailsModal(true)} />
+          <><CaseOverviewDetails caseData={caseData} compact={focusedWorkspace} showRecordDetails={isSuperAdmin} onUpdateDetails={() => setShowDetailsModal(true)} />
+            {caseData.court_import_details && <CourtImportSourceDetails source={caseData.court_import_details} />}</>
         )}
 
         {/* --- OTHER TABS (Structural Mockups to match photos) --- */}
@@ -1283,7 +1299,19 @@ export function CaseWorkspace({
               </details>
             )}
             <div className="rounded-xl bg-white shadow-sm">
-              <DocuMindIntegration caseId={caseId} fillWorkspace={focusedWorkspace} />
+              {sharedDraftId && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(sharedDraftId) ? (
+                <SharedCaseDraft
+                  caseId={caseId}
+                  reviewId={sharedDraftId}
+                  libraryHref={withCaseDirectory(caseWorkspaceHref(casePath, 'Drafting'), caseDirectory)}
+                />
+              ) : (
+                <DocuMindIntegration
+                  caseId={caseId}
+                  fillWorkspace={focusedWorkspace}
+                  openSharedInCase={focusedWorkspace && role === 'advocate'}
+                />
+              )}
             </div>
           </div>
         )}
@@ -1294,7 +1322,7 @@ export function CaseWorkspace({
               <div>
                 <h2 className="text-lg font-semibold text-slate-900">Hearings</h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  {caseData.next_hearing_date ? `Next hearing · ${formatDate(caseData.next_hearing_date)}` : 'No upcoming hearing scheduled'}
+                  {caseData.next_hearing_date || caseData.court_next_hearing_date ? `Next hearing · ${formatNextHearing(caseData)}` : 'No upcoming hearing scheduled'}
                 </p>
               </div>
               <Link
@@ -1490,7 +1518,7 @@ export function CaseWorkspace({
                           ...detailsForm,
                           filing_stage: 'checking',
                           is_registered: false,
-                          unregistered_no: detailsForm.unregistered_no || `D_${cType}_${cNo}_${cYear}`,
+                          unregistered_no: detailsForm.unregistered_no || (caseData.court_imported ? '' : `D_${cType}_${cNo}_${cYear}`),
                         });
                       }}
                       className={`py-2 px-1 rounded-lg text-xs font-bold transition-all cursor-pointer text-center ${detailsForm.filing_stage === 'checking'
@@ -1526,10 +1554,10 @@ export function CaseWorkspace({
                     </label>
                     <input
                       type="text"
-                      value={detailsForm.advocate_ref_no || detailsForm.case_number}
+                      value={detailsForm.advocate_ref_no || (caseData.court_imported ? '' : detailsForm.case_number)}
                       onChange={(e) => {
                         const val = e.target.value;
-                        setDetailsForm({ ...detailsForm, advocate_ref_no: val, case_number: val });
+                        setDetailsForm({ ...detailsForm, advocate_ref_no: val, case_number: caseData.court_imported ? detailsForm.case_number : val });
                       }}
                       placeholder="e.g. ADV/2026/832"
                       className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"

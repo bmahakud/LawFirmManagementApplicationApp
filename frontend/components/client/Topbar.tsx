@@ -1,8 +1,9 @@
 'use client';
 
+import DraftNotifications from '@/components/platform/DraftNotifications';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Bell, LogOut, Settings, User, Menu } from 'lucide-react';
+import { LogOut, Settings, User, Menu } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { resolveRouteMeta } from '@/components/platform/route-meta';
 import { customFetch } from '@/lib/fetch';
@@ -23,8 +24,8 @@ const pageTitles = [
 export default function ClientTopbar() {
   const pathname   = usePathname();
   const router     = useRouter();
-  const { toggleSidebar } = useTopbar();
-  const page       = resolveRouteMeta(pathname, pageTitles, { title: 'Welcome', sub: 'Track your case progress.' });
+  const { toggleSidebar, dynamic } = useTopbar();
+  const page       = dynamic ?? resolveRouteMeta(pathname, pageTitles, { title: 'Welcome', sub: 'Track your case progress.' });
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
@@ -123,10 +124,7 @@ export default function ClientTopbar() {
 
       <div className="ml-2 flex shrink-0 items-center gap-1.5 sm:gap-2">
         {/* Bell */}
-        <button className="relative w-9 h-9 rounded-xl bg-[#f7f8fa] border border-gray-100 flex items-center justify-center hover:bg-gray-100 transition-colors">
-          <Bell className="w-4 h-4 text-gray-900" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#0f172a] border-2 border-white" />
-        </button>
+        <DraftNotifications />
 
         <div className="mx-1 hidden h-6 w-px bg-gray-200 sm:block" />
 

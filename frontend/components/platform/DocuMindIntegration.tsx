@@ -1,26 +1,56 @@
 'use client';
 
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import {
   Maximize2, Minimize2, Sparkles, Loader2, RefreshCw, CheckCircle2, Zap
 } from 'lucide-react';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
+import {
+  getShareData,
+  openSharedDraftLink,
+  ShareRequestError,
+  type ShareDetail,
+  type ShareSource,
+  type ShareSummary,
+} from '@/lib/annotation-shares';
+import { getCaseDirectory, getCaseWorkspaceSection, withCaseDirectory } from '@/lib/caseWorkspace';
+import { resolveDocuMindUrl } from '@/lib/documind-url';
+import AnnotationShareDialog from './AnnotationShareDialog';
+import SharedDraftFrame from './SharedDraftFrame';
 
-function resolveDocuMindUrl() {
-  if (process.env.NEXT_PUBLIC_DOCU_MIND_URL) {
-    return process.env.NEXT_PUBLIC_DOCU_MIND_URL;
-  }
+const draftingPanel = 'w-full relative isolate overflow-hidden rounded-2xl border border-[#3b0e31]/80 shadow-2xl bg-[#130310] flex flex-col transition-all';
+const caseDraftingHeight = 'max(26rem, calc(100dvh - 6rem))';
 
-  if (typeof window !== 'undefined') {
-    const hostname = window.location.hostname;
-    if (hostname === 'localhost' || hostname === '127.0.0.1') {
-      return 'http://localhost:3001';
-    }
-  }
+function DraftingHeader({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3b0e31]/80 bg-[#1c0517]/95 px-5 py-3 shadow-md backdrop-blur-xl z-[60] super-admin-case:border-advocate-sidebar-line super-admin-case:bg-advocate-sidebar">
+      <span className="text-xs font-semibold uppercase tracking-wide text-pink-200/90 super-admin-case:text-advocate-sidebar-text">
+        Document &amp; Drafting Workspace
+      </span>
+      {children}
+    </div>
+  );
+}
 
-  return 'https://mindmap.diracai.com';
+export function SharedCaseDraft({ caseId, reviewId, libraryHref }: {
+  caseId: string;
+  reviewId: string;
+  libraryHref: string;
+}) {
+  return (
+    <div className={draftingPanel} style={{ height: caseDraftingHeight }}>
+      <DraftingHeader>
+        <Link href={libraryHref} className="rounded-xl border border-[#5c134d]/80 bg-[#2d0b25]/80 px-3.5 py-2 text-xs font-semibold text-[#fdf2f9] hover:bg-[#3d0e32]">
+          Drafting library
+        </Link>
+      </DraftingHeader>
+      <SharedDraftFrame key={reviewId} reviewId={reviewId} ownerCaseId={caseId} />
+    </div>
+  );
 }
 
 function resolveLawfirmAppUrl() {
@@ -67,9 +97,20 @@ interface DocuMindIntegrationProps {
   caseId: string;
   initialDraftUrl?: string | null;
   fillWorkspace?: boolean;
+  openSharedInCase?: boolean;
 }
 
-export function DocuMindIntegration({ caseId, initialDraftUrl, fillWorkspace = false }: DocuMindIntegrationProps) {
+type CaseShareSyncResponse =
+  | { changed: false }
+  | { changed: true; detail: ShareDetail; comments: { id: string }[] };
+
+export function DocuMindIntegration({
+  caseId, initialDraftUrl, fillWorkspace = false, openSharedInCase = false,
+}: DocuMindIntegrationProps) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const canShareAnnotations = pathname.startsWith('/advocate/');
+  const [shareSource, setShareSource] = useState<ShareSource>();
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isMerging, setIsMerging] = useState(false);
@@ -88,7 +129,7 @@ export function DocuMindIntegration({ caseId, initialDraftUrl, fillWorkspace = f
   const docuMindOrigin = getOrigin(DOCU_MIND_URL);
   const lawfirmOrigin = typeof window !== 'undefined' ? window.location.origin : getOrigin(LAWFIRM_APP_URL);
   const iframeSrc = `${DOCU_MIND_URL}?caseId=${encodeURIComponent(caseId)}${lawfirmOrigin ? `&parentOrigin=${encodeURIComponent(lawfirmOrigin)}` : ''
-    }`;
+    }${canShareAnnotations ? '&shareAnnotations=1' : ''}`;
 
   const toggleFullscreen = useCallback(() => {
     setIsFullscreen((prev) => {
@@ -116,6 +157,245 @@ export function DocuMindIntegration({ caseId, initialDraftUrl, fillWorkspace = f
 
   const prevDocsCountRef = useRef<number>(0);
   const prevMasterUpdatedAtRef = useRef<string | null>(null);
+  const activeCaseDocIdRef = useRef<string>('');
+  const activeCaseShareCleanupRef = useRef<(() => void) | null>(null);
+  const activeCaseShareStateRef = useRef<{
+    documentId: string;
+    shareId: string;
+    revision: number;
+    access: string;
+    channel: BroadcastChannel | null;
+    markLocalRevision: (rev: number) => void;
+  } | null>(null);
+
+  const postToIframe = useCallback((payload: Record<string, unknown>) => {
+    if (!iframeRef.current?.contentWindow || !docuMindOrigin) return;
+    iframeRef.current.contentWindow.postMessage(payload, docuMindOrigin);
+  }, [docuMindOrigin]);
+
+  const stopCaseShareSync = useCallback(() => {
+    activeCaseShareCleanupRef.current?.();
+    activeCaseShareCleanupRef.current = null;
+    activeCaseShareStateRef.current = null;
+  }, []);
+
+  const startCaseShareSync = useCallback(async (documentId: string, initialDetail?: ShareDetail) => {
+    stopCaseShareSync();
+    if (!caseId || !documentId || !docuMindOrigin) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    let pollInFlight = false;
+    let lastActivityAt = Date.now();
+    let lastInteractionBump = 0;
+    let channel: BroadcastChannel | null = null;
+
+    const clearPollTimer = () => {
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+    };
+
+    let cleanedUp = false;
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      controller.abort();
+      clearPollTimer();
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      window.removeEventListener('pointerdown', bumpActivity);
+      window.removeEventListener('keydown', bumpActivity);
+      if (channel) {
+        channel.removeEventListener('message', onChannelMessage);
+        channel.close();
+        channel = null;
+      }
+    };
+    activeCaseShareCleanupRef.current = cleanup;
+
+    let activeShareId = '';
+    let lastRevision = 0;
+    let lastAccess = '';
+    let knownComments: { count: number; lastId: string } | undefined;
+
+    const rememberComments = (comments: { id: string }[]) => {
+      knownComments = { count: comments.length, lastId: comments.at(-1)?.id ?? '' };
+    };
+
+    const pushPullToIframe = (detail: ShareDetail, isInitial: boolean) => {
+      if (cleanedUp || signal.aborted || activeCaseDocIdRef.current !== documentId) return;
+      postToIframe({
+        type: 'DOCU_MIND_CASE_SHARE_PULL',
+        documentId,
+        shareId: detail.id,
+        revision: detail.revision,
+        canEdit: detail.access === 'manage' || detail.access === 'edit',
+        workspaceSnapshot: detail.workspace_snapshot,
+        isInitial,
+      });
+    };
+
+    const syncDelayMs = () => {
+      const idle = Date.now() - lastActivityAt;
+      if (idle < 20_000) return 3_000;
+      if (idle < 60_000) return 8_000;
+      if (idle < 180_000) return 20_000;
+      return 45_000;
+    };
+
+    const syncNow = async () => {
+      if (cleanedUp || signal.aborted || pollInFlight || document.hidden || !activeShareId) return;
+      pollInFlight = true;
+      try {
+        const params = new URLSearchParams({ revision: String(lastRevision) });
+        if (lastAccess) params.set('access', lastAccess);
+        if (knownComments) {
+          params.set('comment_count', String(knownComments.count));
+          params.set('last_comment_id', knownComments.lastId);
+        }
+        const result = await getShareData<CaseShareSyncResponse>(
+          API.DOCUMENTS.ANNOTATION_SHARES.SYNC(activeShareId, params.toString()),
+          { signal }
+        );
+        if (cleanedUp || signal.aborted) return;
+        if (result.changed) {
+          rememberComments(result.comments);
+          const detail = result.detail;
+          if (detail.revision > lastRevision || detail.access !== lastAccess) {
+            lastRevision = detail.revision;
+            lastAccess = detail.access;
+            lastActivityAt = Date.now();
+            if (activeCaseShareStateRef.current?.shareId === detail.id) {
+              activeCaseShareStateRef.current.revision = detail.revision;
+              activeCaseShareStateRef.current.access = detail.access;
+            }
+            pushPullToIframe(detail, false);
+          }
+        }
+      } catch (err) {
+        if (cleanedUp || signal.aborted) return;
+        if (err instanceof ShareRequestError && (err.status === 403 || err.status === 404)) {
+          postToIframe({ type: 'DOCU_MIND_CASE_SHARE_STATUS', documentId, hasShare: false });
+          if (activeCaseShareStateRef.current?.shareId === activeShareId) {
+            activeCaseShareStateRef.current = null;
+          }
+          cleanup();
+        }
+      } finally {
+        pollInFlight = false;
+      }
+    };
+
+    const scheduleNextPoll = () => {
+      clearPollTimer();
+      if (cleanedUp || signal.aborted || document.hidden || !activeShareId) return;
+      pollTimer = setTimeout(() => {
+        void syncNow().finally(scheduleNextPoll);
+      }, syncDelayMs());
+    };
+
+    const onVisibilityOrFocus = () => {
+      if (document.hidden) {
+        clearPollTimer();
+        return;
+      }
+      lastActivityAt = Date.now();
+      void syncNow().finally(scheduleNextPoll);
+    };
+
+    const bumpActivity = () => {
+      const now = Date.now();
+      if (now - lastInteractionBump < 3_000) return;
+      lastInteractionBump = now;
+      const wasIdle = now - lastActivityAt >= 15_000;
+      lastActivityAt = now;
+      if (wasIdle && !document.hidden && activeShareId) {
+        void syncNow().finally(scheduleNextPoll);
+      }
+    };
+
+    const onChannelMessage = (ev: MessageEvent) => {
+      if (ev.data?.type === 'changed') {
+        lastActivityAt = Date.now();
+        void syncNow().finally(scheduleNextPoll);
+      }
+    };
+
+    try {
+      let detail = initialDetail;
+      if (!detail) {
+        const selection = await getShareData<{ results?: ShareSummary[] }>(
+          API.DOCUMENTS.ANNOTATION_SHARES.BY_SELECTION(caseId, documentId, true),
+          { signal }
+        );
+        if (cleanedUp || signal.aborted || activeCaseDocIdRef.current !== documentId) return;
+        const first = selection?.results?.[0];
+        if (!first?.id) {
+          postToIframe({ type: 'DOCU_MIND_CASE_SHARE_STATUS', documentId, hasShare: false });
+          cleanup();
+          return;
+        }
+        if (openSharedInCase && first.access === 'manage' && first.case_id === caseId) {
+          const currentUrl = new URL(window.location.href);
+          if (currentUrl.pathname === pathname && getCaseWorkspaceSection(currentUrl.searchParams) === 'Drafting') {
+            cleanup();
+            router.replace(withCaseDirectory(openSharedDraftLink(first), getCaseDirectory(currentUrl.searchParams)), { scroll: false });
+            return;
+          }
+        }
+        const result = await getShareData<CaseShareSyncResponse>(
+          API.DOCUMENTS.ANNOTATION_SHARES.SYNC(first.id), { signal }
+        );
+        if (!result.changed) throw new Error('The initial draft snapshot is unavailable.');
+        detail = result.detail;
+        rememberComments(result.comments);
+      }
+      if (cleanedUp || signal.aborted || activeCaseDocIdRef.current !== documentId) return;
+
+      activeShareId = detail.id;
+      lastRevision = detail.revision;
+      lastAccess = detail.access;
+      channel = typeof BroadcastChannel !== 'undefined'
+        ? new BroadcastChannel(`antlegal:shared-draft:${detail.id}`)
+        : null;
+      channel?.addEventListener('message', onChannelMessage);
+
+      activeCaseShareStateRef.current = {
+        documentId,
+        shareId: detail.id,
+        revision: detail.revision,
+        access: detail.access,
+        channel,
+        markLocalRevision: (rev: number) => {
+          lastRevision = Math.max(lastRevision, rev);
+          lastActivityAt = Date.now();
+          if (activeCaseShareStateRef.current?.shareId === detail!.id) {
+            activeCaseShareStateRef.current.revision = lastRevision;
+          }
+          scheduleNextPoll();
+        },
+      };
+
+      pushPullToIframe(detail, !initialDetail);
+      window.addEventListener('focus', onVisibilityOrFocus);
+      document.addEventListener('visibilitychange', onVisibilityOrFocus);
+      window.addEventListener('pointerdown', bumpActivity, { passive: true });
+      window.addEventListener('keydown', bumpActivity, { passive: true });
+      scheduleNextPoll();
+    } catch {
+      if (!cleanedUp && !signal.aborted) {
+        postToIframe({ type: 'DOCU_MIND_CASE_SHARE_STATUS', documentId, hasShare: false });
+      }
+      cleanup();
+    }
+  }, [caseId, docuMindOrigin, openSharedInCase, pathname, postToIframe, router, stopCaseShareSync]);
+
+  useEffect(() => {
+    return () => stopCaseShareSync();
+  }, [stopCaseShareSync]);
 
   // Fetch case documents and filled court forms
   const fetchCaseFiles = useCallback(async () => {
@@ -351,7 +631,99 @@ export function DocuMindIntegration({ caseId, initialDraftUrl, fillWorkspace = f
 
   useEffect(() => {
     const handleMessage = async (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow || event.origin !== docuMindOrigin) return;
       const { type, format, blob, filename } = event.data || {};
+
+      if (type === 'DOCU_MIND_CASE_ACTIVE_DOCUMENT') {
+        const docId = typeof event.data?.documentId === 'string' ? event.data.documentId : '';
+        activeCaseDocIdRef.current = docId;
+        if (docId) {
+          void startCaseShareSync(docId);
+        } else {
+          stopCaseShareSync();
+        }
+        return;
+      }
+
+      if (type === 'DOCU_MIND_CASE_SHARE_PUSH') {
+        const { documentId, shareId, revision, signature, workspaceSnapshot, annotations } = event.data || {};
+        if (typeof shareId !== 'string' || !shareId) return;
+        const activeState = activeCaseShareStateRef.current;
+        const targetRevision = Math.max(
+          typeof revision === 'number' ? revision : 1,
+          activeState?.shareId === shareId ? activeState.revision : 1
+        );
+        try {
+          const updated = await getShareData<ShareDetail>(API.DOCUMENTS.ANNOTATION_SHARES.WORKSPACE(shareId), {
+            method: 'PUT',
+            body: JSON.stringify(sanitizeNullBytes({
+              revision: targetRevision,
+              workspace_snapshot: workspaceSnapshot && typeof workspaceSnapshot === 'object' ? workspaceSnapshot : {},
+              annotations: Array.isArray(annotations) ? annotations : [],
+            })),
+          });
+          if (activeCaseShareStateRef.current?.shareId === shareId) {
+            activeCaseShareStateRef.current.markLocalRevision(updated.revision);
+            activeCaseShareStateRef.current.channel?.postMessage({ type: 'changed', reviewId: shareId });
+          } else if (typeof BroadcastChannel !== 'undefined') {
+            const tmp = new BroadcastChannel(`antlegal:shared-draft:${shareId}`);
+            tmp.postMessage({ type: 'changed', reviewId: shareId });
+            tmp.close();
+          }
+          postToIframe({
+            type: 'DOCU_MIND_CASE_SHARE_PUSH_RESULT',
+            success: true,
+            documentId,
+            shareId,
+            revision: updated.revision,
+            signature,
+            workspaceSnapshot: updated.workspace_snapshot,
+          });
+        } catch (err) {
+          if (err instanceof ShareRequestError && err.status === 409) {
+            try {
+              const latest = await getShareData<ShareDetail>(API.DOCUMENTS.ANNOTATION_SHARES.DETAIL(shareId));
+              if (activeCaseShareStateRef.current?.shareId === shareId) {
+                activeCaseShareStateRef.current.markLocalRevision(latest.revision);
+              }
+              postToIframe({
+                type: 'DOCU_MIND_CASE_SHARE_PUSH_RESULT',
+                success: false,
+                conflict: true,
+                documentId,
+                shareId,
+                detail: latest,
+              });
+              return;
+            } catch {
+              // Fall through to generic failure below
+            }
+          }
+          postToIframe({
+            type: 'DOCU_MIND_CASE_SHARE_PUSH_RESULT',
+            success: false,
+            documentId,
+            shareId,
+            error: err instanceof Error ? err.message : 'Could not sync changes.',
+          });
+        }
+        return;
+      }
+
+      if (type === 'DOCU_MIND_SHARE_ANNOTATIONS' && canShareAnnotations) {
+        const { documentId, title, sourceDigest, annotations, workspaceSnapshot } = event.data;
+        if (typeof documentId === 'string' && typeof title === 'string'
+          && typeof sourceDigest === 'string' && Array.isArray(annotations)) {
+          setShareSource({
+            documentId,
+            title,
+            sourceDigest,
+            annotations,
+            workspaceSnapshot: workspaceSnapshot && typeof workspaceSnapshot === 'object' ? workspaceSnapshot : undefined,
+          });
+        }
+        return;
+      }
 
       if (type === 'DOCU_MIND_READY') {
         setIframeReady(true);
@@ -538,7 +910,7 @@ export function DocuMindIntegration({ caseId, initialDraftUrl, fillWorkspace = f
 
       if (type === 'DOCU_MIND_UPLOAD_EXCERPT_IMAGE' && event.data?.payload) {
         try {
-          const res = await customFetch('/api/documents/draft-versions/upload-excerpt-image/', {
+          const res = await customFetch(API.DOCUMENTS.DRAFT_VERSIONS.UPLOAD_EXCERPT_IMAGE, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(event.data.payload)
@@ -698,7 +1070,7 @@ export function DocuMindIntegration({ caseId, initialDraftUrl, fillWorkspace = f
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [caseId, toggleFullscreen, fetchCaseFiles]);
+  }, [caseId, toggleFullscreen, fetchCaseFiles, canShareAnnotations, docuMindOrigin, startCaseShareSync, stopCaseShareSync, postToIframe]);
 
 
 
@@ -708,17 +1080,25 @@ export function DocuMindIntegration({ caseId, initialDraftUrl, fillWorkspace = f
       className={
         isFullscreen
           ? 'fixed inset-0 z-[99999] w-screen h-screen bg-[#130310] overflow-hidden shadow-2xl flex flex-col'
-          : 'w-full relative overflow-hidden rounded-2xl border border-[#3b0e31]/80 shadow-2xl bg-[#130310] flex flex-col transition-all'
+          : draftingPanel
       }
-      style={isFullscreen ? { height: '100vh', width: '100vw' } : { height: fillWorkspace ? 'max(26rem, calc(100dvh - 6rem))' : '880px' }}
+      style={isFullscreen ? { height: '100vh', width: '100vw' } : { height: fillWorkspace ? caseDraftingHeight : '880px' }}
     >
-      <div className="bg-[#1c0517]/95 backdrop-blur-xl border-b border-[#3b0e31]/80 px-5 py-3 flex flex-wrap items-center justify-between gap-3 z-[60] shadow-md super-admin-case:border-advocate-sidebar-line super-admin-case:bg-advocate-sidebar">
-        <div className="flex items-center gap-2.5">
-          <span className="text-xs font-semibold text-pink-200/90 tracking-wide uppercase super-admin-case:text-advocate-sidebar-text">
-            Document & Drafting Workspace
-          </span>
-        </div>
-
+      {shareSource && (
+        <AnnotationShareDialog
+          caseId={caseId}
+          source={shareSource}
+          onClose={() => setShareSource(undefined)}
+          onShareUpdated={(updated) => {
+            const docId = activeCaseDocIdRef.current || shareSource.documentId || updated.document_identifier || '';
+            if (docId) {
+              activeCaseDocIdRef.current = docId;
+              void startCaseShareSync(docId, updated);
+            }
+          }}
+        />
+      )}
+      <DraftingHeader>
         {/* Right Header Controls */}
         <div className="flex items-center gap-2">
           <button
@@ -740,7 +1120,7 @@ export function DocuMindIntegration({ caseId, initialDraftUrl, fillWorkspace = f
             <span>{isFullscreen ? 'Exit Full Screen' : 'Full Screen'}</span>
           </button>
         </div>
-      </div>
+      </DraftingHeader>
 
       {/* Saving / Merging Loading Overlay */}
       {(isSaving || isLoading || isMerging) && (

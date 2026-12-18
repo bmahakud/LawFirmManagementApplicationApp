@@ -4,17 +4,32 @@ from django.utils import timezone
 
 
 class BranchSerializer(serializers.ModelSerializer):
+    associated_admins = serializers.SerializerMethodField()
+    admin_details = serializers.SerializerMethodField()
+
+    def get_associated_admins(self, obj):
+        from accounts.serializers import UserBriefSerializer
+        memberships = getattr(obj, 'assigned_admin_memberships', None)
+        if memberships is None:
+            memberships = obj.branch_members.filter(firm_id=obj.firm_id, user_type='admin', is_active=True).select_related('user')
+        return UserBriefSerializer([membership.user for membership in memberships], many=True, context=self.context).data
+
+    def get_admin_details(self, obj):
+        admins = self.get_associated_admins(obj)
+        return admins[0] if admins else None
+
     class Meta:
         model = Branch
         fields = [
             'id', 'firm', 'branch_name', 'branch_code', 
             'city', 'state', 'address', 'phone_number', 'email',
-            'is_active', 'created_at', 'updated_at'
+            'is_active', 'created_at', 'updated_at', 'associated_admins', 'admin_details'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
 
 
 class FirmSerializer(serializers.ModelSerializer):
+    super_admin_details = serializers.SerializerMethodField()
     branches = BranchSerializer(many=True, read_only=True)
     branch_limit = serializers.SerializerMethodField()
     current_branch_count = serializers.SerializerMethodField()
@@ -24,6 +39,19 @@ class FirmSerializer(serializers.ModelSerializer):
     is_suspended = serializers.SerializerMethodField()
     subscription_status = serializers.SerializerMethodField()
     days_until_expiry = serializers.SerializerMethodField()
+
+    def get_super_admin_details(self, obj):
+        # Prefer a directly assigned owner, then an active owner membership.
+        # Reading prefetched relations avoids a query per row in the firm list.
+        owners = [user for user in obj.users.all() if user.user_type == 'super_admin']
+        if not owners:
+            owners = [membership.user for membership in obj.firm_members.all()
+                      if membership.is_active and membership.user_type == 'super_admin']
+        if not owners:
+            return None
+        owner = sorted(owners, key=lambda user: (not user.is_active, str(user.pk)))[0]
+        from accounts.serializers import UserBriefSerializer
+        return UserBriefSerializer(owner, context=self.context).data
     
     class Meta:
         model = Firm
@@ -33,7 +61,7 @@ class FirmSerializer(serializers.ModelSerializer):
             'phone_number', 'email', 'website',
             'subscription_type', 'trial_end_date', 
             'subscription_start_date', 'subscription_end_date',
-            'is_active', 'partner', 'partner_name', 
+            'is_active', 'partner', 'partner_name', 'super_admin_details',
             'branches', 'branch_limit', 'current_branch_count',
             'can_create_branch', 'remaining_branches',
             'is_suspended', 'subscription_status', 'days_until_expiry',

@@ -4,8 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Scale, LayoutDashboard, Briefcase, FileText,
-  Calendar, MessageSquare, LogOut, ChevronRight, CreditCard, Users, Link2, X, Copy, Loader2, Settings, PanelLeftClose, PanelLeftOpen
+  Scale, LayoutDashboard, Briefcase, FileText, FilePenLine,
+  Calendar, MessageSquare, LogOut, CreditCard, Users, X, Copy, Settings, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTopbar } from '@/components/platform/TopbarContext';
@@ -16,17 +16,23 @@ import { toast } from 'react-hot-toast';
 const navItems = [
   { label: 'Overview', path: '/client/dashboard', icon: LayoutDashboard },
   { label: 'My Cases', path: '/client/cases', icon: Briefcase },
+  { label: 'Shared Drafts', path: '/shared-annotations', icon: FilePenLine },
   { label: 'Documents', path: '/client/documents', icon: FileText },
   { label: 'Calendar', path: '/client/calendar', icon: Calendar },
   { label: 'Invoices', path: '/client/invoices', icon: CreditCard },
   { label: 'Messages', path: '/client/messaging', icon: MessageSquare },
 ];
 
+const accountItems = [
+  { label: 'Profile', path: '/client/profile', icon: Users },
+  { label: 'Settings', path: '/client/settings', icon: Settings },
+];
+
 export default function ClientSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { isSidebarOpen, closeSidebar, isCollapsed, toggleCollapse } = useTopbar();
-  const isActive = (path: string) => pathname.startsWith(path);
+  const isActive = (path: string) => pathname === path || pathname.startsWith(path + '/');
   const [showJoinLinkModal, setShowJoinLinkModal] = useState(false);
   const [creatingLink, setCreatingLink] = useState(false);
   const [joinLink, setJoinLink] = useState<any>(null);
@@ -80,104 +86,63 @@ export default function ClientSidebar() {
     toast.success('Link copied to clipboard!');
   };
 
-  const renderSidebar = (collapsed: boolean) => (
-    <aside className="h-full w-full bg-white lg:rounded-xl lg:border lg:border-gray-200 flex flex-col overflow-hidden transition-all duration-300">
-      <div className={`px-4 py-5 border-b border-gray-100 flex items-center ${collapsed ? 'justify-center' : 'justify-between'}`}>
-        {!collapsed && (
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 bg-[#0f172a] rounded-lg flex items-center justify-center shadow-md shrink-0">
-              <Scale className="w-4 h-4 text-white" />
+  const renderSidebar = (collapsed: boolean, mobile = false) => {
+    const rowClass = `advocate-sidebar-control flex min-h-[44px] w-full items-center gap-3 rounded-lg text-left text-sm font-medium transition-colors lg:min-h-10 ${collapsed ? 'justify-center' : 'px-2.5'}`;
+    const labelClass = collapsed ? 'sr-only' : '';
+    const toggleLabel = mobile ? 'Close navigation' : collapsed ? 'Expand Sidebar' : 'Collapse Sidebar';
+
+    const renderLink = ({ label, path, icon: Icon }: (typeof navItems)[number]) => (
+      <Link
+        key={path}
+        href={path}
+        onClick={closeSidebar}
+        aria-current={isActive(path) ? 'page' : undefined}
+        title={collapsed ? label : undefined}
+        className={rowClass}
+      >
+        <Icon aria-hidden="true" className="size-4 shrink-0 opacity-90" />
+        <span className={labelClass}>{label}</span>
+      </Link>
+    );
+
+    return (
+      <aside className="client-sidebar flex h-full w-full min-h-0 flex-col overflow-hidden bg-advocate-sidebar text-advocate-sidebar-text lg:rounded-xl">
+        <div className={`flex min-h-(--workspace-topbar-height) shrink-0 items-center gap-2 px-3 ${collapsed ? 'justify-center' : 'justify-between'}`}>
+          {!collapsed && (
+            <div className="flex min-w-0 items-center gap-2">
+              <Scale aria-hidden="true" className="size-[18px] shrink-0 text-advocate-sidebar-muted" />
+              <span className="truncate text-base font-bold tracking-tight">ClientPortal</span>
             </div>
-            <span className="font-bold text-lg text-gray-950 tracking-tight truncate">
-              Client<span className="text-[#0f172a]">Portal</span>
-            </span>
-          </div>
-        )}
+          )}
+          <button
+            type="button"
+            onClick={mobile ? closeSidebar : toggleCollapse}
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            className="advocate-sidebar-control shrink-0 rounded-lg p-1.5 transition-colors"
+          >
+            {mobile ? <X className="size-4" /> : collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+          </button>
+        </div>
 
-        <button
-          onClick={toggleCollapse}
-          title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-          className="hidden lg:flex p-2 rounded-xl text-gray-700 hover:text-gray-950 hover:bg-gray-100 transition-colors"
-        >
-          {collapsed ? <PanelLeftOpen className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
-        </button>
+        <nav aria-label="Client navigation" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3 pt-2">
+          {navItems.map(renderLink)}
+          {accountItems.some(item => isActive(item.path)) && (
+            <div className="mt-3 space-y-1 border-t border-advocate-sidebar-line pt-3">
+              {accountItems.map(renderLink)}
+            </div>
+          )}
+        </nav>
 
-        <button type="button" aria-label="Close navigation" onClick={closeSidebar} className="lg:hidden p-2 text-gray-700 hover:text-gray-950">
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-
-      <nav className="flex-1 px-3 py-5 space-y-0.5 overflow-y-auto">
-        {!collapsed && (
-          <div className="px-3 mb-3 lg:hidden">
-            <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-gray-800">
-              Client
-            </span>
-          </div>
-        )}
-
-        {navItems.map(({ label, path, icon: Icon }) => {
-          const active = isActive(path);
-          return (
-            <Link key={path} href={path} onClick={closeSidebar} title={collapsed ? label : undefined}>
-              <div className={`group relative flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 cursor-pointer ${active ? 'bg-[#0f172a]/10 text-[#0f172a]' : 'text-gray-900 hover:bg-gray-50 hover:text-black'
-                }`}>
-                {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#0f172a]" />}
-                <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${active ? 'bg-[#0f172a]/15' : 'bg-gray-100 group-hover:bg-gray-200'
-                    }`}>
-                    <Icon className={`w-4 h-4 ${active ? 'text-[#0f172a]' : 'text-gray-700 group-hover:text-gray-900'}`} />
-                  </div>
-                  {!collapsed && <span className="text-sm font-semibold">{label}</span>}
-                </div>
-                {active && !collapsed && <ChevronRight className="w-3.5 h-3.5 text-[#0f172a]/40" />}
-              </div>
-            </Link>
-          );
-        })}
-
-        {(isActive('/client/profile') || isActive('/client/settings')) && (
-          <>
-            <div className="my-3 border-t border-gray-100" />
-            {!collapsed && (
-              <div className="px-3 mb-1">
-                <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-gray-800">Account Context</span>
-              </div>
-            )}
-            {[
-              { label: 'Profile', path: '/client/profile', icon: Users },
-              { label: 'Settings', path: '/client/settings', icon: Settings }
-            ].map(({ label, path, icon: Icon }) => {
-              const active = isActive(path);
-              return (
-                <Link key={path} href={path} onClick={closeSidebar} title={collapsed ? label : undefined}>
-                  <div className={`group relative flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-xl transition-all duration-200 cursor-pointer ${active ? 'bg-[#0f172a]/10 text-[#0f172a]' : 'text-gray-900 hover:bg-gray-50 hover:text-black'
-                    }`}>
-                    {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[22px] rounded-r-full bg-[#0f172a]" />}
-                    <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${active ? 'bg-[#0f172a]/15' : 'bg-gray-100 group-hover:bg-gray-200'
-                        }`}>
-                        <Icon className={`w-4 h-4 ${active ? 'text-[#0f172a]' : 'text-gray-700 group-hover:text-gray-900'}`} />
-                      </div>
-                      {!collapsed && <span className="text-sm font-semibold">{label}</span>}
-                    </div>
-                    {active && !collapsed && <ChevronRight className="w-3.5 h-3.5 text-[#0f172a]/40" />}
-                  </div>
-                </Link>
-              );
-            })}
-          </>
-        )}
-      </nav>
-
-      <div className="border-t border-gray-100 px-3 py-3 flex justify-center">
-        <button onClick={handleLogout} title={collapsed ? "Sign Out" : undefined} className={`flex items-center ${collapsed ? 'justify-center w-full' : 'gap-2 px-2'} text-red-500 hover:opacity-75 transition-opacity`}>
-          <LogOut className="w-4 h-4 shrink-0" />
-          {!collapsed && <span className="text-[13px] font-semibold">Sign Out</span>}
-        </button>
-      </div>
-    </aside>
-  );
+        <div className="mx-3 border-t border-advocate-sidebar-line py-2">
+          <button type="button" onClick={handleLogout} title={collapsed ? 'Sign Out' : undefined} className={rowClass}>
+            <LogOut aria-hidden="true" className="size-4 shrink-0" />
+            <span className={labelClass}>Sign Out</span>
+          </button>
+        </div>
+      </aside>
+    );
+  };
 
   return (
     <>
@@ -202,7 +167,7 @@ export default function ClientSidebar() {
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
               className="absolute inset-y-0 left-0 w-64 max-w-[85vw] shadow-2xl"
             >
-              {renderSidebar(false)}
+              {renderSidebar(false, true)}
             </motion.div>
           </div>
         )}

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, CheckCircle2, Loader2, Plus, Info, ShieldCheck, Zap, Briefcase, Building2, Crown, Users, Save, Trash2, Power } from 'lucide-react';
+import { API } from '@/lib/api';
 import { customFetch } from '@/lib/fetch';
 
 interface PlanModalProps {
@@ -100,7 +101,7 @@ export default function PlanModal({ isOpen, onClose, onSuccess, editPlan }: Plan
     setLoading(true);
     setError('');
 
-    const url = editPlan ? `/api/subscriptions/plans/${editPlan.id}/` : '/api/subscriptions/plans/';
+    const url = editPlan ? API.SUBSCRIPTIONS.PLANS.DETAIL(editPlan.id) : API.SUBSCRIPTIONS.PLANS.LIST;
     const method = editPlan ? 'PATCH' : 'POST';
 
     try {

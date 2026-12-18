@@ -48,10 +48,30 @@ class UserBriefSerializer(serializers.ModelSerializer):
 
 
 class CustomUserSerializer(serializers.ModelSerializer):
+    is_solo_advocate = serializers.SerializerMethodField()
+    advocate_type = serializers.SerializerMethodField()
+    associated_firms = serializers.SerializerMethodField()
     firm_name = serializers.CharField(source='firm.firm_name', read_only=True)
     available_firms = UserFirmRoleSerializer(source='firm_memberships', many=True, read_only=True)
     uploaded_documents = serializers.SerializerMethodField()
     username = serializers.CharField(required=False)
+
+    def get_associated_firms(self, obj):
+        firms = {}
+        if obj.firm_id:
+            firms[str(obj.firm_id)] = {'id': str(obj.firm_id), 'name': obj.firm.firm_name}
+        for membership in obj.firm_memberships.all():
+            if membership.is_active and membership.firm_id:
+                firms[str(membership.firm_id)] = {'id': str(membership.firm_id), 'name': membership.firm.firm_name}
+        return list(firms.values())
+
+    def get_is_solo_advocate(self, obj):
+        return obj.user_type == 'advocate' and not self.get_associated_firms(obj)
+
+    def get_advocate_type(self, obj):
+        if obj.user_type != 'advocate':
+            return None
+        return 'solo_advocate' if self.get_is_solo_advocate(obj) else 'law_firm_advocate'
     
     def get_uploaded_documents(self, obj):
         """Get documents uploaded by this user"""
@@ -71,7 +91,7 @@ class CustomUserSerializer(serializers.ModelSerializer):
             'id', 'username', 'email', 'phone_number', 'first_name', 'last_name',
             'user_type', 'date_of_birth', 'gender', 'address_line_1', 'address_line_2',
             'city', 'state', 'country', 'postal_code', 'firm', 'firm_name',
-            'available_firms', 'uploaded_documents',
+            'available_firms', 'uploaded_documents', 'associated_firms', 'is_solo_advocate', 'advocate_type',
             'aadhar_number', 'pan_number', 'bar_council_registration', 'bar_council_state',
             'hourly_rate', 'consultation_fee', 'case_fee', 'fee_currency',
             'is_phone_verified', 'is_email_verified', 'is_document_verified',
@@ -117,7 +137,7 @@ class CustomUserSerializer(serializers.ModelSerializer):
         current_user = request.user if request else None
         
         if not data.get('username'):
-            data['username'] = email or phone_number or ''
+            data['username'] = self.instance.username if self.instance else email or phone_number or ''
             
         username = data.get('username')
         
@@ -573,6 +593,7 @@ class GlobalConfigurationSerializer(serializers.ModelSerializer):
 
 class FirmJoinLinkSerializer(serializers.ModelSerializer):
     firm_name = serializers.SerializerMethodField()
+    branch_name = serializers.CharField(source='branch.branch_name', read_only=True, default=None)
     user_type_display = serializers.CharField(source='get_user_type_display', read_only=True)
 
     def get_firm_name(self, obj):
@@ -581,7 +602,7 @@ class FirmJoinLinkSerializer(serializers.ModelSerializer):
     class Meta:
         model = FirmJoinLink
         fields = [
-            'id', 'firm', 'firm_name', 'user_type', 'user_type_display', 
+            'id', 'firm', 'firm_name', 'branch', 'branch_name', 'user_type', 'user_type_display',
             'is_active', 'max_uses', 'usage_count', 'created_at', 'expires_at'
         ]
         read_only_fields = ['id', 'firm', 'firm_name', 'usage_count', 'created_at']
@@ -590,7 +611,7 @@ class FirmJoinLinkSerializer(serializers.ModelSerializer):
 class PublicJoinSerializer(serializers.Serializer):
     """Data required for a user to join via a generic link"""
     email = serializers.EmailField()
-    phone_number = serializers.CharField()
+    phone_number = serializers.CharField(validators=[CustomUser.phone_regex])
     first_name = serializers.CharField()
     last_name = serializers.CharField()
     password = serializers.CharField(min_length=8, write_only=True)

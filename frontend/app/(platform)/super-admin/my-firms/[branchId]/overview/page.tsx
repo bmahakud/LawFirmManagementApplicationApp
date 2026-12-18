@@ -1,14 +1,16 @@
 'use client';
 
 import { use, useEffect, useState, useRef } from 'react';
+import Link from 'next/link';
 import {
   UserPlus, Shield, MapPin, Phone, Mail, Hash,
   Loader2, X, Search, Check, Building2, ChevronDown,
-  CheckCircle2, AlertCircle, AlertTriangle, Pencil
+  CheckCircle2, AlertCircle, AlertTriangle, Pencil, ChevronRight
 } from 'lucide-react';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
 import { toast } from 'react-hot-toast';
+import { fetchAllPages } from '@/lib/fetch-all-pages';
 
 // --- Types ---
 interface AdminUser {
@@ -16,6 +18,7 @@ interface AdminUser {
   first_name: string;
   last_name: string;
   email: string;
+  phone_number?: string;
   user_type: string;
   available_firms?: { branch: string | null; branch_name?: string }[];
   branch?: string | null;
@@ -72,11 +75,11 @@ function AdminPickerDropdown({
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between px-4 py-3 border border-gray-200 rounded-xl bg-white text-sm font-semibold text-gray-700 hover:border-[#311042] transition-all focus:outline-none focus:ring-2 focus:ring-purple-100"
+        className="w-full flex items-center justify-between px-4 py-3 border border-gray-200 rounded-xl bg-white text-sm font-semibold text-gray-700 hover:border-[#5c2d12] transition-all focus:outline-none focus:ring-2 focus:ring-[#f1e6df]"
       >
         {selected ? (
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-full bg-purple-100 text-purple-800 flex items-center justify-center text-xs font-bold shrink-0">
+            <div className="w-7 h-7 rounded-full bg-[#f1e6df] text-[#5c2d12] flex items-center justify-center text-xs font-bold shrink-0">
               {selected.first_name[0]}{selected.last_name[0]}
             </div>
             <span className="text-gray-900 font-semibold">{selected.first_name} {selected.last_name}</span>
@@ -155,14 +158,14 @@ function AdminPickerDropdown({
                       isDisabled
                         ? 'opacity-50 cursor-not-allowed bg-gray-50/50'
                         : isSelected
-                        ? 'bg-purple-50'
+                        ? 'bg-[#f8f2ee]'
                         : 'hover:bg-gray-50 cursor-pointer'
                     }`}
                   >
                     {/* Avatar */}
                     <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                      isAssignedToThisBranch ? 'bg-purple-100 text-purple-800'
-                      : isSelected ? 'bg-purple-50 text-purple-700'
+                      isAssignedToThisBranch ? 'bg-[#f1e6df] text-[#5c2d12]'
+                      : isSelected ? 'bg-[#f8f2ee] text-[#5c2d12]'
                       : 'bg-gray-100 text-gray-600'
                     }`}>
                       {admin.first_name[0]}{admin.last_name[0]}
@@ -175,12 +178,12 @@ function AdminPickerDropdown({
                           {admin.first_name} {admin.last_name}
                         </span>
                         {isAssignedToThisBranch && (
-                          <span className="text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-100 px-1.5 py-0.5 rounded-full">
+                          <span className="text-[10px] font-bold text-[#5c2d12] bg-[#f8f2ee] border border-[#e4d2c6] px-1.5 py-0.5 rounded-full">
                             Current Branch
                           </span>
                         )}
                         {isSelected && !isAssignedToThisBranch && (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-purple-600" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#5c2d12]" />
                         )}
                       </div>
                       <span className="text-xs text-gray-400 truncate block">{admin.email}</span>
@@ -189,9 +192,9 @@ function AdminPickerDropdown({
                     {/* Branch Status Badge */}
                     <div className="shrink-0">
                       {isAssignedToThisBranch ? (
-                        <div className="flex items-center gap-1 px-2 py-1 bg-purple-50 border border-purple-200 rounded-full">
-                          <CheckCircle2 className="w-3 h-3 text-purple-600" />
-                          <span className="text-[10px] font-bold text-purple-700">Assigned</span>
+                        <div className="flex items-center gap-1 px-2 py-1 bg-[#f8f2ee] border border-[#e4d2c6] rounded-full">
+                          <CheckCircle2 className="w-3 h-3 text-[#5c2d12]" />
+                          <span className="text-[10px] font-bold text-[#5c2d12]">Assigned</span>
                         </div>
                       ) : isAssignedElsewhere ? (
                         <div className="flex items-center gap-1 px-2 py-1 bg-amber-50 border border-amber-200 rounded-full" title={`In: ${branchAssigned}`}>
@@ -216,7 +219,7 @@ function AdminPickerDropdown({
 
           {/* Legend */}
           <div className="px-4 py-2.5 bg-gray-50 border-t border-gray-100 flex flex-wrap items-center gap-3 text-[10px] text-gray-500 font-medium">
-            <span className="flex items-center gap-1"><CheckCircle2 className="w-3 h-3 text-purple-500" /> Assigned here</span>
+            <span className="flex items-center gap-1"><CheckCircle2 className="w-3 h-3 text-[#984c1f]" /> Assigned here</span>
             <span className="flex items-center gap-1"><Building2 className="w-3 h-3 text-amber-500" /> Another branch (cannot assign)</span>
             <span className="flex items-center gap-1 text-emerald-600">Free — available</span>
           </div>
@@ -237,6 +240,7 @@ export default function BranchOverviewPage({ params }: { params: Promise<{ branc
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [branchAdmins, setBranchAdmins] = useState<AdminUser[]>([]);
   const [loadingAdmins, setLoadingAdmins] = useState(true);
+  const [adminLoadError, setAdminLoadError] = useState('');
   const [selectedAdminId, setSelectedAdminId] = useState('');
   const [assigning, setAssigning] = useState(false);
   const [assignError, setAssignError] = useState('');
@@ -261,19 +265,18 @@ export default function BranchOverviewPage({ params }: { params: Promise<{ branc
   const refreshAdmins = async () => {
     try {
       setLoadingAdmins(true);
-      const [allRes, branchRes] = await Promise.all([
-        customFetch(`${API.USERS.LIST}?user_type=admin&page_size=200`),
+      setAdminLoadError('');
+      const [allAdmins, branchRes] = await Promise.all([
+        fetchAllPages<AdminUser>(`${API.USERS.LIST}?user_type=admin`),
         customFetch(API.FIRMS.BRANCHES.ADMINS(branchId)),
       ]);
-      if (allRes.ok) {
-        const data = await allRes.json();
-        setAdmins(data.results || data);
-      }
+      setAdmins(allAdmins);
+      if (!branchRes.ok) throw new Error('Could not load associated Admins.');
       if (branchRes.ok) {
         const data = await branchRes.json();
         setBranchAdmins(data.admins || []);
       }
-    } catch { console.error('Failed to load admins'); }
+    } catch { setAdminLoadError('Could not load associated Admins.'); }
     finally { setLoadingAdmins(false); }
   };
 
@@ -318,7 +321,7 @@ export default function BranchOverviewPage({ params }: { params: Promise<{ branc
 
   if (loading) return (
     <div className="flex flex-col items-center justify-center p-20 workspace-card">
-      <Loader2 className="h-8 w-8 animate-spin text-[#311042]" />
+      <Loader2 className="h-8 w-8 animate-spin text-[#5c2d12]" />
       <p className="mt-4 text-sm text-gray-400 font-medium tracking-wide">Loading branch details...</p>
     </div>
   );
@@ -330,118 +333,29 @@ export default function BranchOverviewPage({ params }: { params: Promise<{ branc
   );
 
   return (
-    <div className="workspace-stack">
-      {/* Top banner */}
-      <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 workspace-panel">
-        <div>
-          <h2 className="text-xl font-extrabold text-gray-900 tracking-tight">{branch?.branch_name || 'Branch Overview'}</h2>
-          <p className="text-xs text-gray-500 mt-1 font-medium">Manage core details and administrative access for this location.</p>
+    <div className="space-y-4">
+      <section aria-label="Branch details" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4"><span className="grid size-9 place-items-center rounded-lg bg-[#f8f2ee] text-[#5c2d12]"><Building2 size={18} /></span><div><h2 className="text-sm font-semibold text-slate-900">Branch details</h2><p className="mt-1 text-xs text-slate-500">Contact information and registration details for this location</p></div></div>
+        <dl className="grid gap-x-8 gap-y-6 p-5 sm:grid-cols-2 xl:grid-cols-4">{[
+          ['Branch name', branch?.branch_name], ['Branch code', branch?.branch_code],
+          ['Email address', branch?.email], ['Phone number', branch?.phone_number],
+          ['City', branch?.city], ['State', branch?.state], ['Address', branch?.address],
+          ['Account status', branch?.is_active ? 'Active' : 'Inactive'],
+        ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="mb-2 text-xs text-slate-500">{label}</dt><dd className="break-words text-sm font-semibold leading-6 text-slate-800">{value || <span className="font-normal text-slate-400">Not provided</span>}</dd></div>)}</dl>
+      </section>
+
+      <section aria-label="Associated Admins" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          <div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-lg bg-[#f8f2ee] text-[#5c2d12]"><Shield size={18} /></span><div><h2 className="text-sm font-semibold text-slate-900">Associated Admins</h2><p className="mt-1 text-xs text-slate-500">Firm Admins assigned to this branch</p></div></div>
+          <button onClick={() => { setShowAssignPanel(p => !p); setAssignError(''); setAssignSuccess(''); }} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#5c2d12] hover:bg-[#f8f2ee]"><Pencil size={13} />{showAssignPanel ? 'Cancel' : 'Manage Admins'}</button>
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Left: Branch Registry */}
-        <div className="col-span-1 md:col-span-2 workspace-panel">
-          <h3 className="text-sm font-bold text-[#984c1f] uppercase tracking-[0.1em] mb-6 flex items-center gap-2">
-            <span className="w-1.5 h-4 bg-[#984c1f] rounded-full" />
-            Branch Registry Details
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-8 gap-x-12">
-            <div className="col-span-full">
-              <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5" /> Official Address
-              </label>
-              <div className="text-base text-gray-900 font-semibold leading-relaxed">
-                {branch?.address || 'No street address provided'}<br />
-                <span className="text-sm text-[#984c1f]/80">{branch?.city}, {branch?.state}</span>
-              </div>
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5" /> Professional Email
-              </label>
-              <span className="block text-base text-gray-900 font-semibold truncate bg-gray-50 p-2.5 rounded-lg border border-gray-100">
-                {branch?.email || 'Not configured'}
-              </span>
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5" /> Direct Contact
-              </label>
-              <span className="block text-base text-gray-900 font-semibold bg-gray-50 p-2.5 rounded-lg border border-gray-100">
-                {branch?.phone_number || 'Not provided'}
-              </span>
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 flex items-center gap-1.5">
-                <Hash className="w-3.5 h-3.5" /> Unique Identifier
-              </label>
-              <span className="block text-base font-mono text-[#984c1f] font-bold bg-[#984c1f]/5 p-2.5 rounded-lg border border-[#984c1f]/10">
-                {branch?.branch_code || '---'}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Status + Admin Panel */}
-        <div className="space-y-6">
-          {/* Operational Status */}
-          <div className="workspace-panel">
-            <h3 className="text-sm font-bold text-gray-900 mb-4">Operational Status</h3>
-            <div className={`flex items-center gap-4 p-4 rounded-xl border transition-all ${branch?.is_active
-              ? 'bg-emerald-50/50 border-emerald-100 text-emerald-700'
-              : 'bg-red-50/50 border-red-100 text-red-600'
-            }`}>
-              <div className={`w-3.5 h-3.5 rounded-full shrink-0 ${branch?.is_active ? 'bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-red-500'}`} />
-              <div>
-                <span className="block text-sm font-extrabold uppercase tracking-wide">{branch?.is_active ? 'Active' : 'Inactive'}</span>
-                <span className="block text-[10px] opacity-70 font-bold mt-0.5">Firm Connectivity: Normal</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Admin Management Card */}
-          <div className="workspace-panel">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-gray-900">Local Administration</h3>
-              <button
-                onClick={() => { setShowAssignPanel(p => !p); setAssignError(''); setAssignSuccess(''); }}
-                className="flex items-center gap-1.5 text-xs font-bold text-[#311042] hover:bg-purple-50 px-2 py-1.5 rounded-lg transition-colors"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                {showAssignPanel ? 'Cancel' : 'Manage'}
-              </button>
-            </div>
-
-            {/* Current admins list */}
-            <div className="space-y-2 mb-4">
-              {branchAdmins.length > 0 ? (
-                branchAdmins.map(admin => (
-                  <div key={admin.id} className="flex items-center gap-3 p-3 bg-purple-50/50 rounded-lg border border-purple-100">
-                    <div className="w-9 h-9 rounded-full bg-purple-100 text-purple-800 flex items-center justify-center text-xs font-bold shrink-0">
-                      {admin.first_name[0]}{admin.last_name[0]}
-                    </div>
-                    <div className="min-w-0">
-                      <span className="block text-xs font-bold text-gray-900 truncate">{admin.first_name} {admin.last_name}</span>
-                      <span className="block text-[10px] text-gray-400 font-medium truncate">{admin.email}</span>
-                    </div>
-                    <CheckCircle2 className="w-4 h-4 text-purple-500 shrink-0 ml-auto" />
-                  </div>
-                ))
-              ) : (
-                <div className="flex items-center gap-3 p-3 bg-gray-50/50 rounded-lg border border-dashed border-gray-200">
-                  <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center border border-gray-200 shadow-sm shrink-0">
-                    <Shield className="w-5 h-5 text-gray-300" />
-                  </div>
-                  <div>
-                    <span className="block text-xs font-bold text-gray-400 italic">No assigned admins</span>
-                    <span className="block text-[10px] text-gray-400 mt-0.5">Inheriting firm-level permissions</span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Assign Panel */}
+        <div className="p-5">
+          {loadingAdmins ? <p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={15} className="animate-spin" />Loading associated Admins…</p> : adminLoadError ? <p role="alert" className="text-sm text-red-600">{adminLoadError} <button onClick={refreshAdmins} className="underline">Retry</button></p> : branchAdmins.length ? <div className="grid gap-4 lg:grid-cols-2">{branchAdmins.map(admin => <div key={admin.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-100 p-4">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#5c2d12] text-sm font-semibold text-white">{`${admin.first_name?.[0] || 'A'}${admin.last_name?.[0] || ''}`.toUpperCase()}</span>
+            <div className="min-w-0 flex-1"><h3 className="break-words text-sm font-semibold text-slate-900">{[admin.first_name, admin.last_name].filter(Boolean).join(' ') || admin.email}</h3><p className="mt-1 break-words text-xs text-slate-500">{admin.email || 'Email not provided'}</p><p className="mt-1 text-xs text-slate-500">{admin.phone_number || 'Phone not provided'}</p></div>
+            <Link href={`/super-admin/users/admin/${admin.id}`} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#5c2d12] hover:bg-[#f8f2ee]">View profile<ChevronRight size={12} /></Link>
+          </div>)}</div> : <div className="flex items-center gap-3"><Shield size={20} className="text-slate-400" /><p className="text-sm text-slate-500">No Admin associated. Assign a Firm Admin to manage this branch.</p></div>}
+          {/* Assign Panel */}
             {showAssignPanel && (
               <div className="border-t border-gray-100 pt-4 space-y-3">
                 <p className="text-xs font-semibold text-gray-600">
@@ -473,15 +387,14 @@ export default function BranchOverviewPage({ params }: { params: Promise<{ branc
                 <button
                   onClick={handleAssignAdmin}
                   disabled={!selectedAdminId || assigning}
-                  className="w-full py-2.5 text-xs font-bold text-white bg-[#311042] rounded-xl hover:bg-[#461a5e] transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full py-2.5 text-xs font-bold text-white bg-[#5c2d12] rounded-xl hover:bg-[#46210e] transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {assigning ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Assigning...</> : <><UserPlus className="w-3.5 h-3.5" /> Assign Selected Admin</>}
                 </button>
               </div>
             )}
-          </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

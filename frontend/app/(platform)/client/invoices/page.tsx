@@ -92,7 +92,7 @@ export default function ClientInvoicesPage() {
     const txn = prompt('Transaction / Reference ID:', '') || '';
     setPaying(true);
     try {
-      const res = await customFetch(`${API.BILLING.INVOICES.DETAIL(inv.id)}mark_paid/`, {
+      const res = await customFetch(API.BILLING.INVOICES.MARK_PAID(inv.id), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

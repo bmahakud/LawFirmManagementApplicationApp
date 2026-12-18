@@ -42,7 +42,7 @@ export default function FirmAdminClientInvoicesPage() {
       } else if (filter === 'unpaid') {
         url = API.BILLING.INVOICES.UNPAID;
       } else {
-        url = `${API.BILLING?.INVOICES?.LIST || '/api/billing/invoices/'}?page=${page}`;
+        url = API.BILLING.INVOICES.PAGE(page);
       }
       const res = await customFetch(url);
       if (res.ok) {

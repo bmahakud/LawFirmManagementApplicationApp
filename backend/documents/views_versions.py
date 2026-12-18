@@ -2,7 +2,9 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
+from accounts.models import UserFirmRole
 from cases.models import Case
 from .models_versions import CaseDraftVersion
 from .serializers_versions import (
@@ -102,8 +104,29 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
             return CaseDraftVersionListSerializer
         return CaseDraftVersionSerializer
 
+    def _private_cases(self):
+        user = self.request.user
+        if user.user_type == 'platform_owner':
+            return Case.objects.all()
+        if not user.firm_id:
+            if user.user_type == 'advocate':
+                return Case.objects.filter(firm__isnull=True, solo_advocate=user)
+            return Case.objects.none()
+
+        cases = Case.objects.filter(firm_id=user.firm_id)
+        if user.user_type == 'super_admin':
+            return cases
+        if user.user_type == 'admin':
+            branch_id = UserFirmRole.objects.filter(
+                user=user, firm_id=user.firm_id, is_active=True,
+            ).values_list('branch_id', flat=True).first()
+            return cases.filter(branch_id=branch_id) if branch_id else cases
+        if user.user_type in ('advocate', 'paralegal'):
+            return cases.filter(Q(assigned_advocate=user) | Q(assigned_paralegal=user))
+        return Case.objects.none()
+
     def get_queryset(self):
-        queryset = super().get_queryset()
+        queryset = super().get_queryset().filter(case_id__in=self._private_cases())
         case_id = self.request.query_params.get('case_id')
         document_identifier = (
             self.request.query_params.get('document_identifier') or
@@ -131,7 +154,10 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         case_id = self.request.data.get('case') or self.request.query_params.get('case_id')
-        case = get_object_or_404(Case, id=case_id)
+        case = get_object_or_404(self._private_cases(), id=case_id)
+        document = serializer.validated_data.get('document')
+        if document and document.case_id != case.id:
+            raise ValidationError({'document': 'The document must belong to this case.'})
         document_identifier = _sanitize_null_bytes(self.request.data.get('document_identifier') or self.request.data.get('document_id') or '')
         
         # Offload any inline base64 images in snapshot_data to DigitalOcean Spaces CDN
@@ -201,6 +227,16 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
             version_number=next_version_num,
             snapshot_data=snapshot_data
         )
+
+    def perform_update(self, serializer):
+        version = serializer.instance
+        changes = serializer.validated_data
+        if changes.get('case', version.case).pk != version.case_id:
+            raise ValidationError({'case': 'A version cannot be moved into another case.'})
+        document = changes.get('document', version.document)
+        if document and document.case_id != version.case_id:
+            raise ValidationError({'document': 'The document must belong to this case.'})
+        super().perform_update(serializer)
 
     @action(detail=False, methods=['post'], url_path='upload-excerpt-image', permission_classes=[AllowAny])
     def upload_excerpt_image(self, request):

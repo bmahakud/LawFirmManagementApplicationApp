@@ -7,6 +7,7 @@ import { API } from '@/lib/api';
 import { customFetch } from '@/lib/fetch';
 
 const roles = {
+  admin: 'Admin',
   advocate: 'Advocate',
   paralegal: 'Paralegal',
   client: 'Client',

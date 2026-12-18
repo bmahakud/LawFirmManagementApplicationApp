@@ -5,8 +5,7 @@ import Link from 'next/link';
 import {
   Briefcase, Users, FileText, ArrowRight,
   Calendar, Building2, UserCheck, Clock,
-  Loader2, AlertCircle, Bell, ChevronDown,
-  History, ShieldCheck, LogOut, ReceiptText, UserPlus, LogIn
+  Loader2, AlertCircle, ShieldCheck
 } from 'lucide-react';
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip,
@@ -24,13 +23,6 @@ const ICON_COLORS = {
 };
 
 // ─── TYPES ──────────────────────────────────────────────────────────────────
-interface Activity {
-  action: string;
-  description: string;
-  created_at: string;
-  user__email: string;
-}
-
 interface DashboardData {
   role: string;
   role_display: string;
@@ -44,26 +36,8 @@ interface DashboardData {
     todos: { pending: number; upcoming: number };
   };
   firm_info: { name: string; code: string; subscription: string };
-  branch_info: { name: string; code: string; city: string; state: string; phone_number: string; email: string };
-  recent_activity: Activity[];
+  branch_info: { name: string; code: string; city: string; state: string; phone_number: string; email: string } | null;
 }
-
-// ─── HELPERS ────────────────────────────────────────────────────────────────
-const getActionIcon = (action: string) => {
-  switch (action) {
-    case 'login': return { icon: LogIn, color: '#3B82F6', bg: '#EFF6FF' };
-    case 'logout': return { icon: LogOut, color: '#EF4444', bg: '#FEF2F2' };
-    case 'create_invoice': return { icon: ReceiptText, color: '#8B5CF6', bg: '#F5F3FF' };
-    case 'create_user': return { icon: UserPlus, color: '#10B981', bg: '#ECFDF5' };
-    default: return { icon: History, color: '#64748B', bg: '#F1F5F9' };
-  }
-};
-
-const formatDate = (dateStr: string) => {
-  return new Date(dateStr).toLocaleDateString('en-US', {
-    month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'
-  });
-};
 
 // ─── COMPONENT ──────────────────────────────────────────────────────────────
 export default function FirmAdminDashboard() {
@@ -100,7 +74,7 @@ export default function FirmAdminDashboard() {
     </div>
   );
 
-  const { cards, firm_info, branch_info, user_name, recent_activity, user_id, role_display } = data;
+  const { cards, firm_info, branch_info, user_name, user_id, role_display } = data;
 
   const caseStatusData = [
     { name: 'Running', value: cards.total_cases.running, color: '#3B82F6' },
@@ -126,7 +100,7 @@ export default function FirmAdminDashboard() {
         <div className="grid items-start gap-3 lg:grid-cols-12">
 
           {/* ── LEFT COLUMN (Main Content) ── */}
-          <div className="workspace-stack min-w-0 lg:col-span-9">
+          <div className="workspace-stack min-w-0 lg:col-span-12">
 
             {/* Firm & Branch Info Card */}
             <div className="workspace-panel flex flex-col items-center gap-4 md:flex-row">
@@ -140,13 +114,13 @@ export default function FirmAdminDashboard() {
               <div className="grid w-full min-w-0 grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-3 md:w-auto md:grid-cols-3 md:border-l md:border-t-0 md:pl-4 md:pt-0">
                 <div className="min-w-0 break-words">
                   <p className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">Branch</p>
-                  <p className="text-xs font-bold text-slate-800">{branch_info.name}</p>
-                  <p className="text-[10px] text-slate-500 font-medium">{branch_info.city}, {branch_info.state}</p>
+                  <p className="text-xs font-bold text-slate-800">{branch_info?.name || 'No branch assigned'}</p>
+                  <p className="text-[10px] text-slate-500 font-medium">{branch_info ? [branch_info.city, branch_info.state].filter(Boolean).join(', ') || 'Location not provided' : 'Your firm owner can assign a branch later.'}</p>
                 </div>
                 <div className="min-w-0 break-words">
                   <p className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">Contact</p>
-                  <p className="text-xs font-bold text-slate-800">{branch_info.phone_number}</p>
-                  <p className="text-[10px] text-slate-500 font-medium">{branch_info.email}</p>
+                  <p className="text-xs font-bold text-slate-800">{branch_info?.phone_number || 'Not provided'}</p>
+                  <p className="text-[10px] text-slate-500 font-medium">{branch_info?.email || 'Not provided'}</p>
                 </div>
                 <div className="col-span-2 md:col-span-1">
                   <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Status</p>
@@ -250,40 +224,6 @@ export default function FirmAdminDashboard() {
             </div>
           </div>
 
-          {/* ── RIGHT COLUMN (Activity) ── */}
-          <div className="lg:col-span-3">
-            <div className="workspace-card flex flex-col">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-                <h3 className="font-bold text-slate-900 text-xs uppercase tracking-widest">Recent Activity</h3>
-                <Link href="#" className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded-md border border-blue-100">View All</Link>
-              </div>
-              <div className="workspace-stack relative max-h-[500px] overflow-y-auto p-4">
-                <div className="absolute left-8 top-8 bottom-8 w-px bg-slate-50" />
-                {recent_activity.map((act, i) => {
-                  const style = getActionIcon(act.action);
-                  return (
-                    <div key={i} className="flex gap-4 relative z-10">
-                      <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-sm border border-white" style={{ background: style.bg }}>
-                        <style.icon size={14} style={{ color: style.color }} />
-                      </div>
-                      <div className="space-y-0.5">
-                        <p className="text-[11px] font-bold text-slate-800 leading-tight">{act.description}</p>
-                        <p className="text-[9px] font-medium text-slate-400 italic truncate max-w-[140px]">{act.user__email}</p>
-                        <p className="text-[9px] font-black text-slate-300 uppercase mt-1 flex items-center gap-1">
-                          <Clock size={8} /> {formatDate(act.created_at)}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="p-5 border-t border-slate-50">
-                <button className="w-full py-2.5 bg-slate-50 text-slate-600 text-[10px] font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-slate-100 transition-all uppercase tracking-widest">
-                  System Audit Log <ArrowRight size={12} />
-                </button>
-              </div>
-            </div>
-          </div>
         </div>
 
         {/* ── FOOTER AT A GLANCE ── */}
@@ -292,7 +232,7 @@ export default function FirmAdminDashboard() {
             {[
               { label: 'User ID', val: user_id.substring(0, 8), icon: ShieldCheck },
               { label: 'Firm Code', val: firm_info.code, icon: Building2 },
-              { label: 'Branch Code', val: branch_info.code, icon: Briefcase },
+              { label: 'Branch Code', val: branch_info?.code || 'Unassigned', icon: Briefcase },
             ].map((item, i) => (
               <div key={i} className="flex items-center gap-3">
                 <item.icon size={14} className="text-slate-300" />

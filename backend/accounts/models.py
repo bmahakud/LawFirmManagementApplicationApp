@@ -238,6 +238,7 @@ class FirmJoinLink(models.Model):
     """Generic reusable links for joining a firm with a specific role"""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     firm = models.ForeignKey('firms.Firm', on_delete=models.CASCADE, related_name='join_links', null=True, blank=True)
+    branch = models.ForeignKey('firms.Branch', on_delete=models.CASCADE, related_name='join_links', null=True, blank=True)
     created_by = models.ForeignKey(CustomUser, on_delete=models.SET_NULL, null=True)
     
     user_type = models.CharField(max_length=20, choices=CustomUser.USER_TYPE_CHOICES)
@@ -267,6 +268,8 @@ class FirmJoinLink(models.Model):
     
     def is_valid(self):
         if not self.is_active:
+            return False
+        if self.branch_id and (not self.branch.is_active or self.branch.firm_id != self.firm_id):
             return False
         if self.expires_at and self.expires_at < timezone.now():
             return False

@@ -1,11 +1,5 @@
-import { TeamPage } from '@/components/platform/page-templates';
+import UsersTable from '@/components/platform-owner/UsersTable';
 
-export default function PlatformOwnerSuperAdminUserPage() {
-  return (
-    <TeamPage
-      accent="#0e2340"
-      role="super_admin"
-      viewBase="/platform-owner/users/super-admin"
-    />
-  );
+export default function UserDirectoryPage() {
+  return <UsersTable userType="super_admin" viewBase="/platform-owner/users/super-admin" createHref="/platform-owner/users/super-admin/new" />;
 }

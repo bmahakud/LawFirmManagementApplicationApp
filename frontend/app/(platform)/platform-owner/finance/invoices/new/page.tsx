@@ -117,9 +117,9 @@ export default function CreateInvoicePage() {
     const fetchData = async () => {
       try {
         const [clientsRes, casesRes, advocatesRes] = await Promise.all([
-          customFetch(`${API.USERS.LIST}?user_type=client`),
+          customFetch(API.USERS.BY_TYPE('client')),
           customFetch(API.CASES.LIST),
-          customFetch('/api/users/?user_type=advocate'),
+          customFetch(API.USERS.BY_TYPE('advocate')),
         ]);
         let clientsList: any[] = [];
         let casesList: any[] = [];

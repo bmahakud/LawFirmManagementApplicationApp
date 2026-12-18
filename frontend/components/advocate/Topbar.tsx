@@ -1,8 +1,9 @@
 'use client';
 
+import DraftNotifications from '@/components/platform/DraftNotifications';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Bell, LogOut, Settings, UserCheck, Menu } from 'lucide-react';
+import { LogOut, Settings, UserCheck, Menu } from 'lucide-react';
 import { customFetch } from '@/lib/fetch';
 import { API, API_BASE_URL } from '@/lib/api';
 
@@ -101,13 +102,7 @@ export default function AdvocateTopbar() {
         >
           <Menu className="w-5 h-5" />
         </button>
-        <button
-          type="button"
-          aria-label="Notifications"
-          className="flex size-9 items-center justify-center rounded-lg border border-advocate-brand-border/70 bg-white/65 text-advocate-brand hover:bg-advocate-brand-tint transition-colors"
-        >
-          <Bell className="size-4" />
-        </button>
+        <DraftNotifications />
         <div className="mx-1 hidden h-6 w-px bg-advocate-brand-border sm:block" />
         {/* Profile Dropdown */}
         <div className="relative" ref={profileRef}>

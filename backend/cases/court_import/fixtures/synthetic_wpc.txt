@@ -1,0 +1,7 @@
+Fixture note: SYNTHETIC test data, not retrieved court history.
+CNR Number: ODHC010434472025
+Case Number: WP(C)/17826/2025
+Court: High Court of Orissa
+Petitioner: Synthetic Applicant One
+Respondents: Synthetic Authority One; Synthetic Authority Two
+Listing Date: 2027-01-21

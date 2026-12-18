@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AntLegal Login Page — Detailed Feature List and Functional Review</title>
+  <style>
+    @page { margin: 0.7in; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #172033; font-size: 10.5pt; line-height: 1.42; margin: 0; }
+    h1, h2, h3 { color: #0e2340; margin-top: 0; }
+    h1 { font-family: Georgia, serif; font-size: 30pt; line-height: 1.08; margin-bottom: 10pt; }
+    h2 { font-family: Georgia, serif; font-size: 20pt; border-bottom: 2px solid #c9a96e; padding-bottom: 5pt; margin-top: 18pt; }
+    h3 { font-size: 12.5pt; margin-top: 14pt; margin-bottom: 5pt; }
+    p { margin: 5pt 0 8pt; }
+    ul, ol { margin-top: 4pt; margin-bottom: 9pt; }
+    li { margin-bottom: 3pt; }
+    a { color: #9b7332; }
+    .cover { background: #0e2340; color: white; padding: 36pt 34pt; border-top: 8pt solid #c9a96e; min-height: 480pt; }
+    .cover h1 { color: white; margin-top: 28pt; }
+    .cover .gold { color: #e0bf80; }
+    .cover .eyebrow { font-size: 10pt; font-weight: bold; letter-spacing: 1.6pt; text-transform: uppercase; color: #e0bf80; }
+    .cover .subtitle { font-size: 15pt; line-height: 1.4; color: #e7edf5; width: 85%; }
+    .cover .meta { margin-top: 58pt; border-top: 1px solid #53647b; padding-top: 13pt; color: #d7dfeb; font-size: 9.5pt; }
+    .pagebreak { page-break-before: always; }
+    .callout { background: #f5f1e9; border-left: 5px solid #c9a96e; padding: 10pt 12pt; margin: 10pt 0; }
+    .note { background: #eef4fa; border-left: 4px solid #315b86; padding: 8pt 10pt; margin: 9pt 0; }
+    .warning { background: #fff4ed; border-left: 4px solid #c05b2c; padding: 8pt 10pt; margin: 9pt 0; }
+    .small { font-size: 8.7pt; color: #536071; }
+    .caption { font-size: 8.5pt; color: #637083; margin-top: 3pt; text-align: center; }
+    .status { font-weight: bold; white-space: nowrap; }
+    .implemented { color: #187245; }
+    .connected { color: #225b8e; }
+    .visual { color: #9a5d12; }
+    .gap { color: #a23030; }
+    table { border-collapse: collapse; width: 100%; margin: 8pt 0 14pt; font-size: 8.8pt; }
+    th { background: #0e2340; color: white; text-align: left; padding: 6pt; border: 1px solid #0e2340; }
+    td { vertical-align: top; padding: 6pt; border: 1px solid #cfd6df; }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .layout td { border: 0; padding: 13pt; }
+    .layout .left { background: #102946; color: white; width: 48%; }
+    .layout .right { background: #f3f5f7; width: 52%; }
+    .mock-card { background: white; border: 1px solid #d8dde5; padding: 12pt; color: #172033; }
+    .mock-input { border: 1px solid #cfd6df; padding: 6pt; margin: 4pt 0 7pt; color: #7b8492; background: white; }
+    .mock-button { background: #0a1629; color: white; padding: 7pt; text-align: center; font-weight: bold; margin: 5pt 0; }
+    .number { display: inline-block; background: #c9a96e; color: #0e2340; font-weight: bold; padding: 1pt 5pt; margin-right: 3pt; }
+    .priority-high { color: #9e2424; font-weight: bold; }
+    .priority-med { color: #98600d; font-weight: bold; }
+    .priority-low { color: #2d638d; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+  <div class="cover">
+    <div class="eyebrow">AntLegal · Law Firm Management Application</div>
+    <h1>Login Page<br><span class="gold">Detailed Feature List</span><br>&amp; Functional Review</h1>
+    <p class="subtitle">A complete overview of what the current login page displays, what users can do, how authentication works, where users are sent after sign-in, and which items still need implementation or hardening.</p>
+    <div class="meta">
+      <p><strong>Review date:</strong> 15 December 2026</p>
+      <p><strong>Review basis:</strong> supplied desktop screenshot plus static inspection of the current frontend and backend source code</p>
+      <p><strong>Scope:</strong> login screen, password sign-in, OTP sign-in, connected recovery/registration journeys, role routing, user experience, and implementation readiness</p>
+      <p><strong>Deliverable:</strong> Product and QA feature reference</p>
+    </div>
+  </div>
+
+  <div class="pagebreak"></div>
+  <h2>1. Executive Summary</h2>
+  <div class="callout">
+    <strong>Primary purpose.</strong> The AntLegal login page is the secure entry point for returning platform users. It supports traditional password authentication and passwordless one-time-password (OTP) authentication, then sends each authenticated user to a dashboard appropriate to their role.
+  </div>
+  <p>The page combines a law-firm-focused brand presentation with a compact authentication card. On desktop, the left half presents the AntLegal identity, courthouse artwork, product statement, and trust claims. The right half contains the working sign-in form. On smaller screens, the visual showcase is hidden so the authentication form can use the full width.</p>
+  <h3>Core capabilities at a glance</h3>
+  <ul>
+    <li>Sign in with an email address or username and password.</li>
+    <li>Use the password visibility control to show or hide the entered password.</li>
+    <li>Switch to OTP sign-in using either a registered email address or phone number.</li>
+    <li>Request, enter, and verify a six-character OTP; server-generated OTPs are six digits.</li>
+    <li>Store the returned authentication token and user profile in the browser after a successful sign-in.</li>
+    <li>Redirect users to a role-specific dashboard for platform owner, partner manager, firm owner/admin, advocate, paralegal, or client access.</li>
+    <li>Open a multi-step password recovery flow.</li>
+    <li>Open the registration wizard for client, advocate, or law-firm accounts, subject to platform configuration.</li>
+    <li>Show inline server errors, a loading spinner, disabled submission state, and an inactive-account message.</li>
+  </ul>
+  <div class="note"><strong>Validation scope.</strong> The visible layout and code paths were reviewed. A live end-to-end test of email/SMS delivery, production HTTPS, uptime, and external delivery providers was not performed for this document.</div>
+
+  <h3>Status key used in this report</h3>
+  <table>
+    <tr><th>Status</th><th>Meaning</th></tr>
+    <tr><td class="status implemented">Implemented</td><td>Present in the current page and connected to working frontend logic.</td></tr>
+    <tr><td class="status connected">Connected flow</td><td>The login page links to another implemented AntLegal journey.</td></tr>
+    <tr><td class="status visual">Visual only / claim</td><td>Displayed to users, but the page itself does not enforce or prove the behavior.</td></tr>
+    <tr><td class="status gap">Gap / verify</td><td>Incomplete, potentially misleading, or requires a product/security decision.</td></tr>
+  </table>
+
+  <div class="pagebreak"></div>
+  <h2>2. Login Page Visual Overview</h2>
+  <table class="layout">
+    <tr>
+      <td class="left">
+        <p><strong style="font-size:16pt;">⚖ Ant<span style="color:#e0bf80;">Legal</span></strong></p>
+        <p style="margin-top:70pt; font-family:Georgia,serif; font-size:21pt; line-height:1.12;"><strong>Empowering the<br><span style="color:#e0bf80;"><em>Modern</em></span> Advocate</strong></p>
+        <p style="color:#d9e0e9;">The comprehensive operating system designed specifically for high-performance law firms.</p>
+        <p style="margin-top:50pt; font-size:8.5pt; color:#d9e0e9;">Secure Access · 256-bit encryption<br>Always Available · 99.9% uptime<br>Data Protected · Industry standards</p>
+      </td>
+      <td class="right">
+        <div class="mock-card">
+          <p style="text-align:center; color:#c9a96e; font-size:15pt;">◇</p>
+          <p style="text-align:center; font-family:Georgia,serif; font-size:19pt; color:#0e2340;"><strong>Welcome back</strong></p>
+          <p style="text-align:center; font-size:8.5pt; color:#687384;">Sign in to access your AntLegal portal</p>
+          <p><strong>Email or Username</strong></p>
+          <div class="mock-input">name@lawfirm.com</div>
+          <p><strong>Password</strong> <span style="float:right; color:#ae813e;">Forgot password?</span></p>
+          <div class="mock-input">•••••••• &nbsp;&nbsp;&nbsp; ◉</div>
+          <div class="mock-button">Sign In to Portal →</div>
+          <p style="text-align:center; color:#7d8795;">— OR —</p>
+          <div class="mock-input" style="text-align:center; color:#0e2340;"><strong>Sign in with OTP</strong></div>
+          <p style="font-size:8.5pt;">☐ Remember me <span style="float:right;">New here? <span style="color:#ae813e;">Create Account</span></span></p>
+        </div>
+      </td>
+    </tr>
+  </table>
+  <p class="caption">Figure 1. Functional layout reconstruction of the current desktop login page supplied for review.</p>
+
+  <h3>Page regions</h3>
+  <table>
+    <tr><th>Region</th><th>Visible content</th><th>Purpose</th></tr>
+    <tr><td>Brand header</td><td>Scales icon and AntLegal wordmark; the wordmark links to the application root.</td><td>Product identity and a way back to the public/root page.</td></tr>
+    <tr><td>Desktop showcase</td><td>Courthouse background, “Empowering the Modern Advocate,” and product positioning.</td><td>Professional legal branding and product context.</td></tr>
+    <tr><td>Trust strip</td><td>Secure Access, Always Available, and Data Protected statements.</td><td>Builds confidence before authentication; these are marketing statements, not checks performed by the page.</td></tr>
+    <tr><td>Authentication card</td><td>Welcome text, credentials, actions, alternate OTP mode, recovery and registration links.</td><td>Completes sign-in and provides entry to related account journeys.</td></tr>
+    <tr><td>Legal/trust notice</td><td>Encryption message plus Terms and Privacy Policy links.</td><td>Communicates intended safeguards and legal agreement.</td></tr>
+    <tr><td>Footer</td><td>© 2026 AntLegal. All rights reserved.</td><td>Ownership notice.</td></tr>
+  </table>
+
+  <div class="pagebreak"></div>
+  <h2>3. Detailed Feature Inventory</h2>
+  <table>
+    <tr><th style="width:5%;">ID</th><th style="width:22%;">Feature</th><th>What it does</th><th style="width:15%;">Status</th></tr>
+    <tr><td>F01</td><td>Username/email field</td><td>Collects the account identifier. The field is required and uses browser username autocomplete.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F02</td><td>Backend phone acceptance</td><td>Password authentication also accepts a phone number, even though the password-mode label says “Email or Username.”</td><td class="implemented">Implemented; UI mismatch</td></tr>
+    <tr><td>F03</td><td>Password field</td><td>Collects the current password using a masked input and current-password autocomplete.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F04</td><td>Show/hide password</td><td>Eye control switches the password between masked and visible text.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F05</td><td>Password sign-in</td><td>Posts the identifier and password to the AntLegal authentication API.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F06</td><td>Loading protection</td><td>Disables the submit button and replaces its label with a spinner while a request is active.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F07</td><td>Inline error feedback</td><td>Displays API or fallback errors above the form and clears the error when the user edits relevant fields or changes mode.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F08</td><td>Inactive-account message</td><td>Maps the backend inactive-account response to a clearer instruction to contact an administrator.</td><td class="implemented">Password path</td></tr>
+    <tr><td>F09</td><td>OTP mode toggle</td><td>Switches the form between password authentication and one-time-code authentication.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F10</td><td>Email/phone detection</td><td>In OTP mode, an identifier containing “@” is treated as email; all other values are treated as phone numbers.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F11</td><td>Email OTP request</td><td>Requests a code for a registered email address.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F12</td><td>Phone OTP request</td><td>Requests an SMS code for a registered phone number; ten-digit numbers are prepared for the Indian country code by the backend SMS sender.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F13</td><td>OTP entry</td><td>Displays a centered, tracked code field after a code is sent. The entered account is disabled until “Change Account” is selected.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F14</td><td>Change account</td><td>Returns from code entry to identifier entry and clears the current code and error.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F15</td><td>OTP verification</td><td>Verifies the submitted code, marks the corresponding email/phone as verified, creates/reuses a token, and signs the user in.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F16</td><td>Browser session storage</td><td>Saves the authentication token as <em>auth_token</em> and returned profile as <em>user_details</em> in localStorage.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F17</td><td>Role-based redirect</td><td>Routes an authenticated user to a dashboard determined by the returned user type.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F18</td><td>Forgot password</td><td>Opens the account lookup, recovery-channel selection, OTP verification, and password reset journey.</td><td class="connected">Connected flow</td></tr>
+    <tr><td>F19</td><td>Create account</td><td>Opens the registration wizard for supported user/account types.</td><td class="connected">Connected flow</td></tr>
+    <tr><td>F20</td><td>Remember me</td><td>Checkbox state can be selected, but it does not currently change token lifetime or storage behavior.</td><td class="gap">Visual only</td></tr>
+    <tr><td>F21</td><td>Terms link</td><td>Points to <em>/terms</em>; no corresponding frontend page was found in the reviewed source tree.</td><td class="gap">Missing destination</td></tr>
+    <tr><td>F22</td><td>Privacy Policy link</td><td>Points to <em>/privacy</em>; no corresponding frontend page was found in the reviewed source tree.</td><td class="gap">Missing destination</td></tr>
+    <tr><td>F23</td><td>Responsive layout</td><td>Shows the split showcase/form layout on large screens and a full-width form on smaller screens.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F24</td><td>Motion and transitions</td><td>Animates page entry, mode changes, errors, and button interaction using Framer Motion.</td><td class="implemented">Implemented</td></tr>
+    <tr><td>F25</td><td>Trust statements</td><td>Displays 256-bit encryption, 99.9% uptime, data protection, and industry-standard encryption statements.</td><td class="visual">Claims to verify</td></tr>
+  </table>
+
+  <div class="pagebreak"></div>
+  <h2>4. Password Sign-In: End-to-End Behavior</h2>
+  <ol>
+    <li><span class="number">1</span>The user enters an email address or username and password. Both fields are required by the browser form.</li>
+    <li><span class="number">2</span>The page posts JSON containing <em>username</em> and <em>password</em> to <em>/api/auth/login_username_password/</em>.</li>
+    <li><span class="number">3</span>The backend searches for the user by username, then email, then phone number.</li>
+    <li><span class="number">4</span>The backend verifies the stored password and rejects inactive users.</li>
+    <li><span class="number">5</span>On success, the backend updates <em>last_login_at</em>, creates an audit entry (“Login via username/password”), and returns a DRF authentication token plus the serialized user.</li>
+    <li><span class="number">6</span>The page saves the token and user details in localStorage.</li>
+    <li><span class="number">7</span>The user is sent to the dashboard selected from the returned user type.</li>
+  </ol>
+  <h3>Error behavior</h3>
+  <ul>
+    <li>Invalid identifiers and incorrect passwords share a generic “Invalid username or password” response, reducing account-detail disclosure.</li>
+    <li>Inactive accounts receive a clearer frontend message asking the user to contact an administrator.</li>
+    <li>Unexpected errors fall back to “Login failed. Please check your credentials” or a general process-failed message.</li>
+    <li>The error panel is animated and remains visible until the user edits input, changes mode, or submits again.</li>
+  </ul>
+  <div class="note"><strong>UX note.</strong> The backend accepts a phone number for password login, but the label does not tell users this. Either rename the field “Email, Username, or Phone” or remove the undocumented path.</div>
+
+  <h2>5. OTP Sign-In: End-to-End Behavior</h2>
+  <ol>
+    <li>The user selects <strong>Sign in with OTP</strong>. The identifier label changes to “Email or Phone,” and the password field is removed.</li>
+    <li>The page selects the channel using a simple rule: a value containing “@” is email; otherwise it is phone.</li>
+    <li>Selecting <strong>Send Code</strong> calls the email OTP or phone OTP endpoint.</li>
+    <li>The backend confirms the account exists, generates a six-digit code, stores an OTP record, sets a 10-minute expiry, sends the code through email or MSG91 SMS, and logs the send event.</li>
+    <li>The page disables the identifier and displays the verification-code field. The code input allows up to six characters.</li>
+    <li>Selecting <strong>Verify Code</strong> checks the newest unused OTP for the account and channel.</li>
+    <li>The backend rejects expired codes, rejects codes after the maximum attempt count, increments the attempt count for an invalid code, and marks a valid code as verified.</li>
+    <li>On success, the relevant email/phone verification flag and <em>last_login_at</em> are updated, an authentication token is returned, an audit record is created, and role-based routing proceeds.</li>
+  </ol>
+  <table>
+    <tr><th>OTP control</th><th>Current value/behavior</th></tr>
+    <tr><td>Generated code</td><td>Six numeric digits.</td></tr>
+    <tr><td>Expiry</td><td>10 minutes after creation.</td></tr>
+    <tr><td>Verification attempts</td><td>Maximum of 5 attempts per OTP record.</td></tr>
+    <tr><td>Account/channel editing</td><td>Locked after send; “Change Account” unlocks it and clears entered code.</td></tr>
+    <tr><td>Resend action</td><td>No dedicated resend/cooldown control on the login page; the user can use Change Account and Send Code again.</td></tr>
+    <tr><td>Input filtering</td><td>UI caps input at six characters but does not restrict typing to digits.</td></tr>
+  </table>
+
+  <div class="pagebreak"></div>
+  <h2>6. Post-Login Role Routing</h2>
+  <p>The page reads <em>user.user_type</em>, normalizes it to lowercase, and selects the destination below.</p>
+  <table>
+    <tr><th>Returned user type</th><th>Dashboard destination</th></tr>
+    <tr><td>platform_owner</td><td>/platform-owner/dashboard</td></tr>
+    <tr><td>partner_manager</td><td>/partner-manager/dashboard</td></tr>
+    <tr><td>super_admin or firm_owner</td><td>/super-admin/dashboard</td></tr>
+    <tr><td>admin or firm_admin</td><td>/firm-admin/dashboard</td></tr>
+    <tr><td>advocate or lawyer</td><td>/advocate/dashboard</td></tr>
+    <tr><td>paralegal</td><td>/paralegal/dashboard</td></tr>
+    <tr><td>client</td><td>/client/dashboard</td></tr>
+    <tr><td>Unknown, absent, or unsupported type</td><td>/platform-owner/dashboard (current fallback)</td></tr>
+  </table>
+  <div class="warning"><strong>Routing risk.</strong> An unknown user type defaults to the platform-owner dashboard. Route-level authorization should still prevent access, but the safer login-page behavior is to show an unsupported-role error or send the user to a neutral landing page.</div>
+
+  <h2>7. Connected Account Journeys</h2>
+  <h3>Forgot password</h3>
+  <p>The linked recovery page is a five-state journey:</p>
+  <ol>
+    <li>Find the account by email address or phone number.</li>
+    <li>Select an available masked recovery channel.</li>
+    <li>Request and verify a recovery OTP.</li>
+    <li>Enter and confirm a new password; the frontend requires at least eight characters.</li>
+    <li>Show success and return the user to sign-in.</li>
+  </ol>
+  <h3>Create account</h3>
+  <p>The registration link opens a multi-step wizard. Supported paths observed in the current frontend are:</p>
+  <ul>
+    <li><strong>Client account:</strong> personal details, address, and security/access.</li>
+    <li><strong>Advocate account:</strong> professional identification, personal details, address, and security/access.</li>
+    <li><strong>Create your law firm:</strong> personal details, law-firm profile, address, and security/access. Availability depends on the free-trial/platform configuration.</li>
+  </ul>
+  <p>Registration can save the returned token and profile, then route the new user to the appropriate dashboard.</p>
+
+  <div class="pagebreak"></div>
+  <h2>8. Security and Data-Handling Review</h2>
+  <table>
+    <tr><th>Area</th><th>Observed implementation</th><th>Assessment</th></tr>
+    <tr><td>Authentication scheme</td><td>Django REST Framework token authentication; API calls use “Authorization: Token …”.</td><td>Implemented. Token lifetime/revocation policy is not expressed on the page.</td></tr>
+    <tr><td>Credential transport</td><td>Credentials are sent as JSON to the configured API origin.</td><td>Production protection depends on correct HTTPS/TLS deployment. The screen’s “256-bit” statement is not enforced by UI code.</td></tr>
+    <tr><td>Browser storage</td><td>Token and user profile are placed in localStorage.</td><td>Convenient but readable by JavaScript; XSS prevention is critical. Consider secure, HttpOnly, SameSite cookies where architecture permits.</td></tr>
+    <tr><td>Password handling</td><td>Server-side password verification; the raw password is not stored by the page.</td><td>Expected behavior. Browser autocomplete is enabled appropriately.</td></tr>
+    <tr><td>Account status</td><td>Password login rejects inactive users. Phone OTP request checks active status.</td><td>Email OTP request/verification should be reviewed because the observed path does not explicitly reject an inactive user.</td></tr>
+    <tr><td>OTP lifecycle</td><td>Six digits, 10-minute expiry, maximum five verification attempts, latest unused record selected.</td><td>Useful baseline. Add request throttling, resend cooldown, and clearer remaining-time/attempt UX.</td></tr>
+    <tr><td>Audit trail</td><td>Backend records password login, OTP sent, and OTP verified events; last login time is updated.</td><td>Implemented. Confirm retention, IP capture, and monitoring requirements with security policy.</td></tr>
+    <tr><td>Error disclosure</td><td>Password errors are generic, while OTP request errors identify whether email/phone exists.</td><td>OTP endpoints may enable account enumeration. Consider neutral responses where appropriate.</td></tr>
+    <tr><td>Remember me</td><td>Checkbox has no influence on token persistence.</td><td>Not implemented; current token is persistent in localStorage regardless of the checkbox.</td></tr>
+    <tr><td>Pre-login headers</td><td>The fetch helper suppresses saved authorization only for password login; OTP calls can attach an existing saved token.</td><td>Clear stale tokens or classify all authentication endpoints as pre-login endpoints.</td></tr>
+  </table>
+  <div class="warning"><strong>Important:</strong> Marketing statements such as “256-bit encryption,” “99.9% uptime,” and “industry-standard encryption” should be approved by security/operations and supported by deployment evidence, monitoring reports, and policy documentation before being treated as verified product capabilities.</div>
+
+  <h2>9. User Experience, Responsive Design, and Accessibility</h2>
+  <h3>Strengths</h3>
+  <ul>
+    <li>Clear visual separation between brand content and the sign-in task.</li>
+    <li>Native form submission supports keyboard Enter behavior.</li>
+    <li>Visible labels are associated with the identifier, password, OTP, and Remember me controls.</li>
+    <li>Required fields, autocomplete attributes, disabled loading state, and focus styling are present.</li>
+    <li>Form mode changes are animated but remain contained within a consistent card.</li>
+    <li>The card can scroll within short viewports, while the page remains fixed to the device viewport.</li>
+    <li>The left showcase is removed below the large breakpoint, prioritizing form usability on phones/tablets.</li>
+  </ul>
+  <h3>Accessibility improvements</h3>
+  <ul>
+    <li>Add an accessible name such as “Show password” / “Hide password” to the eye-icon button.</li>
+    <li>Add <em>role="alert"</em> or an <em>aria-live</em> region to server error feedback.</li>
+    <li>Expose loading status to assistive technology with an accessible label and live status.</li>
+    <li>Honor the user’s reduced-motion preference for entry and transition animations.</li>
+    <li>Validate keyboard focus order and visible focus for every link/button.</li>
+    <li>Verify gold-on-light-background color contrast, especially small “Forgot password,” “Create Account,” Terms, and Privacy text.</li>
+    <li>Add input mode and pattern hints for OTP and phone values to open numeric keyboards and prevent non-numeric codes.</li>
+  </ul>
+
+  <div class="pagebreak"></div>
+  <h2>10. Gaps and Recommended Improvements</h2>
+  <table>
+    <tr><th style="width:10%;">Priority</th><th style="width:26%;">Item</th><th>Recommended action</th></tr>
+    <tr><td class="priority-high">High</td><td>Inactive account through email OTP</td><td>Explicitly reject inactive users when requesting and verifying email OTP, and add automated tests covering both email and phone OTP login.</td></tr>
+    <tr><td class="priority-high">High</td><td>Unknown-role fallback</td><td>Do not default unknown roles to the platform-owner route. Display an authorization/configuration error or use a neutral safe landing route.</td></tr>
+    <tr><td class="priority-high">High</td><td>Token persistence and XSS exposure</td><td>Review localStorage against the threat model. Prefer short-lived sessions and secure HttpOnly cookies if supported; otherwise enforce strict CSP and robust XSS controls.</td></tr>
+    <tr><td class="priority-high">High</td><td>OTP abuse controls</td><td>Add server-side request throttling by account/IP/device, resend cooldown, monitoring, and neutral request responses to reduce enumeration and OTP flooding.</td></tr>
+    <tr><td class="priority-med">Medium</td><td>Remember me is non-functional</td><td>Either implement distinct session persistence/expiry behavior or remove the checkbox until supported.</td></tr>
+    <tr><td class="priority-med">Medium</td><td>Terms and Privacy destinations</td><td>Create the two pages and obtain approved legal content, or remove/disable the links until the destinations exist.</td></tr>
+    <tr><td class="priority-med">Medium</td><td>Phone login discoverability</td><td>Change the password-mode label to “Email, Username, or Phone,” if phone/password login is intended.</td></tr>
+    <tr><td class="priority-med">Medium</td><td>OTP usability</td><td>Use numeric input mode, show expiry countdown, provide a controlled resend action, and display delivery destination in masked form.</td></tr>
+    <tr><td class="priority-med">Medium</td><td>Stale token on auth calls</td><td>Treat password login, OTP request, and OTP verification as pre-login endpoints and omit any existing Authorization header.</td></tr>
+    <tr><td class="priority-low">Low</td><td>Accessible feedback</td><td>Add accessible icon labels, live error/loading announcements, reduced-motion support, and formal WCAG contrast testing.</td></tr>
+    <tr><td class="priority-low">Low</td><td>Trust-claim governance</td><td>Link each security/uptime statement to measurable controls and ensure wording remains accurate across environments.</td></tr>
+  </table>
+
+  <h2>11. Suggested Acceptance Test Checklist</h2>
+  <table>
+    <tr><th style="width:6%;">#</th><th>Test</th><th style="width:20%;">Expected result</th></tr>
+    <tr><td>1</td><td>Submit valid username and password.</td><td>Token/profile stored; correct role dashboard opens.</td></tr>
+    <tr><td>2</td><td>Submit valid email and password.</td><td>Same successful behavior.</td></tr>
+    <tr><td>3</td><td>Submit phone number and password.</td><td>Confirm intended support and routing.</td></tr>
+    <tr><td>4</td><td>Submit an incorrect password.</td><td>Generic inline error; no navigation.</td></tr>
+    <tr><td>5</td><td>Attempt password login for an inactive account.</td><td>Clear contact-admin message; no token.</td></tr>
+    <tr><td>6</td><td>Toggle password visibility.</td><td>Text switches visible/hidden without clearing value.</td></tr>
+    <tr><td>7</td><td>Request OTP for registered email.</td><td>Code is sent; code field appears; account field locks.</td></tr>
+    <tr><td>8</td><td>Request OTP for registered phone.</td><td>SMS is sent; same code-entry behavior.</td></tr>
+    <tr><td>9</td><td>Request OTP for unknown identifier.</td><td>Approved neutral/error response; no crash.</td></tr>
+    <tr><td>10</td><td>Verify correct OTP within 10 minutes.</td><td>Successful role-based sign-in.</td></tr>
+    <tr><td>11</td><td>Verify an expired OTP.</td><td>Expired-code error; no token.</td></tr>
+    <tr><td>12</td><td>Enter an incorrect OTP five times.</td><td>Further attempts rejected for that OTP.</td></tr>
+    <tr><td>13</td><td>Use Change Account after OTP send.</td><td>Identifier unlocks; OTP and error clear.</td></tr>
+    <tr><td>14</td><td>Switch between password and OTP mode.</td><td>Correct fields/actions appear; transient OTP state resets.</td></tr>
+    <tr><td>15</td><td>Authenticate each supported role.</td><td>Each role reaches only its intended dashboard.</td></tr>
+    <tr><td>16</td><td>Return an unknown/empty role.</td><td>Safe error/neutral route after recommended fix.</td></tr>
+    <tr><td>17</td><td>Complete password recovery by email and phone.</td><td>Password changes; old password rejected; new password works.</td></tr>
+    <tr><td>18</td><td>Open Terms and Privacy Policy.</td><td>Approved pages load successfully.</td></tr>
+    <tr><td>19</td><td>Use the page at desktop, tablet, and mobile widths.</td><td>No clipped controls; card scrolling works on short screens.</td></tr>
+    <tr><td>20</td><td>Complete keyboard and screen-reader pass.</td><td>All controls named, focus visible, errors announced.</td></tr>
+  </table>
+
+  <div class="callout">
+    <strong>Overall assessment.</strong> The AntLegal login page already provides a polished, role-aware authentication gateway with password and OTP options, recovery, and registration entry points. Its strongest next step is implementation hardening: make “Remember me” truthful, add the missing legal pages, strengthen OTP/account-status controls, replace the unknown-role fallback, and validate the security/uptime claims against production evidence.
+  </div>
+  <p class="small">Prepared from the AntLegal source state reviewed on 15 December 2026. This document is a functional product review, not a penetration test or legal opinion.</p>
+
+</body>
+</html>

@@ -3,6 +3,14 @@ from .models import Case, CaseActivity, Hearing, CaseDraft
 from documents.models import UserDocument
 from core.serializers import ClientField
 from .serializers_service import ServiceAttemptListSerializer
+from rest_framework.exceptions import APIException
+from .court_import.identity import CaseIdentityConflict
+
+
+class CaseCNRConflict(APIException):
+    status_code = 409
+    default_detail = {'code': 'duplicate_cnr', 'detail': 'A case with this CNR already exists in the current scope.'}
+    default_code = 'duplicate_cnr'
 
 class CaseActivitySerializer(serializers.ModelSerializer):
     performed_by_name = serializers.CharField(source='performed_by.get_full_name', read_only=True)
@@ -24,6 +32,36 @@ class CaseDraftSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 class CaseSerializer(serializers.ModelSerializer):
+    def get_fields(self):
+        fields = super().get_fields()
+        if self.instance is not None and getattr(self.instance, 'court_imported', False):
+            fields['case_type'].allow_blank = True
+        return fields
+
+    court_import_details = serializers.SerializerMethodField()
+
+    def get_court_import_details(self, obj):
+        if not obj.court_imported:
+            return None
+        source = getattr(obj, 'court_import_provenance', None)
+        if source is None:
+            return None
+        return {'source_mode': source.source_mode, 'captured_at': source.captured_at,
+                'imported_at': source.imported_at, 'original_court_fields': source.original_court_fields,
+                'latest_court_fields': source.latest_court_fields, 'refreshed_at': source.refreshed_at,
+                'refresh_metadata': source.refresh_metadata}
+
+    def create(self, validated_data):
+        try:
+            return super().create(validated_data)
+        except CaseIdentityConflict:
+            raise CaseCNRConflict() from None
+
+    def update(self, instance, validated_data):
+        try:
+            return super().update(instance, validated_data)
+        except CaseIdentityConflict:
+            raise CaseCNRConflict() from None
     client = ClientField()
     client_name = serializers.CharField(source='client.get_full_name', read_only=True)
     advocate_name = serializers.CharField(source='assigned_advocate.get_full_name', read_only=True)
@@ -72,7 +110,11 @@ class CaseSerializer(serializers.ModelSerializer):
             'petitioner_name', 'respondent_name', 'opposing_counsel', 'court_name', 'court_no',
             'judge_name', 'district', 'state', 'representing', 'cnr_number',
             'filing_date', 'next_hearing_date', 'created_at', 'updated_at',
+            'court_imported', 'court_filing_number', 'court_registration_date',
+            'court_previous_hearing_date', 'court_next_hearing_date', 'court_import_details',
             'is_lead_converted', 'originating_lead_id',
             'activities', 'hearings', 'drafts', 'service_attempts'
         ]
-        read_only_fields = ['id', 'firm', 'solo_advocate', 'created_at', 'updated_at', 'is_lead_converted', 'originating_lead_id']
+        read_only_fields = ['id', 'firm', 'solo_advocate', 'created_at', 'updated_at', 'is_lead_converted', 'originating_lead_id',
+                            'court_imported', 'court_filing_number', 'court_registration_date',
+                            'court_previous_hearing_date', 'court_next_hearing_date', 'court_import_details']

@@ -48,7 +48,7 @@ export default function PlatformOwnerSubscriptionsPage() {
       setLoading(true);
       const [plansRes, firmSubsRes] = await Promise.all([
         customFetch(API.SUBSCRIPTIONS.PLANS.LIST),
-        customFetch('/api/subscriptions/firm-subscriptions/'),
+        customFetch(API.SUBSCRIPTIONS.FIRM_SUBSCRIPTIONS),
       ]);
       if (plansRes.ok) {
         const d = await plansRes.json();
@@ -96,7 +96,7 @@ export default function PlatformOwnerSubscriptionsPage() {
   const handleDeactivate = async (plan: any) => {
     if (!confirm(`Are you sure you want to deactivate the "${plan.name}" plan?`)) return;
     try {
-      const res = await customFetch(`/api/subscriptions/plans/${plan.id}/`, { method: 'DELETE' });
+      const res = await customFetch(API.SUBSCRIPTIONS.PLANS.DETAIL(plan.id), { method: 'DELETE' });
 
       if (res.status === 204) {
         toast.success('Plan deactivated successfully');
@@ -125,7 +125,7 @@ export default function PlatformOwnerSubscriptionsPage() {
 
   const handleActivate = async (plan: any) => {
     try {
-      const res = await customFetch(`/api/subscriptions/plans/${plan.id}/activate/`, { method: 'POST' });
+      const res = await customFetch(API.SUBSCRIPTIONS.PLANS.ACTIVATE(plan.id), { method: 'POST' });
       if (res.ok) {
         toast.success('Plan reactivated successfully');
         loadData();

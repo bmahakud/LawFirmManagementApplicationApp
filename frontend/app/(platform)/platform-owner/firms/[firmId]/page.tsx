@@ -16,6 +16,8 @@ import { customFetch } from '@/lib/fetch';
 import { API, API_BASE_URL, SUBSCRIPTION_PLANS } from '@/lib/api';
 import { useTopbarTitle } from '@/components/platform/TopbarContext';
 import { toast } from 'react-hot-toast';
+import UsersTable from '@/components/platform-owner/UsersTable';
+import './firm-detail.css';
 
 const BRAND = '#0e2340';
 
@@ -35,7 +37,7 @@ interface FirmDetail {
   subscription_type: string;
   subscription_end_date: string | null;
   trial_end_date: string | null;
-  subscription_status: string;
+  subscription_status: string | { status?: string; message?: string; expired_date?: string; can_access?: boolean } | null;
   days_until_expiry: number | null;
   is_active: boolean;
   is_suspended: boolean;
@@ -43,6 +45,14 @@ interface FirmDetail {
   current_branch_count: number;
   remaining_branches: number;
   branches: any[];
+  super_admin_details?: {
+    id: string;
+    first_name: string;
+    last_name: string;
+    email: string;
+    phone_number: string;
+    profile_image: string | null;
+  } | null;
   created_at: string;
   updated_at: string;
 }
@@ -69,7 +79,7 @@ export default function PlatformOwnerFirmOverviewPage({
 }) {
   const { firmId } = use(params);
 
-  const [activeTab, setActiveTab] = useState<'Overview' | 'Billing'>('Overview');
+  const [activeTab, setActiveTab] = useState<'Overview' | 'Billing' | 'Users'>('Overview');
   const [firm, setFirm] = useState<FirmDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -314,16 +324,21 @@ export default function PlatformOwnerFirmOverviewPage({
     );
   }
 
+  const subscriptionStatus = (typeof firm.subscription_status === 'object'
+    ? firm.subscription_status?.status : firm.subscription_status) || '—';
+  const owner = firm.super_admin_details;
+  const ownerName = owner ? [owner.first_name, owner.last_name].filter(Boolean).join(' ').trim() || owner.email || 'Super Admin' : '';
+
   return (
-    <div className="workspace-stack">
+    <div className="workspace-stack firm-detail-page">
       {/* ── HEADER SECTION ── */}
-      <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
+      <div className="firm-detail-header">
         <div className="flex items-start gap-4">
-          <Link href="/platform-owner/firms" className="p-2 mt-1 border border-gray-200 bg-white hover:bg-gray-50 rounded-lg transition-colors">
+          <Link href="/platform-owner/firms" aria-label="Back to firms" className="p-2 mt-1 border border-gray-200 bg-white hover:bg-gray-50 rounded-lg transition-colors">
             <ArrowLeft className="w-5 h-5 text-gray-700" />
           </Link>
 
-          <div className="min-w-[320px] flex gap-5 workspace-panel">
+          <div className="firm-detail-identity flex gap-5">
             {firm.logo ? (
               <div className="w-16 h-16 rounded-2xl overflow-hidden bg-gray-50 border border-gray-100 shrink-0 hidden sm:block">
                 <img
@@ -344,11 +359,11 @@ export default function PlatformOwnerFirmOverviewPage({
               <div className="flex justify-between items-start">
                 <h1 className="text-2xl font-bold text-gray-900 tracking-tight truncate">{firm.firm_name}</h1>
               </div>
-              <p className="text-gray-500 text-sm mt-1 mb-4 border-b border-gray-100 pb-3 flex items-center gap-2">
+              <p className="text-gray-500 text-sm mt-1 mb-3 flex items-center gap-2">
                 <span className={`w-2 h-2 rounded-full ${firm.is_active ? 'bg-emerald-500 animate-pulse' : 'bg-red-400'}`} />
                 {firm.is_active ? 'Active' : 'Inactive'} Firm · <span className="font-mono text-xs">{firm.firm_code}</span>
               </p>
-              <div className="space-y-2 text-sm">
+              <div className="firm-detail-contact text-sm">
                 <div className="flex items-center gap-2">
                   <Mail className="w-3.5 h-3.5 text-gray-400" />
                   <span className="font-semibold text-gray-500">Email:</span>
@@ -364,34 +379,23 @@ export default function PlatformOwnerFirmOverviewPage({
                   <span className="font-semibold text-gray-500">Location:</span>
                   <span className="text-gray-900">{firm.city}, {firm.state}, {firm.country}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Hash className="w-3.5 h-3.5 text-gray-400" />
-                  <span className="font-semibold text-gray-500">Postal:</span>
-                  <span className="text-gray-900">{firm.postal_code}</span>
-                </div>
               </div>
             </div>
           </div>
         </div>
 
         {/* ── TABS ── */}
-        <div className="flex p-1 h-fit workspace-card">
-          <button
-            onClick={() => setActiveTab('Overview')}
-            className={`px-5 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === 'Overview' ? 'bg-[#0e2340] text-white shadow' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-50'}`}
-          >
-            Overview
-          </button>
-          <button
-            onClick={() => setActiveTab('Billing')}
-            className={`px-5 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === 'Billing' ? 'bg-[#0e2340] text-white shadow' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-50'}`}
-          >
-            Billing
-          </button>
+        <div className="firm-detail-tabs flex p-1 h-fit" role="tablist" aria-label="Firm details">
+          {(['Overview', 'Billing', 'Users'] as const).map(tab => (
+            <button key={tab} type="button" onClick={() => setActiveTab(tab)}
+              role="tab" aria-selected={activeTab === tab}
+              className={`px-5 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === tab ? 'bg-[#0e2340] text-white shadow' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-50'}`}>
+              {tab}
+            </button>
+          ))}
         </div>
       </div>
 
-      <hr className="border-gray-200 my-4" />
 
       {/* ── CONTENT RENDERING ── */}
       {activeTab === 'Overview' ? (
@@ -420,6 +424,28 @@ export default function PlatformOwnerFirmOverviewPage({
               );
             })}
           </div>
+
+          <section aria-label="Associated Super Admin" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+              <div className="flex items-center gap-3">
+                <span className="grid size-9 place-items-center rounded-lg bg-slate-50 text-slate-600"><Shield size={18} /></span>
+                <div><h2 className="text-sm font-semibold text-slate-900">Associated Super Admin</h2><p className="mt-0.5 text-xs text-slate-500">Firm Owner responsible for this law firm</p></div>
+              </div>
+              {owner && <Link href={`/platform-owner/users/super-admin/${owner.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#0e2340] hover:bg-slate-50">View profile<ChevronRight size={14} /></Link>}
+            </div>
+            {owner ? <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 items-center gap-3 sm:flex-1">
+                <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#0e2340] text-sm font-semibold text-white">
+                  {owner.profile_image ? <img src={owner.profile_image.startsWith('http') ? owner.profile_image : `${API_BASE_URL}${owner.profile_image}`} alt={ownerName} className="size-full object-cover" /> : `${owner.first_name?.[0] || owner.email?.[0] || 'S'}${owner.last_name?.[0] || ''}`.toUpperCase()}
+                </span>
+                <div className="min-w-0"><h3 className="break-words text-base font-semibold text-slate-900">{ownerName}</h3><p className="mt-1 text-xs text-slate-500">Super Admin · Firm Owner</p></div>
+              </div>
+              <dl className="grid min-w-0 gap-x-8 gap-y-4 sm:flex-1 lg:grid-cols-2">
+                <div className="min-w-0"><dt className="mb-1.5 flex items-center gap-1.5 text-xs text-slate-500"><Mail size={13} />Email address</dt><dd className="break-words text-sm font-medium text-slate-800">{owner.email || 'Not provided'}</dd></div>
+                <div className="min-w-0"><dt className="mb-1.5 flex items-center gap-1.5 text-xs text-slate-500"><Phone size={13} />Phone number</dt><dd className="break-words text-sm font-medium text-slate-800">{owner.phone_number || 'Not provided'}</dd></div>
+              </dl>
+            </div> : <div className="flex items-center gap-3 p-5"><span className="grid size-10 shrink-0 place-items-center rounded-lg bg-slate-50 text-slate-400"><Users size={20} /></span><p className="text-sm text-slate-500">No Super Admin associated.</p></div>}
+          </section>
 
           {/* Full Details Card */}
           <div className="workspace-panel">
@@ -463,7 +489,16 @@ export default function PlatformOwnerFirmOverviewPage({
           )}
         </div>
       ) : activeTab === 'Billing' ? (
-        <div className="space-y-6">
+        <div className="firm-billing space-y-6">
+
+          <div className="firm-billing-heading">
+            <div>
+              <p className="firm-billing-eyebrow">BILLING & SUBSCRIPTION</p>
+              <h2>Subscription & access</h2>
+              <p>Review this firm’s plan, renewal dates and branch allocation.</p>
+            </div>
+            <span className="firm-billing-reference"><Hash size={13} /> {firm.firm_code}</span>
+          </div>
 
           {/* ── Status Alert Banner ── */}
           {billingMsg && (
@@ -475,10 +510,10 @@ export default function PlatformOwnerFirmOverviewPage({
           )}
 
           {/* ── Subscription Summary Cards ── */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="firm-billing-summary grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {[
               {
-                label: 'Plan', icon: Zap,
+                label: 'Current plan', icon: CreditCard,
                 value: <span className="capitalize">{firm.subscription_type}</span>,
                 bg: 'bg-violet-50', color: 'text-violet-600',
               },
@@ -486,27 +521,27 @@ export default function PlatformOwnerFirmOverviewPage({
                 label: 'Status', icon: CheckCircle2,
                 value: (
                   <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold ${
-                    firm.subscription_status === 'active' ? 'bg-emerald-100 text-emerald-700'
-                    : firm.subscription_status === 'trial' ? 'bg-blue-100 text-blue-700'
+                    subscriptionStatus === 'active' ? 'bg-emerald-100 text-emerald-700'
+                    : subscriptionStatus === 'trial' ? 'bg-blue-100 text-blue-700'
                     : 'bg-red-100 text-red-700'
                   }`}>
-                    {firm.subscription_status ?? '—'}
+                    {subscriptionStatus}
                   </span>
                 ),
                 bg: 'bg-emerald-50', color: 'text-emerald-600',
               },
               {
-                label: 'Days Until Expiry', icon: Clock,
+                label: 'Time remaining', icon: Clock,
                 value: firm.days_until_expiry != null
-                  ? <span className={firm.days_until_expiry <= 7 ? 'text-red-600 font-extrabold' : ''}>{firm.days_until_expiry}d</span>
+                  ? <span className={firm.days_until_expiry <= 7 ? 'text-red-600 font-extrabold' : ''}>{firm.days_until_expiry < 0 ? `${Math.abs(firm.days_until_expiry)} days overdue` : `${firm.days_until_expiry} days`}</span>
                   : '—',
                 bg: 'bg-amber-50', color: 'text-amber-600',
               },
               {
-                label: 'Account', icon: Shield,
+                label: 'Account access', icon: Shield,
                 value: firm.is_suspended
                   ? <span className="text-red-600 font-bold">Suspended</span>
-                  : <span className="text-emerald-600 font-bold">Active</span>,
+                  : <span className={firm.is_active ? 'text-emerald-600 font-bold' : 'text-gray-500 font-bold'}>{firm.is_active ? 'Active' : 'Inactive'}</span>,
                 bg: firm.is_suspended ? 'bg-red-50' : 'bg-emerald-50',
                 color: firm.is_suspended ? 'text-red-600' : 'text-emerald-600',
               },
@@ -526,9 +561,10 @@ export default function PlatformOwnerFirmOverviewPage({
             })}
           </div>
 
+          <div className="firm-billing-grid">
           {/* ── Subscription Details & Edit ── */}
-          <div className="workspace-panel">
-            <div className="flex items-center justify-between mb-5">
+          <div className="workspace-panel firm-billing-details">
+            <div className="firm-billing-card-heading flex items-center justify-between mb-5">
               <div>
                 <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
                   <CreditCard className="w-4 h-4 text-gray-400" /> Subscription Details
@@ -618,16 +654,16 @@ export default function PlatformOwnerFirmOverviewPage({
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-4">
+              <div className="firm-billing-fields grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-4">
                 {[
                   { label: 'Subscription Type', value: <span className="capitalize">{firm.subscription_type}</span> },
-                  { label: 'Subscription Status', value: firm.subscription_status ?? '—' },
+                  { label: 'Subscription Status', value: subscriptionStatus },
                   { label: 'Subscription End Date', value: formatDateFull(firm.subscription_end_date) },
                   { label: 'Trial End Date', value: formatDateFull(firm.trial_end_date) },
                   { label: 'Days Until Expiry', value: firm.days_until_expiry != null ? `${firm.days_until_expiry} days` : '—' },
                   { label: 'Account Suspended', value: firm.is_suspended ? <span className="text-red-600 font-bold">Yes</span> : <span className="text-emerald-600 font-bold">No</span> },
                 ].map((row, i) => (
-                  <div key={i} className="flex justify-between items-center py-2.5 border-b border-gray-50">
+                  <div key={i} className="firm-billing-field">
                     <span className="text-sm font-semibold text-gray-400">{row.label}</span>
                     <span className="text-sm text-gray-900">{row.value}</span>
                   </div>
@@ -637,7 +673,7 @@ export default function PlatformOwnerFirmOverviewPage({
           </div>
 
           {/* ── Renew Subscription ── */}
-          <div className="bg-gradient-to-br from-[#0e2340] to-[#1a3a5c] rounded-2xl p-6 text-white relative overflow-hidden">
+          <div className="firm-billing-renew bg-gradient-to-br from-[#0e2340] to-[#1a3a5c] rounded-2xl p-6 text-white relative overflow-hidden">
             <div className="absolute top-0 right-0 p-6 opacity-5 pointer-events-none">
               <RefreshCw className="w-40 h-40" />
             </div>
@@ -648,7 +684,7 @@ export default function PlatformOwnerFirmOverviewPage({
                   <span className="text-xs font-bold uppercase tracking-wider text-blue-300">Renew Subscription</span>
                 </div>
                 <h3 className="text-lg font-bold">Extend this firm's access</h3>
-                <p className="text-sm text-blue-200 mt-1">Manually process a payment and renew the subscription for a defined period.</p>
+                <p className="text-sm text-blue-200 mt-1">Choose a plan and duration to renew this firm’s subscription.</p>
               </div>
               <button
                 onClick={() => { setRenewOpen(true); setRenewMsg(null); }}
@@ -660,7 +696,7 @@ export default function PlatformOwnerFirmOverviewPage({
           </div>
 
           {/* ── Branch Limits Info ── */}
-          <div className="workspace-panel">
+          <div className="workspace-panel firm-billing-branches">
             <h2 className="text-sm font-bold text-gray-900 mb-4 flex items-center gap-2">
               <Building2 className="w-4 h-4 text-gray-400" /> Branch Allocation
             </h2>
@@ -688,6 +724,7 @@ export default function PlatformOwnerFirmOverviewPage({
                 />
               </div>
             </div>
+          </div>
           </div>
 
           {/* ── Renew Modal ── */}
@@ -778,6 +815,8 @@ export default function PlatformOwnerFirmOverviewPage({
           )}
         </div>
 
+      ) : activeTab === 'Users' ? (
+        <UsersTable key={firmId} userType="all" associatedFirmId={firmId} />
       ) : activeTab === 'Settings' ? (
         <div className="max-w-2xl workspace-panel">
           <div className="mb-6 border-b border-gray-100 pb-4">

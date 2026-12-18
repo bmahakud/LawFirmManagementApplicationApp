@@ -64,8 +64,8 @@ export default function EventDetailsModal({ eventId, isOpen, onClose, onRefresh 
     if (event) {
       setEditData({
         title: event.title || '',
-        start_datetime: event.start_datetime ? new Date(event.start_datetime).toISOString().slice(0, 16) : '',
-        end_datetime: event.end_datetime ? new Date(event.end_datetime).toISOString().slice(0, 16) : '',
+        start_datetime: event.start_datetime ? new Date(event.start_datetime).toISOString().slice(0, event.all_day ? 10 : 16) : '',
+        end_datetime: event.end_datetime ? new Date(event.end_datetime).toISOString().slice(0, event.all_day ? 10 : 16) : '',
         location: event.location || '',
         court_name: event.court_name || '',
         notes: event.notes || '',
@@ -243,18 +243,18 @@ export default function EventDetailsModal({ eventId, isOpen, onClose, onRefresh 
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-[13px] font-semibold text-slate-700 mb-2">Start Time</label>
+                      <label className="block text-[13px] font-semibold text-slate-700 mb-2">{event.all_day ? 'Start date' : 'Start Time'}</label>
                       <input 
-                        type="datetime-local"
+                        type={event.all_day ? 'date' : 'datetime-local'}
                         value={editData.start_datetime}
                         onChange={(e) => setEditData({...editData, start_datetime: e.target.value})}
                         className="w-full px-4 py-2 bg-white border border-slate-200 rounded-[8px] text-[14px] font-medium text-slate-900 focus:outline-none focus:border-blue-500 transition-all [color-scheme:light]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[13px] font-semibold text-slate-700 mb-2">End Time</label>
+                      <label className="block text-[13px] font-semibold text-slate-700 mb-2">{event.all_day ? 'End date (exclusive)' : 'End Time'}</label>
                       <input 
-                        type="datetime-local"
+                        type={event.all_day ? 'date' : 'datetime-local'}
                         value={editData.end_datetime}
                         onChange={(e) => setEditData({...editData, end_datetime: e.target.value})}
                         className="w-full px-4 py-2 bg-white border border-slate-200 rounded-[8px] text-[14px] font-medium text-slate-900 focus:outline-none focus:border-blue-500 transition-all [color-scheme:light]"
@@ -283,7 +283,7 @@ export default function EventDetailsModal({ eventId, isOpen, onClose, onRefresh 
                       </div>
                       <div>
                         <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-0.5">Schedule Date</p>
-                        <p className="text-sm font-semibold text-slate-900">{new Date(event.start_datetime).toLocaleDateString('default', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                        <p className="text-sm font-semibold text-slate-900">{new Date(event.start_datetime).toLocaleDateString('default', { day: 'numeric', month: 'long', year: 'numeric', ...(event.all_day ? { timeZone: 'UTC' } : {}) })}</p>
                       </div>
                     </div>
                     <div className="p-4 bg-white border border-slate-200 rounded-[8px] flex items-center gap-3">
@@ -293,9 +293,9 @@ export default function EventDetailsModal({ eventId, isOpen, onClose, onRefresh 
                       <div>
                         <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-0.5">Time Window</p>
                         <p className="text-sm font-semibold text-slate-900">
-                          {new Date(event.start_datetime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {event.all_day ? 'All day · time not provided' : <>{new Date(event.start_datetime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           <span className="mx-1 text-slate-400">—</span>
-                          {new Date(event.end_datetime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {new Date(event.end_datetime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</>}
                         </p>
                       </div>
                     </div>

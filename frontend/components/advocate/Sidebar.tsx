@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import {
   Scale, LayoutDashboard, Briefcase, Calendar, MessageSquare, LogOut, Users, Plus,
   UserCheck, Settings, X, IndianRupee, UserCog, ChevronsUpDown,
-  Check, RefreshCw, PanelLeftClose, PanelLeftOpen, Target,
+  Check, RefreshCw, PanelLeftClose, PanelLeftOpen, Target, FilePenLine,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTopbar } from '@/components/platform/TopbarContext';
@@ -18,6 +18,7 @@ const navItems = [
   { label: 'My Clients', path: '/advocate/clients', icon: Users },
   { label: 'CRM & Leads', path: '/advocate/crm', icon: Target },
   { label: 'Cases', path: '/advocate/cases', icon: Briefcase },
+  { label: 'Shared Drafts', path: '/shared-annotations', icon: FilePenLine },
   { label: 'My Paralegals', path: '/advocate/paralegals', icon: UserCog },
   { label: 'Calendar', path: '/advocate/calendar', icon: Calendar },
   { label: 'Time & Billing', path: '/advocate/billing', icon: IndianRupee },

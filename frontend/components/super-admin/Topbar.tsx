@@ -1,9 +1,10 @@
 'use client';
 
+import DraftNotifications from '@/components/platform/DraftNotifications';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, LogOut, Settings, UserCheck, Menu } from 'lucide-react';
+import { LogOut, Settings, UserCheck, Menu } from 'lucide-react';
 import { customFetch } from '@/lib/fetch';
 import { API, API_BASE_URL } from '@/lib/api';
 
@@ -14,7 +15,7 @@ import { useCaseNavigation } from '@/components/platform/CaseNavigationGuard';
 const pageTitles = [
   { match: '/super-admin/dashboard', title: 'Law Firm Dashboard', sub: 'Overview of your law firm.' },
   { match: '/super-admin/cases', title: 'Cases', sub: 'Manage all firm cases, filings, and lifecycle stages.' },
-  { match: '/super-admin/audit', title: 'Activity Log', sub: 'Review activity by advocates, paralegals, and clients in your firm.' },
+  { match: '/super-admin/audit', title: 'Activity Log', sub: 'Review activity by admins, advocates, paralegals, and clients in your firm.' },
   { match: '/super-admin/users', title: 'User Management', sub: 'Manage admins, advocates, paralegals, and clients.' },
   { match: '/super-admin/users/admin', title: 'Admins', sub: 'Manage firm admin accounts and branch assignments.' },
   { match: '/super-admin/users/advocate', title: 'Advocates', sub: 'Manage advocate profiles and case assignments.' },
@@ -108,10 +109,7 @@ export default function SuperAdminTopbar() {
         >
           <Menu className="w-5 h-5" />
         </button>
-        <button aria-label="Notifications" type="button" className="relative flex size-9 items-center justify-center rounded-lg border border-gray-100 bg-[#f7f8fa] text-gray-900 transition-colors hover:bg-gray-100 advocate:border-advocate-brand-border/70 advocate:bg-white/65 advocate:text-advocate-brand advocate:hover:bg-advocate-brand-tint">
-          <Bell className="size-4" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#5c2d12] border-2 border-white" />
-        </button>
+        <DraftNotifications />
         <div className="mx-1 hidden h-6 w-px bg-gray-200 sm:block" />
         {/* Profile Dropdown */}
         <div className="relative" ref={profileRef}>

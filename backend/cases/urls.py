@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 from .views import CaseViewSet, HearingViewSet, CaseDraftViewSet
 from .views_document_requests import CaseDocumentRequestViewSet
 from .views_service import ServiceAttemptViewSet
+from .court_import.views import CourtImportViewSet
 from .views_prelitigation import (
     DocumentChecklistViewSet,
     CaseDocumentChecklistItemViewSet,
@@ -11,6 +12,7 @@ from .views_prelitigation import (
 )
 
 router = DefaultRouter()
+router.register(r'court-imports', CourtImportViewSet, basename='court-import')
 router.register(r'cases', CaseViewSet, basename='case')
 router.register(r'hearings', HearingViewSet, basename='hearing')
 router.register(r'drafts', CaseDraftViewSet, basename='casedraft')

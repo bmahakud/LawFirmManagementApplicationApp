@@ -170,9 +170,7 @@ export default function CourtFormsManager({ caseId, clientId, role, accent = '#4
       const formData = new FormData();
       formData.append('signature', blob, 'signature.png');
 
-      // Use the appropriate API endpoint for signing
-      // We'll use a dynamic URL since it's not in the API helper yet
-      const response = await customFetch(`/api/documents/filled-templates/${formId}/sign/`, {
+      const response = await customFetch(API.DOCUMENTS.FILLED_TEMPLATES.SIGN(formId), {
         method: 'POST',
         body: formData
       });

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { API } from '@/lib/api';
 import { customFetch } from '@/lib/fetch';
 
 type SubscriptionStatus = {
@@ -43,7 +44,7 @@ export function useSubscriptionStatus() {
 
         // If user has a firm, fetch firm details
         if (user.firm) {
-          const response = await customFetch(`/api/firms/${user.firm}/`);
+          const response = await customFetch(API.FIRMS.DETAIL(user.firm));
           if (response.ok) {
             const data = await response.json();
             setFirmData(data);

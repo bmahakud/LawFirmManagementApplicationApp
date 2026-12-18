@@ -7,6 +7,8 @@ import { Search, MoreVertical, PauseCircle, Trash2, Eye, CheckCircle2, XCircle, 
 import { customFetch } from '@/lib/fetch';
 import { API, API_BASE_URL } from '@/lib/api';
 import { toast } from 'react-hot-toast';
+import { fetchAllPages } from '@/lib/fetch-all-pages';
+import { DirectoryControls } from './DirectoryControls';
 
 interface SuperAdminDetails {
   id: string;
@@ -49,17 +51,13 @@ export default function FirmTable() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     const fetchFirms = async () => {
       try {
         setLoading(true);
-        const response = await customFetch(API.FIRMS.LIST);
-        const data = await response.json();
-        // Handle paginated response: { count, results }
-        const firmsList = data.results || data;
-        setFirms(Array.isArray(firmsList) ? firmsList : []);
+        setFirms(await fetchAllPages<FirmAPI>(API.FIRMS.LIST));
       } catch (err: any) {
         setError(err.message || 'Failed to load firms');
         console.error('Failed to fetch firms:', err);
@@ -73,7 +71,7 @@ export default function FirmTable() {
   const toggleFirmStatus = async (firmId: string, currentStatus: boolean) => {
     try {
       const action = currentStatus ? 'suspend' : 'unsuspend';
-      const endpoint = `${API.FIRMS.DETAIL(firmId)}${action}/`;
+      const endpoint = API.FIRMS.ACTION(firmId, action);
       
       const response = await customFetch(endpoint, {
         method: 'POST',
@@ -143,21 +141,9 @@ export default function FirmTable() {
           <h2 className="text-sm font-black text-slate-900">Registered Firms</h2>
           <p className="text-xs font-semibold text-slate-400 mt-0.5">{firms.length} firms total · {firms.filter(f => f.is_active).length} active</p>
         </div>
-        {/* Search */}
-        <div className="relative w-full sm:w-64">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search firms…"
-            className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 font-medium focus:outline-none focus:border-blue-500 shadow-sm placeholder:text-slate-400"
-          />
-        </div>
       </div>
 
+      <DirectoryControls query={query} onQueryChange={value => { setQuery(value); setPage(1); }} page={safePage} pageCount={pageCount} total={filtered.length} pageSize={pageSize} onPageSizeChange={size => { setPageSize(size); setPage(1); }} onPageChange={setPage} />
       {/* Table */}
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse min-w-[780px]">
@@ -326,29 +312,6 @@ export default function FirmTable() {
         </table>
       </div>
 
-      {/* Footer */}
-      <div className="px-6 py-3 border-t border-gray-100 bg-[#f7f8fa] flex items-center justify-between">
-        <p className="text-xs text-gray-400">Showing {paged.length} of {filtered.length} firms</p>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => setPage((current) => Math.max(1, current - 1))}
-            disabled={safePage <= 1}
-            className="w-10 h-7 rounded-lg text-xs font-semibold text-gray-500 hover:bg-gray-100 disabled:opacity-30"
-          >
-            Prev
-          </button>
-          <span className="px-2 text-xs font-semibold text-gray-500">
-            {safePage} / {pageCount}
-          </span>
-          <button
-            onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
-            disabled={safePage >= pageCount}
-            className="w-10 h-7 rounded-lg text-xs font-semibold text-gray-500 hover:bg-gray-100 disabled:opacity-30"
-          >
-            Next
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

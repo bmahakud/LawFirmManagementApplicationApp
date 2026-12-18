@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { X, Loader2, UserPlus } from 'lucide-react';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
+import { fetchAllPages } from '@/lib/fetch-all-pages';
 
 interface AssignParalegalModalProps {
   paralegalId: string;
@@ -31,12 +32,7 @@ export default function AssignParalegalModal({
   const fetchAdvocates = async () => {
     try {
       setLoading(true);
-      const response = await customFetch(`${API.USERS.LIST}?user_type=advocate`);
-      const data = await response.json();
-      
-      if (!response.ok) throw new Error(data.detail || 'Failed to fetch advocates');
-      
-      setAdvocates(data.results || data);
+      setAdvocates(await fetchAllPages(`${API.USERS.LIST}?user_type=advocate`));
     } catch (err: any) {
       setError(err.message);
     } finally {

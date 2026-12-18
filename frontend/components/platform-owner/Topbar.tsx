@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Bell, LogOut, Settings, Menu } from 'lucide-react';
+import { LogOut, Settings, Menu } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 
@@ -20,7 +20,7 @@ const pageTitles = [
   { match: '/platform-owner/partners', title: 'Partner Managers', sub: 'Manage partner managers and assigned firms.' },
   { match: '/platform-owner/sales', title: 'Sales Persons', sub: 'Manage sales personnel, referrals, and lead ownership.' },
   { match: '/platform-owner/users', title: 'User Management', sub: 'Manage platform-level user accounts.' },
-  { match: '/platform-owner/users/super-admin', title: 'Super Admins', sub: 'Manage firm super admin accounts.' },
+  { match: '/platform-owner/users/super-admin', title: 'Firm Owners', sub: 'Manage law firm owner accounts.' },
 ];
 
 export default function Topbar() {
@@ -92,13 +92,6 @@ export default function Topbar() {
       </div>
 
       <div className="ml-2 flex shrink-0 items-center gap-1.5 sm:gap-2">
-
-        <button className="relative w-9 h-9 rounded-xl bg-[#f7f8fa] border border-gray-100 flex items-center justify-center hover:bg-gray-100 transition-colors">
-          <Bell className="w-4 h-4 text-gray-900" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#071526] border-2 border-white" />
-        </button>
-
-        <div className="mx-1 hidden h-6 w-px bg-gray-200 sm:block" />
 
         {/* Profile Dropdown */}
         <div className="relative" ref={profileRef}>

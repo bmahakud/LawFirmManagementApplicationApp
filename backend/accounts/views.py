@@ -10,6 +10,7 @@ import string
 from datetime import timedelta
 import requests
 from django.db.models import F, Q
+from django.db import transaction
 from django_filters.rest_framework import DjangoFilterBackend
 
 
@@ -111,7 +112,7 @@ class CustomUserViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter, DjangoFilterBackend]
     search_fields = ['username', 'email', 'first_name', 'last_name', 'phone_number']
-    filterset_fields = ['user_type', 'is_active', 'firm']
+    filterset_fields = ['is_active', 'firm']
     ordering_fields = ['created_at', 'id']
     
     @action(detail=False, methods=['get'], permission_classes=[permissions.IsAuthenticated], url_name='lookup')
@@ -150,20 +151,53 @@ class CustomUserViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         user = self.request.user
+        role = self.request.query_params.get('user_type')
+        queryset = CustomUser.objects.select_related('firm').prefetch_related('firm_memberships__firm', 'firm_memberships__branch')
+        associated_firm = self.request.query_params.get('associated_firm') if self.action == 'list' else None
+        if associated_firm is not None and user.user_type != 'platform_owner':
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('Only Platform Owners can list users by associated firm.')
         if user.user_type == 'platform_owner':
-            return CustomUser.objects.all()
+            if associated_firm is not None:
+                firm_id = serializers.UUIDField().run_validation(associated_firm)
+                memberships = UserFirmRole.objects.filter(firm_id=firm_id)
+                active_memberships = memberships.filter(is_active=True)
+                legacy = Q(firm_id=firm_id) & ~Q(pk__in=memberships.values('user_id'))
+                if role:
+                    active_memberships = active_memberships.filter(user_type=role)
+                    legacy &= Q(user_type=role)
+                return queryset.filter(Q(pk__in=active_memberships.values('user_id')) | legacy)
+            return queryset.filter(user_type=role) if role else queryset
         elif user.user_type in ['super_admin', 'admin']:
-            # Collect all firms this admin is a member of
-            managed_firm_ids = user.firm_memberships.values_list('firm_id', flat=True)
-            # Show users who belong via direct firm field OR via a UserFirmRole record
-            return CustomUser.objects.filter(
-                Q(firm__in=managed_firm_ids) | Q(firm_memberships__firm_id__in=managed_firm_ids)
-            ).distinct()
+            if not user.firm_id:
+                return queryset.none()
+            if self.kwargs.get('pk') == str(user.pk):
+                return queryset.filter(pk=user.pk)
+            memberships = UserFirmRole.objects.filter(firm_id=user.firm_id, is_active=True)
+            legacy = Q(firm_id=user.firm_id) & ~Q(pk__in=UserFirmRole.objects.filter(firm_id=user.firm_id).values('user_id'))
+            if role:
+                memberships = memberships.filter(user_type=role)
+                legacy &= Q(user_type=role)
+            branch = self.request.query_params.get('branch')
+            if user.user_type == 'admin':
+                own_membership = UserFirmRole.objects.filter(user=user, firm_id=user.firm_id, is_active=True).first()
+                if not own_membership or not own_membership.branch_id:
+                    return queryset.none()
+                memberships = memberships.filter(branch_id=own_membership.branch_id)
+                legacy = Q(pk__in=[])
+            if branch == 'unassigned':
+                memberships = memberships.filter(branch__isnull=True)
+            elif branch:
+                branch_id = serializers.UUIDField().run_validation(branch)
+                memberships = memberships.filter(branch_id=branch_id)
+                legacy = Q(pk__in=[])
+            return queryset.filter(Q(pk__in=memberships.values('user_id')) | legacy).distinct()
         elif user.user_type in ['advocate', 'paralegal']:
-            return CustomUser.objects.filter(
+            queryset = queryset.filter(
                 Q(firm=user.firm) | Q(firm_memberships__firm=user.firm)
             ).distinct()
-        return CustomUser.objects.filter(id=user.id)
+            return queryset.filter(user_type=role) if role else queryset
+        return queryset.filter(id=user.id)
 
     def perform_create(self, serializer):
         user = self.request.user
@@ -206,10 +240,11 @@ class CustomUserViewSet(viewsets.ModelViewSet):
     def get_object(self):
         """Return 403 instead of 404 when object exists but user lacks permission"""
         from rest_framework.exceptions import PermissionDenied as DRFPermDenied
+        from django.core.exceptions import ValidationError as DjangoValidationError
         pk = self.kwargs.get('pk')
         try:
             obj = CustomUser.objects.get(pk=pk)
-        except CustomUser.DoesNotExist:
+        except (CustomUser.DoesNotExist, DjangoValidationError, ValueError, TypeError):
             from django.http import Http404
             raise Http404
         if not self.get_queryset().filter(pk=pk).exists():
@@ -486,11 +521,56 @@ class CustomUserViewSet(viewsets.ModelViewSet):
     
     @action(detail=False, methods=['post'], permission_classes=[permissions.IsAuthenticated], url_name='add_user')
     def add_user(self, request):
+        if request.user.user_type != 'platform_owner' or request.data.get('user_type') != 'super_admin':
+            return self._add_user(request, request.data)
+
+        from django.db import transaction
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from firms.serializers import FirmSerializer
+        data = request.data.copy()
+        with transaction.atomic():
+            new_firm = data.pop('new_firm', None)
+            if new_firm is not None:
+                if data.get('firm'):
+                    return Response({'error': 'Select an existing firm or create a new firm, not both.'}, status=400)
+                if not isinstance(new_firm, dict):
+                    return Response({'error': 'New firm details must be an object.'}, status=400)
+                serializer = FirmSerializer(data=new_firm)
+                serializer.is_valid(raise_exception=True)
+                firm = serializer.save()
+                data['firm'] = str(firm.pk)
+            else:
+                try:
+                    firm = Firm.objects.select_for_update().get(pk=data.get('firm'))
+                except (Firm.DoesNotExist, ValueError, TypeError, DjangoValidationError):
+                    return Response({'error': 'Select a valid law firm without a Firm Owner.'}, status=400)
+
+            has_owner = CustomUser.objects.filter(firm=firm, user_type='super_admin').exists() or UserFirmRole.objects.filter(
+                firm=firm, user_type='super_admin', is_active=True).exists()
+            if has_owner:
+                return Response({'error': 'This law firm already has a Firm Owner. Select another firm.'}, status=400)
+            response = self._add_user(request, data)
+            if response.status_code >= 400:
+                # Do not leave an orphan firm or partly created owner after a failed submission.
+                transaction.set_rollback(True)
+            return response
+
+    def _add_user(self, request, data):
         """Add user with role-based hierarchy"""
         user = request.user
-        data = request.data
         user_type_to_add = data.get('user_type')
         existing_user_id = data.get('existing_user_id')  # For linking existing advocates
+        if user.user_type == 'admin':
+            data = data.copy()
+            membership = UserFirmRole.objects.filter(user=user, firm=user.firm, is_active=True).first()
+            data['branch_id'] = str(membership.branch_id) if membership and membership.branch_id else None
+        if data.get('branch_id'):
+            target_firm = data.get('firm') if user.user_type == 'platform_owner' else user.firm_id
+            branch_field = serializers.PrimaryKeyRelatedField(queryset=Branch.objects.filter(firm_id=target_firm, is_active=True))
+            try:
+                branch_field.run_validation(data['branch_id'])
+            except serializers.ValidationError:
+                return Response({'error': 'Select an active branch belonging to this firm.'}, status=400)
         
         # ============================================================================
         # LINK EXISTING ADVOCATE TO FIRM
@@ -753,6 +833,16 @@ class CustomUserViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST
                 )
         else:
+            raw_gender = data.get('gender')
+            gender = '' if raw_gender is None else raw_gender
+            if isinstance(gender, str):
+                gender = gender.strip().upper()
+                # Older onboarding forms submit the full choice label.
+                labels = {label.upper(): code for code, label in CustomUser.GENDER_CHOICES}
+                gender = labels.get(gender, gender)
+            if gender not in ('', *(code for code, _ in CustomUser.GENDER_CHOICES)):
+                return Response({'error': 'Select a valid gender or leave it blank.'}, status=status.HTTP_400_BAD_REQUEST)
+
             # Generate a temporary password if not provided
             temp_password = data.get('password') or ''.join(random.choices(string.ascii_letters + string.digits, k=12))
             
@@ -766,7 +856,19 @@ class CustomUserViewSet(viewsets.ModelViewSet):
                     user_type=user_type_to_add,
                     firm=firm,
                     password=temp_password,
-                    password_set=True if data.get('password') else False
+                    password_set=True if data.get('password') else False,
+                    date_of_birth=data.get('date_of_birth') or None,
+                    gender=gender,
+                    aadhar_number=data.get('aadhar_number') or None,
+                    pan_number=data.get('pan_number') or None,
+                    address_line_1=data.get('address_line_1', ''),
+                    address_line_2=data.get('address_line_2', ''),
+                    city=data.get('city', ''),
+                    state=data.get('state', ''),
+                    country=data.get('country', 'India'),
+                    postal_code=data.get('postal_code', ''),
+                    bar_council_registration=data.get('bar_council_registration', ''),
+                    bar_council_state=data.get('bar_council_state', ''),
                 )
                 
                 # Create login credential
@@ -956,6 +1058,9 @@ class CustomUserViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_403_FORBIDDEN
                 )
         
+        if not is_switching_to_solo and membership.user_type == 'admin' and branch_id and str(membership.branch_id) != str(branch_id):
+            return Response({'error': 'Only a Firm Owner can change your branch assignment.'}, status=403)
+
         # Re-activate the membership if it was deactivated
         if not membership.is_active:
             membership.is_active = True
@@ -1185,11 +1290,14 @@ class CustomUserViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN
             )
         
-        # Get all advocates
-        advocates = CustomUser.objects.filter(user_type='advocate')
+        # Branch admins cannot use the discovery endpoint to bypass their directory scope.
+        if user.user_type == 'admin':
+            advocates = self.get_queryset().filter(pk__in=UserFirmRole.objects.filter(firm=user.firm, user_type='advocate', is_active=True).values('user_id'))
+        else:
+            advocates = CustomUser.objects.filter(user_type='advocate')
         
         # If Super Admin/Admin, exclude advocates already in their firm
-        if user.user_type in ['super_admin', 'admin'] and user.firm:
+        if user.user_type == 'super_admin' and user.firm:
             # Get advocates not in this firm
             advocates_in_firm = UserFirmRole.objects.filter(
                 firm=user.firm,
@@ -1431,6 +1539,29 @@ class CustomUserViewSet(viewsets.ModelViewSet):
         import re
         partial = kwargs.pop('partial', False)
         instance = self.get_object()
+        branch_update = None
+        updates_branch = (
+            'branch' in request.data
+            and instance.user_type in ['admin', 'advocate', 'paralegal', 'client']
+            and (instance.firm_id or request.data.get('branch')
+                 or instance.firm_memberships.filter(is_active=True, firm__isnull=False).exists())
+        )
+        if updates_branch:
+            viewer = request.user
+            if viewer.user_type not in ['platform_owner', 'super_admin', 'admin']:
+                return Response({'error': 'Only firm administrators can assign branches.'}, status=403)
+            if viewer.user_type == 'admin' and instance.user_type == 'admin':
+                return Response({'error': 'Only a Firm Owner can assign admin branches.'}, status=403)
+            firm_id = instance.firm_id if viewer.user_type == 'platform_owner' else viewer.firm_id
+            if not firm_id or (instance.firm_id != firm_id and not instance.firm_memberships.filter(firm_id=firm_id, is_active=True).exists()):
+                return Response({'error': 'This user does not belong to your firm.'}, status=400)
+            branch_field = serializers.PrimaryKeyRelatedField(queryset=Branch.objects.filter(firm_id=firm_id, is_active=True), allow_null=True)
+            branch = branch_field.run_validation(request.data.get('branch') or None)
+            if viewer.user_type == 'admin':
+                current = instance.firm_memberships.filter(firm_id=firm_id, is_active=True).first()
+                if not current or current.branch_id != getattr(branch, 'pk', None):
+                    return Response({'error': 'Only a Firm Owner can change branch assignments.'}, status=403)
+            branch_update = (firm_id, branch)
         
         # 1. Check if phone number is being changed
         new_phone = request.data.get('phone_number')
@@ -1479,7 +1610,15 @@ class CustomUserViewSet(viewsets.ModelViewSet):
         
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
-        self.perform_update(serializer)
+        with transaction.atomic():
+            self.perform_update(serializer)
+            if branch_update:
+                firm_id, branch = branch_update
+                membership, created = UserFirmRole.objects.get_or_create(user=instance, firm_id=firm_id, defaults={'branch': branch, 'user_type': instance.user_type})
+                if not created:
+                    membership.branch = branch
+                    membership.save(update_fields=['branch', 'updated_at'])
+                instance._prefetched_objects_cache = {}
         
         return Response(serializer.data)
     
@@ -2158,8 +2297,10 @@ class FirmJoinLinkViewSet(viewsets.ModelViewSet):
             
         if user.user_type == 'platform_owner':
             return FirmJoinLink.objects.all()
-        elif user.user_type in ['super_admin', 'admin']:
+        elif user.user_type == 'super_admin':
             return FirmJoinLink.objects.filter(firm=user.firm)
+        elif user.user_type in ['admin', 'advocate']:
+            return FirmJoinLink.objects.filter(created_by=user, firm=user.firm)
         return FirmJoinLink.objects.none()
 
     def get_object(self):
@@ -2204,12 +2345,40 @@ class FirmJoinLinkViewSet(viewsets.ModelViewSet):
             user_type = serializer.validated_data.get('user_type')
             if user_type != 'client':
                 raise DRFPermDenied("Advocates can only create client join links")
-            
-        serializer.save(created_by=user, firm=firm)
+
+        allowed_roles = {
+            'platform_owner': ['super_admin', 'admin', 'advocate', 'paralegal', 'client'],
+            'super_admin': ['admin', 'advocate', 'paralegal', 'client', 'super_admin'],
+            'admin': ['advocate', 'paralegal', 'client'],
+            'advocate': ['client'],
+        }
+        if serializer.validated_data['user_type'] not in allowed_roles[user.user_type]:
+            raise DRFPermDenied('You cannot invite this user role.')
+        branch = serializer.validated_data.get('branch')
+        if user.user_type in ['admin', 'advocate']:
+            membership = UserFirmRole.objects.filter(user=user, firm=firm, is_active=True).select_related('branch').first() if firm else None
+            branch = membership.branch if membership else None
+        if branch and (branch.firm_id != getattr(firm, 'pk', None) or not branch.is_active):
+            raise serializers.ValidationError({'branch': 'Select an active branch belonging to this firm.'})
+
+        serializer.save(created_by=user, firm=firm, branch=branch)
         firm_label = firm.firm_name if firm else "solo advocate"
         log_audit(user, 'create_join_link', f"Created {serializer.validated_data.get('user_type')} join link for {firm_label}")
 
-    @action(detail=True, methods=['get'], permission_classes=[permissions.AllowAny])
+    def perform_update(self, serializer):
+        user = self.request.user
+        if user.user_type in ['admin', 'advocate']:
+            if serializer.validated_data.get('user_type', serializer.instance.user_type) != serializer.instance.user_type:
+                raise serializers.ValidationError({'user_type': 'Create a new invitation to change its role.'})
+            membership = UserFirmRole.objects.filter(user=user, firm=user.firm, is_active=True).select_related('branch').first() if user.firm_id else None
+            branch = membership.branch if membership else None
+            if branch and (not branch.is_active or branch.firm_id != user.firm_id):
+                raise serializers.ValidationError({'branch': 'Your assigned branch is unavailable.'})
+            serializer.save(branch=branch)
+        else:
+            serializer.save()
+
+    @action(detail=True, methods=['get'], permission_classes=[permissions.AllowAny], authentication_classes=[])
     def details(self, request, pk=None):
         """Public endpoint to get join link details (firm name, role)"""
         link = self.get_object()
@@ -2229,6 +2398,8 @@ class FirmJoinLinkViewSet(viewsets.ModelViewSet):
         
         return Response({
             'firm_name': firm_name,
+            'branch': str(link.branch_id) if link.branch_id else None,
+            'branch_name': link.branch.branch_name if link.branch_id else None,
             'user_type': link.user_type,
             'user_type_display': link.get_user_type_display(),
             'expires_at': link.expires_at,
@@ -2237,10 +2408,13 @@ class FirmJoinLinkViewSet(viewsets.ModelViewSet):
             'is_valid': True
         })
 
-    @action(detail=True, methods=['post'], permission_classes=[permissions.AllowAny])
+    @action(detail=True, methods=['post'], permission_classes=[permissions.AllowAny], authentication_classes=[])
+    @transaction.atomic
     def join(self, request, pk=None):
         """Public endpoint for a user to join a firm via generic link"""
         link = self.get_object()
+        # Lock the invitation so concurrent registrations cannot exceed its usage limit.
+        link = FirmJoinLink.objects.select_for_update().get(pk=link.pk)
         if not link.is_valid():
             return Response({'error': 'This link is no longer valid'}, status=status.HTTP_400_BAD_REQUEST)
         
@@ -2268,12 +2442,13 @@ class FirmJoinLinkViewSet(viewsets.ModelViewSet):
             )
             
             # 3. Create User-Firm mapping (Membership)
-            # Using get_or_create because post_save signal on CustomUser might have already created it
-            membership, _ = UserFirmRole.objects.get_or_create(
+            # Update the membership created by the user signal so the invitation branch is retained.
+            membership, _ = UserFirmRole.objects.update_or_create(
                 user=user,
                 firm=link.firm,
                 defaults={
                     'user_type': link.user_type,
+                    'branch': link.branch,
                     'is_last_active': True
                 }
             )

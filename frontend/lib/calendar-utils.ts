@@ -7,6 +7,7 @@ export interface ApiCalendarEvent {
   event_type: 'hearing' | 'meeting' | 'deadline' | 'task' | 'consultation' | 'filing' | 'other';
   priority: 'low' | 'medium' | 'high';
   start_datetime: string;
+  all_day?: boolean;
   end_datetime: string;
   location?: string;
   court_name?: string;
@@ -21,7 +22,7 @@ export interface ApiCalendarEvent {
 export const mapApiEventToCalendarEvent = (apiEvent: ApiCalendarEvent): CalendarEvent => {
   // Parse date from the ISO string without timezone shift
   // e.g. "2026-05-06T10:00:00Z" → use the date part directly
-  const dtStr = apiEvent.start_datetime;
+  const dtStr = apiEvent.all_day ? apiEvent.start_datetime.split('T')[0] + 'T00:00:00' : apiEvent.start_datetime;
   let startDate: Date;
   if (dtStr) {
     // Extract YYYY-MM-DD and HH:MM from the string to avoid UTC→local shift
@@ -43,8 +44,8 @@ export const mapApiEventToCalendarEvent = (apiEvent: ApiCalendarEvent): Calendar
     id: apiEvent.id,
     title: apiEvent.title,
     date: startDate,
-    time: timeStr,
-    type: apiEvent.event_type as any,
+    time: apiEvent.all_day ? 'All day · time not provided' : timeStr,
+    type: apiEvent.event_type as CalendarEvent['type'],
     caseNumber: apiEvent.case_number || apiEvent.court_name || '',
     clientName: apiEvent.case_title || '',
     adminName: apiEvent.created_by_name || 'Admin',

@@ -7,7 +7,7 @@ from .models import AuditLog
 
 
 logger = logging.getLogger(__name__)
-TRACKED_ROLES = ('advocate', 'paralegal', 'client')
+TRACKED_ROLES = ('admin', 'advocate', 'paralegal', 'client')
 ACCOUNT_ACTIONS = {
     'login': 'Signed in',
     'logout': 'Signed out',

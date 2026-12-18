@@ -162,13 +162,14 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
         const isUnreg = data.is_registered === false;
         const initialStage = data.filing_stage || (data.is_registered ? 'registered' : data.unregistered_no ? 'checking' : 'filing');
         setForm({
+          court_imported: Boolean(data.court_imported),
           case_title: data.case_title ?? '',
           case_number: data.case_number ?? '',
-          advocate_ref_no: data.advocate_ref_no ?? data.case_number ?? '',
+          advocate_ref_no: data.advocate_ref_no ?? (data.court_imported ? '' : data.case_number) ?? '',
           unregistered_no: data.unregistered_no ?? '',
           registered_case_no: data.registered_case_no ?? (data.is_registered ? data.registration_number : '') ?? '',
           case_no: data.case_no ?? '',
-          case_year: data.case_year ?? (data.filing_date ? data.filing_date.substring(0, 4) : '2026'),
+          case_year: data.case_year ?? (data.court_imported ? '' : data.filing_date ? data.filing_date.substring(0, 4) : '2026'),
           filing_stage: initialStage,
           is_registered: !isUnreg,
           registration_number: data.registration_number ?? '',
@@ -221,10 +222,12 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
 
     try {
       const payload: any = { ...form };
-      payload.advocate_ref_no = form.advocate_ref_no || form.case_number;
-      payload.case_number = form.advocate_ref_no || form.case_number;
+      payload.advocate_ref_no = form.court_imported ? form.advocate_ref_no || null : form.advocate_ref_no || form.case_number;
+      payload.case_number = form.court_imported ? form.case_number : form.advocate_ref_no || form.case_number;
       payload.is_registered = form.filing_stage === 'registered';
-      if (form.filing_stage === 'registered') {
+      if (form.court_imported) {
+        payload.registration_number = form.registration_number || null;
+      } else if (form.filing_stage === 'registered') {
         payload.registration_number = form.registered_case_no || '';
       } else if (form.filing_stage === 'checking') {
         payload.registration_number = form.unregistered_no || '';
@@ -405,7 +408,7 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
                       ...form,
                       filing_stage: 'checking',
                       is_registered: false,
-                      unregistered_no: form.unregistered_no || `D_${cType}_${cNo}_${cYear}`
+                      unregistered_no: form.unregistered_no || (form.court_imported ? '' : `D_${cType}_${cNo}_${cYear}`)
                     });
                   }}
                   className={`px-4 py-2 rounded-lg text-xs font-bold transition-all text-center cursor-pointer ${form.filing_stage === 'checking'
@@ -433,15 +436,15 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
               <div className="flex flex-col gap-1 w-full">
                 <Input
                   label="Advocate Case Ref No"
-                  value={form.advocate_ref_no || form.case_number}
+                  value={form.advocate_ref_no || (form.court_imported ? '' : form.case_number)}
                   placeholder="e.g. 2023 or ADV/2026/832"
                   onChange={(e: any) => {
                     const val = e.target.value;
                     setForm({
                       ...form,
                       advocate_ref_no: val,
-                      case_number: val,
-                      case_no: val,
+                      case_number: form.court_imported ? form.case_number : val,
+                      case_no: form.court_imported ? form.case_no : val,
                     });
                   }}
                 />

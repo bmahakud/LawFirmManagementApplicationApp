@@ -1,5 +1,12 @@
 'use client';
 
+import { fetchAllPages } from '@/lib/fetch-all-pages';
+import UserProfileOverview from './UserProfileOverview';
+import ECourtsImportLauncher from './ECourtsImportLauncher';
+import { importPortalAllowed, courtDate } from '@/lib/ecourts-import';
+import UsersTable from '@/components/platform-owner/UsersTable';
+import { UserFormHeader, UserFormColumns, userRoleLabel } from './UserFormLayout';
+
 import Link from 'next/link';
 import { useEffect, useMemo, useState, ReactNode } from 'react';
 import {
@@ -139,7 +146,7 @@ function DataTable({
   rows,
   topSlot,
   pageScope,
-  showPageSize = false,
+  showPageSize = true,
 }: {
   columns: TableColumn[];
   rows: TableRow[];
@@ -631,7 +638,6 @@ export function ProfilePageTemplate({
 }: AccentProps & { title: string; description: string }) {
   return (
     <div className="workspace-stack">
-      <PageSection eyebrow="User Profile" title={title} description={description} />
       <ProfileInformationPanel accent={accent} />
     </div>
   );
@@ -776,9 +782,11 @@ export function CasesPage({
         return timeA - timeB;
       }
       if (sortBy === 'hearing_asc') {
-        if (!a.next_hearing_date) return 1;
-        if (!b.next_hearing_date) return -1;
-        return new Date(a.next_hearing_date).getTime() - new Date(b.next_hearing_date).getTime();
+        const first = a.next_hearing_date || a.court_next_hearing_date;
+        const second = b.next_hearing_date || b.court_next_hearing_date;
+        if (!first) return 1;
+        if (!second) return -1;
+        return new Date(first).getTime() - new Date(second).getTime();
       }
       if (sortBy === 'reg_first') {
         const rank = showCategories
@@ -840,7 +848,7 @@ export function CasesPage({
       client: c.client_name || 'N/A',
       status: c.status || 'N/A',
       location: locationStr,
-      hearing: hearingFormatted,
+      hearing: !c.next_hearing_date && c.court_next_hearing_date ? `${courtDate(c.court_next_hearing_date)} · Court date` : hearingFormatted,
       isRegistered: isRegistered || (!showCategories || isDiary ? false : undefined),
       ...(showCategories && {
         matterDetail: [directory ? CASE_DIRECTORIES[directory].label : null, c.case_type].filter(Boolean).join(' · '),
@@ -942,7 +950,10 @@ export function CasesPage({
         title={title}
         description={description}
         frameless={framelessHeader}
-        actions={primaryHref && primaryLabel ? <ActionLink href={primaryHref} label={primaryLabel} /> : undefined}
+        actions={primaryHref && primaryLabel ? <div className="flex flex-wrap items-center gap-2">
+          {importPortalAllowed(viewBase) && <ECourtsImportLauncher accent={accent} viewBase={viewBase!} />}
+          <ActionLink href={primaryHref} label={primaryLabel} />
+        </div> : undefined}
       />
 
       <div>
@@ -1077,247 +1088,15 @@ export function CaseDetailPage({
   );
 }
 
-export function TeamPage({ accent, viewBase, role }: AccentProps & { viewBase?: string; role?: string }) {
-  const [users, setUsers] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [showJoinLinkModal, setShowJoinLinkModal] = useState(false);
-  const [creatingLink, setCreatingLink] = useState(false);
-  const [joinLink, setJoinLink] = useState<any>(null);
-
-  // Debounce search input
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search), 500);
-    return () => clearTimeout(timer);
-  }, [search]);
-
-  useEffect(() => {
-    const fetchUsers = async () => {
-      try {
-        setLoading(true);
-        let url = API.USERS.LIST;
-        const params = new URLSearchParams();
-
-        if (debouncedSearch) params.set('search', debouncedSearch);
-        if (role) params.set('user_type', role);
-
-        if (params.toString()) {
-          url = `${url}?${params.toString()}`;
-        }
-
-        const response = await customFetch(url);
-        const data = await response.json();
-
-        if (!response.ok) throw new Error(data.detail || 'Failed to fetch users');
-
-        setUsers(data.results || data);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchUsers();
-  }, [role, debouncedSearch]);
-
-  const handleCreateJoinLink = async () => {
-    if (!role) return;
-
-    try {
-      setCreatingLink(true);
-      const payload = {
-        user_type: role,
-        max_uses: 0,
-        expires_at: null
-      };
-
-      const response = await customFetch(API.JOIN_LINKS.CREATE, {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setJoinLink(data);
-        setShowJoinLinkModal(true);
-      } else {
-        const errorData = await response.json();
-        toast.error(errorData.error || 'Failed to create link');
-      }
-    } catch (err: any) {
-      console.error('Error creating link:', err);
-      toast.error('Failed to create join link');
-    } finally {
-      setCreatingLink(false);
-    }
-  };
-
-  const copyLinkToClipboard = () => {
-    if (!joinLink) return;
-    const fullUrl = `${window.location.origin}/join/${joinLink.id}`;
-    navigator.clipboard.writeText(fullUrl);
-    toast.success('Link copied to clipboard!');
-  };
-
-  const rows = users.map((u, i) => {
-    // Find branch from memberships
-    const activeMembership = u.available_firms?.find((m: any) => m.is_active || m.branch_name);
-    const branchName = activeMembership?.branch_name || 'N/A';
-
-    // Format Display Identity
-    const fullName = `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username;
-    const initials = `${(u.first_name || u.username || '').charAt(0)}${(u.last_name || '').charAt(0)}`.toUpperCase() || 'U';
-
-    let avatarUrl = null;
-    if (u.profile_image) {
-      avatarUrl = u.profile_image.startsWith('http') ? u.profile_image : `${API_BASE_URL}${u.profile_image}`;
-    }
-
-    return {
-      name: (
-        <div className="flex items-center gap-3">
-          {avatarUrl ? (
-            <div className="w-8 h-8 rounded-lg shrink-0 overflow-hidden border border-gray-100 bg-white">
-              <img src={avatarUrl} alt={fullName} className="w-full h-full object-cover" />
-            </div>
-          ) : (
-            <div className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center text-[#984c1f] text-[11px] font-bold shrink-0 uppercase tracking-widest">
-              {initials}
-            </div>
-          )}
-          <span className="font-semibold text-gray-800 truncate">{fullName}</span>
-        </div>
-      ),
-      role: u.user_type,
-      practice: u.practice_area || 'N/A',
-      firm: u.firm_name || 'N/A',
-      branch: branchName,
-      cases: '0',
-      status: u.is_active ? 'Active' : 'Inactive',
-      viewHref: viewBase ? `${viewBase}/${u.id}` : undefined,
-    };
-  });
-
-  const metrics = [
-    { label: 'Total Members', value: users.length.toString() },
-    { label: 'Active', value: users.filter(u => u.is_active).length.toString() },
-    { label: 'Inactive', value: users.filter(u => !u.is_active).length.toString() },
-    { label: 'Pending', value: '0' },
-  ];
-
-  return (
-    <div className="workspace-stack">
-      <PageSection
-        title={`${role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Firm'} Team Directory`}
-        description="Create and manage your team members with role-aware access and workload visibility."
-        actions={
-          <div className="flex gap-3">
-            <ActionLink href={`${viewBase}/new`} label={`Add ${role || 'Member'}`} />
-            {role !== 'super_admin' && role !== 'partner_manager' && (
-              <button
-                onClick={handleCreateJoinLink}
-                disabled={creatingLink}
-                className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {creatingLink ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Creating...
-                  </>
-                ) : (
-                  <>
-                    <Link2 className="h-4 w-4" />
-                    Join with Link
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-        }
-      />
-      <MetricGrid accent={accent} metrics={metrics} />
-      <Panel
-        title="Current Team"
-        actions={
-          <SearchBar
-            placeholder="Search by name, email, or phone..."
-            value={search}
-            onChange={(val) => setSearch(val)}
-          />
-        }
-      >
-        {loading ? (
-          <div className="flex flex-col items-center justify-center p-20">
-            <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
-            <p className="mt-4 text-sm text-gray-400">Loading team data...</p>
-          </div>
-        ) : error ? (
-          <div className="p-12 text-center text-red-500 bg-red-50 rounded-2xl border border-red-100">
-            <p className="text-sm font-medium">Error: {error}</p>
-          </div>
-        ) : (
-          <DataTable
-            columns={[
-              { key: 'name', label: 'Member' },
-              { key: 'role', label: 'Role' },
-              ...(role === 'super_admin'
-                ? [{ key: 'firm', label: 'Associated Law Firm' }]
-                : role === 'partner_manager'
-                  ? []
-                  : role === 'admin'
-                    ? [{ key: 'branch', label: 'Assigned Branch' }]
-                    : [{ key: 'practice', label: 'Practice Area' }]
-              ),
-              { key: 'cases', label: 'Cases' },
-              { key: 'status', label: 'Status' },
-            ]}
-            rows={rows}
-          />
-        )}
-      </Panel>
-
-      {showJoinLinkModal && joinLink && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-gray-900">Join Link Created!</h2>
-              <button onClick={() => setShowJoinLinkModal(false)} className="text-gray-400 hover:text-gray-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="space-y-4">
-              <div className="bg-[#4a1c40]/5 rounded-xl p-4 border border-[#4a1c40]/10">
-                <p className="text-sm font-semibold text-[#4a1c40] mb-2">Share this link:</p>
-                <div className="bg-white rounded-lg p-3 border border-gray-200 mb-3">
-                  <p className="text-sm text-gray-600 break-all font-mono">{`${window.location.origin}/join/${joinLink.id}`}</p>
-                </div>
-                <button onClick={copyLinkToClipboard} className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-[#4a1c40] text-white rounded-lg hover:bg-[#3a1530] transition-colors font-semibold">
-                  <Copy className="w-4 h-4" />
-                  Copy Link
-                </button>
-              </div>
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                <h4 className="text-sm font-bold text-blue-900 mb-2">How to use:</h4>
-                <ol className="text-sm text-blue-800 space-y-1 list-decimal list-inside">
-                  <li>Copy the link above</li>
-                  <li>Share it via email, WhatsApp, or SMS</li>
-                  <li>New {role} fills in their details</li>
-                  <li>They join your firm automatically</li>
-                </ol>
-              </div>
-              <button onClick={() => setShowJoinLinkModal(false)} className="w-full px-4 py-2 border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors font-semibold">
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+export function TeamPage({ viewBase, role }: AccentProps & { viewBase?: string; role?: string }) {
+  const directoryRole = role || (viewBase?.includes('/users/advocate') ? 'advocate' : 'all');
+  return <UsersTable
+    userType={directoryRole as 'advocate' | 'client' | 'admin' | 'paralegal' | 'super_admin' | 'partner_manager' | 'all'}
+    viewBase={viewBase}
+    createHref={viewBase ? `${viewBase}/new` : undefined}
+    joinLinks={['advocate', 'admin', 'paralegal', 'client'].includes(directoryRole)}
+  />;
 }
-
 export function UserDetailPage({ accent, userId }: AccentProps & { userId: string }) {
   const [user, setUser] = useState<any>(null);
   const [viewer, setViewer] = useState<any>(null);
@@ -1354,29 +1133,24 @@ export function UserDetailPage({ accent, userId }: AccentProps & { userId: strin
 
   const [branches, setBranches] = useState<any[]>([]);
   useEffect(() => {
-    if (user?.user_type === 'admin' || user?.user_type === 'client') {
-      customFetch(API.FIRMS.BRANCHES.LIST)
-        .then(res => res.json())
-        .then(data => {
-          if (data.results) setBranches(data.results);
-          else if (Array.isArray(data)) setBranches(data);
-        })
+    if (['admin', 'advocate', 'paralegal', 'client'].includes(user?.user_type)) {
+      const firmId = viewer?.user_type === 'platform_owner' ? user.firm : viewer?.firm;
+      fetchAllPages(API.FIRMS.BRANCHES.LIST)
+        .then(data => setBranches(data.filter((b: any) => b.is_active !== false && String(typeof b.firm === 'object' ? b.firm?.id : b.firm) === String(typeof firmId === 'object' ? firmId?.id : firmId))))
         .catch(err => console.error('Failed to fetch branches:', err));
     }
-  }, [user?.user_type]);
+  }, [user?.user_type, user?.firm, viewer]);
 
   const [isEditing, setIsEditing] = useState(false);
   const [editData, setEditData] = useState<any>({});
   const [saving, setSaving] = useState(false);
 
   // Access Control: Platform Owner cannot edit Super Admin
-  const canEdit = !(viewer?.user_type === 'platform_owner' && user?.user_type === 'super_admin');
+  const canEdit = Boolean(viewer);
 
   // Push user's full name into the topbar dynamically
   const fullName = user ? `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim() : '';
-  const userTypeLabel = user?.user_type
-    ? user.user_type.charAt(0).toUpperCase() + user.user_type.slice(1)
-    : 'User';
+  const userTypeLabel = userRoleLabel(user?.user_type);
   useTopbarTitle(fullName, fullName ? `${userTypeLabel} Profile` : '');
 
   useEffect(() => {
@@ -1398,10 +1172,10 @@ export function UserDetailPage({ accent, userId }: AccentProps & { userId: strin
         bar_council_registration: user.bar_council_registration || '',
         bar_council_state: user.bar_council_state || '',
         is_active: user.is_active ?? true,
-        branch: user.available_firms?.[0]?.branch || '',
+        branch: user.available_firms?.find((membership: any) => String(membership.firm) === String(viewer?.user_type === 'platform_owner' ? user.firm : viewer?.firm))?.branch || '',
       });
     }
-  }, [user, isEditing]);
+  }, [user, isEditing, viewer]);
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1421,6 +1195,9 @@ export function UserDetailPage({ accent, userId }: AccentProps & { userId: strin
       if (!payload.branch) {
         payload.branch = null;
       }
+      if (!['platform_owner', 'super_admin'].includes(viewer?.user_type)) {
+        delete payload.branch;
+      }
 
       let response;
       if (profileFile instanceof File) {
@@ -1431,6 +1208,7 @@ export function UserDetailPage({ accent, userId }: AccentProps & { userId: strin
           }
         });
         fData.append('profile_image', profileFile);
+        if (payload.branch === null) fData.append('branch', '');
         response = await customFetch(API.USERS.DETAIL(userId), {
           method: 'PATCH',
           body: fData,
@@ -1514,12 +1292,18 @@ export function UserDetailPage({ accent, userId }: AccentProps & { userId: strin
     { label: 'Bar Council State', value: <span className="text-black font-semibold">{user.bar_council_state || '--'}</span> },
   ];
 
+  if (!isEditing) {
+    const viewerFirm = typeof viewer?.firm === 'object' ? viewer.firm?.id : viewer?.firm;
+    const membership = user.available_firms?.find((item: any) => item.is_active && String(item.firm) === String(viewerFirm));
+    return <UserProfileOverview user={user} onEdit={canEdit ? () => setIsEditing(true) : undefined} showFirmDetails={viewer?.user_type === 'platform_owner' && ['super_admin', 'firm_owner'].includes(user.user_type)} associatedBranch={viewer?.user_type === 'super_admin' && ['admin', 'advocate', 'paralegal', 'client'].includes(user.user_type) ? { id: membership?.branch || null } : undefined} />;
+  }
+
   return (
     <div className="workspace-stack">
-      <PageSection
+      <UserFormHeader
         eyebrow="User Profile"
         title={`${user.first_name} ${user.last_name}`}
-        description={`Full breakdown of account details, firm association, and verified credentials for ${user.user_type}.`}
+        description="Update the account, identity and address details below."
         actions={
           isEditing ? (
             <div className="flex gap-2">
@@ -1551,7 +1335,7 @@ export function UserDetailPage({ accent, userId }: AccentProps & { userId: strin
         }
       />
 
-      <SplitPanels
+      <UserFormColumns user={{ ...user, ...editData }}
         left={
           <div className="space-y-6">
             <Panel title="Identity & Contact" subtitle="Basic personal and role information.">
@@ -1629,15 +1413,15 @@ export function UserDetailPage({ accent, userId }: AccentProps & { userId: strin
                         className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-black font-semibold outline-none focus:border-[#0e2340] transition-colors"
                       />
                     </div>
-                    {(user.user_type === 'admin' || user.user_type === 'client') && branches.length > 0 && (
+                    {['admin', 'advocate', 'paralegal', 'client'].includes(user.user_type) && ['platform_owner', 'super_admin'].includes(viewer?.user_type) && (
                       <div className="md:col-span-2 pt-2 border-t border-gray-100">
-                        <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-400">Assigned Branch {user.user_type === 'admin' && <span className="text-red-500">*</span>}</label>
+                        <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-400">Assigned Branch (optional)</label>
                         <select
                           value={editData.branch}
                           onChange={e => updateField('branch', e.target.value)}
                           className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-black font-semibold outline-none focus:border-[#0e2340] transition-colors appearance-none"
                         >
-                          <option value="">Select Branch</option>
+                          <option value="">No branch — assign later</option>
                           {branches.map(b => <option key={b.id} value={b.id}>{b.branch_name}</option>)}
                         </select>
                       </div>
@@ -1874,6 +1658,8 @@ export function TeamMemberFormPage({
     branch: '',
     existing_user_id: null,
   });
+  const [createOwnerFirm, setCreateOwnerFirm] = useState(false);
+  const [newOwnerFirm, setNewOwnerFirm] = useState({ firm_name: '', email: '', phone_number: '', city: '', state: '', country: 'India' });
   const [firms, setFirms] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -1889,7 +1675,8 @@ export function TeamMemberFormPage({
           const user = JSON.parse(userStr);
           const firmId = typeof user.firm === 'object' ? user.firm?.id : user.firm;
           if (firmId) {
-            setFormData((prev: any) => ({ ...prev, firm: firmId }));
+            const branch = user.user_type === 'admin' ? user.available_firms?.find((item: any) => item.is_active && item.firm === firmId)?.branch : new URLSearchParams(window.location.search).get('branch');
+            setFormData((prev: any) => ({ ...prev, firm: firmId, ...(!detail ? { branch: branch || '' } : {}) }));
           }
         }
       } catch (e) {
@@ -1901,13 +1688,9 @@ export function TeamMemberFormPage({
   useEffect(() => {
     // Only fetch all firms across platform for platform owners
     if (isPlatformOwner) {
-      customFetch(API.FIRMS.LIST)
-        .then(res => res.json())
-        .then(data => {
-          if (data.results) setFirms(data.results);
-          else if (Array.isArray(data)) setFirms(data);
-        })
-        .catch(err => console.error('Failed to fetch firms:', err));
+      fetchAllPages(API.FIRMS.LIST)
+        .then(setFirms)
+        .catch(err => setError(err.message || 'Failed to fetch firms.'));
     }
   }, [isPlatformOwner]);
 
@@ -1915,16 +1698,12 @@ export function TeamMemberFormPage({
     // If we're creating/editing an admin, fetch branches
     // For Super Admin, /api/branches/ returns branches of their firm
     // For Platform Owner, we might filter by the selected firm later
-    if (formData.user_type === 'admin' || formData.user_type === 'client') {
-      customFetch(API.FIRMS.BRANCHES.LIST)
-        .then(res => res.json())
-        .then(data => {
-          if (data.results) setBranches(data.results);
-          else if (Array.isArray(data)) setBranches(data);
-        })
+    if (['admin', 'advocate', 'paralegal', 'client'].includes(formData.user_type)) {
+      fetchAllPages(API.FIRMS.BRANCHES.LIST)
+        .then(data => setBranches(data.filter((b: any) => b.is_active !== false && String(typeof b.firm === 'object' ? b.firm?.id : b.firm) === String(formData.firm))))
         .catch(err => console.error('Failed to fetch branches:', err));
     }
-  }, [formData.user_type]);
+  }, [formData.user_type, formData.firm]);
 
   useEffect(() => {
     if (detail && userId) {
@@ -1953,7 +1732,7 @@ export function TeamMemberFormPage({
             bar_council_registration: data.bar_council_registration || '',
             bar_council_state: data.bar_council_state || '',
             is_active: data.is_active ?? true,
-            branch: data.available_firms?.[0]?.branch || '',
+            branch: data.available_firms?.find((membership: any) => String(membership.firm) === String(data.firm))?.branch || '',
           });
         })
         .catch(err => setError('Failed to load user data'))
@@ -1975,8 +1754,7 @@ export function TeamMemberFormPage({
 
     setIsLookingUp(true);
     try {
-      const q = type === 'email' ? `email=${value}` : `phone=${value}`;
-      const res = await customFetch(`/api/users/lookup/?${q}`); // Final fix on URL
+      const res = await customFetch(API.USERS.LOOKUP_BY(type, value));
       const data = await res.json();
 
       if (data.found) {
@@ -2039,6 +1817,10 @@ export function TeamMemberFormPage({
 
     try {
       const payload = { ...formData };
+      if (isPlatformOwner && !detail && payload.user_type === 'super_admin' && createOwnerFirm) {
+        payload.firm = null;
+        payload.new_firm = newOwnerFirm;
+      }
       if (!isPlatformOwner) {
         delete payload.existing_user_id;
       }
@@ -2069,6 +1851,7 @@ export function TeamMemberFormPage({
 
       const url = detail && userId ? API.USERS.DETAIL(userId as string) : API.USERS.ADD_USER;
       const method = detail && userId ? 'PATCH' : 'POST';
+      if (!detail) payload.branch_id = payload.branch;
 
       const response = await customFetch(url, {
         method: method,
@@ -2097,7 +1880,7 @@ export function TeamMemberFormPage({
 
   return (
     <div className="workspace-stack">
-      <PageSection
+      <UserFormHeader
         eyebrow="Onboarding"
         title={title ?? (detail ? 'Team Member Profile' : 'Add Team Member')}
         description={description ?? (detail ? 'Role scope, assignment load, and access visibility for an individual user.' : 'Create a new team member with controlled access and full profile initialization.')}
@@ -2180,10 +1963,10 @@ export function TeamMemberFormPage({
             </div>
           </div>
         )}
-        <SplitPanels
+        <UserFormColumns user={{ ...formData, firm_name: createOwnerFirm ? newOwnerFirm.firm_name : firms.find(f => f.id === formData.firm)?.firm_name }}
           left={
             <div className="space-y-6">
-              <Panel title="Core Account" subtitle="Basic identity and professional role.">
+              <Panel title="Account & contact" subtitle="Start with the user’s name and primary contact details.">
                 <div className="grid gap-5 md:grid-cols-2">
                   <div>
                     <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-400">First Name</label>
@@ -2219,36 +2002,36 @@ export function TeamMemberFormPage({
                       </select>
                     </div>
                   )}
-                  {((formData.user_type === 'admin' || formData.user_type === 'client') && branches.length > 0) && (
+                  {['admin', 'advocate', 'paralegal', 'client'].includes(formData.user_type) && !pathname?.startsWith('/firm-admin') && (
                     <div className="md:col-span-2 pt-2 border-t border-gray-100">
                       <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-400">
-                        Assign Branch {formData.user_type === 'admin' && <span className="text-red-500">*</span>}
+                        Assign Branch <span className="font-normal text-gray-400">(optional)</span>
                       </label>
                       <select
                         value={formData.branch}
                         onChange={e => update('branch', e.target.value)}
-                        required={formData.user_type === 'admin'}
                         className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-black font-semibold outline-none appearance-none"
                       >
-                        <option value="">{formData.user_type === 'client' ? 'Select a branch (optional)...' : 'Select a branch...'}</option>
+                        <option value="">No branch — assign later</option>
                         {branches.map((b: any) => (
                           <option key={b.id} value={b.id}>{b.branch_name}</option>
                         ))}
                       </select>
+                      <p className="mt-2 text-xs text-slate-500">Leave unassigned to add this user to a branch later.</p>
                     </div>
                   )}
                 </div>
               </Panel>
 
-              <Panel title="Identity & Profile" subtitle="Identity numbers and personal details.">
+              <Panel title="Personal identity" subtitle="Personal information and identification records.">
                 <div className="grid gap-5 md:grid-cols-2">
                   <div>
                     <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-400">Gender</label>
                     <select disabled={isPlatformOwner && !!existingUserFound} value={formData.gender} onChange={e => update('gender', e.target.value)} className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-black font-semibold outline-none appearance-none disabled:opacity-70 disabled:cursor-not-allowed">
                       <option value="">Select Gender</option>
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
+                      <option value="M">Male</option>
+                      <option value="F">Female</option>
+                      <option value="O">Other</option>
                     </select>
                   </div>
                   <div>
@@ -2267,7 +2050,7 @@ export function TeamMemberFormPage({
               </Panel>
 
               {(!isPlatformOwner || !existingUserFound) && (
-                <Panel title="Location & Firm" subtitle="Service region and firm alignment.">
+                <Panel title="Address & firm" subtitle="Service region and firm alignment.">
                   <div className="space-y-5">
                     <div className="grid gap-5 md:grid-cols-2">
                       <div>
@@ -2300,25 +2083,39 @@ export function TeamMemberFormPage({
                         </label>
                         <div className="relative group">
                           <select
-                            value={formData.firm}
-                            onChange={e => update('firm', e.target.value)}
+                            value={createOwnerFirm ? '__create_new__' : formData.firm}
+                            onChange={e => {
+                              const create = e.target.value === '__create_new__';
+                              setCreateOwnerFirm(create);
+                              update('firm', create ? '' : e.target.value);
+                            }}
                             required
                             className="h-11 w-full rounded-xl border border-gray-200 bg-[#f7f8fa] px-3.5 text-sm text-black font-semibold outline-none appearance-none focus:border-[#0e2340] transition-colors hover:border-gray-200"
                           >
-                            <option value="">Select a firm...</option>
-                            {firms.map((f: any) => (
+                            <option value="">Select a firm without a Firm Owner...</option>
+                            {!detail && <option value="__create_new__">+ Create a new firm for this owner</option>}
+                            {firms.filter((f: any) => !f.super_admin_details || (detail && f.id === formData.firm)).map((f: any) => (
                               <option key={f.id} value={f.id}>{f.firm_name}</option>
                             ))}
                           </select>
                           <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none group-hover:text-gray-600 transition-colors" />
                         </div>
+                        <p className="mt-2 text-xs text-gray-500">Only firms without an assigned Firm Owner are available.</p>
+                        {createOwnerFirm && !detail && <fieldset className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+                          <legend className="px-1 text-sm font-semibold">New law firm details</legend>
+                          {(['firm_name', 'email', 'phone_number', 'city', 'state', 'country'] as const).map(key => <label key={key} className="text-xs font-semibold text-slate-700">
+                            {{ firm_name: 'Firm name', email: 'Firm email', phone_number: 'Firm phone', city: 'City', state: 'State', country: 'Country' }[key]}
+                            <input required={['firm_name', 'email', 'phone_number', 'city', 'state', 'country'].includes(key)} type={key === 'email' ? 'email' : key === 'phone_number' ? 'tel' : 'text'} value={newOwnerFirm[key]} onChange={e => setNewOwnerFirm(previous => ({ ...previous, [key]: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900" />
+                          </label>)}
+                          <p className="text-xs text-slate-500 sm:col-span-2">The firm and its owner will be created and linked together when you save.</p>
+                        </fieldset>}
                       </div>
                     )}
                   </div>
                 </Panel>
               )}
 
-              <Panel title="Professional Credentials" subtitle="Legal registration details.">
+              <Panel title="Professional registration" subtitle="Legal registration details.">
                 <div className="grid gap-5 md:grid-cols-2">
                   <div>
                     <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-400">Bar Registration No.</label>
@@ -2367,11 +2164,11 @@ export function TeamMemberFormPage({
                 </Panel>
               )}
 
-              <Panel title="Actions" subtitle="Finalize onboarding">
+              <Panel title={detail ? "Save profile" : "Create account"} subtitle="Review the details before saving.">
                 <div className="flex flex-col gap-3">
                   <button type="submit" disabled={loading} className="w-full flex items-center justify-center gap-2.5 rounded-xl bg-[#0e2340] px-4 py-3 text-sm font-bold text-white hover:bg-[#1a3a5c] shadow-lg shadow-[#0e2340]/10 transition-all active:scale-[0.98] disabled:opacity-50">
                     {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                    {(isPlatformOwner && existingUserFound) ? 'Add to Firm' : 'Save Team Member'}
+                    {(isPlatformOwner && existingUserFound) ? 'Add to Firm' : (detail ? 'Save changes' : `Create ${userRoleLabel(formData.user_type)}`)}
                   </button>
                   <button type="button" onClick={() => router.back()} className="w-full flex items-center justify-center gap-2.5 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-gray-500 hover:bg-gray-50 hover:text-gray-700 hover:border-gray-300 transition-all active:scale-[0.98]">
                     <X className="h-4 w-4" /> Cancel
@@ -2718,7 +2515,7 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
         const formRes = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.DETAIL(documentId));
         if (formRes.ok) {
           const formData = await formRes.json();
-          const pdfEndpoint = `/api/documents/filled-court-forms/${documentId}/pdf/`;
+          const pdfEndpoint = API.DOCUMENTS.FILLED_COURT_FORMS.PDF(documentId);
           setDoc({
             id: formData.id,
             document_title: formData.template_name || 'Court Form',
@@ -2828,7 +2625,7 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
     try {
       setDownloading(true);
       const filename = doc.document_title || 'document';
-      const proxyUrl = `/api/proxy-download?url=${encodeURIComponent(fileUrl)}&filename=${encodeURIComponent(filename)}`;
+      const proxyUrl = API.DOCUMENTS.PROXY_DOWNLOAD(fileUrl, filename);
 
       // Trigger the download through the proxy
       window.location.href = proxyUrl;
@@ -3021,7 +2818,7 @@ export function DraftsPage({ accent, roleTitle, approvalMode, viewBase, forceCas
   const handleDownloadMasterPDF = async (caseId: string) => {
     toast.loading('Generating Master PDF filing pack...', { id: 'pdf-gen' });
     try {
-      const response = await customFetch(`/api/documents/filled-court-forms/download_master_pdf/?case_id=${caseId}`);
+      const response = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.DOWNLOAD_MASTER_PDF(caseId));
       if (response.ok) {
         const blob = await response.blob();
         const url = window.URL.createObjectURL(blob);
@@ -3043,7 +2840,7 @@ export function DraftsPage({ accent, roleTitle, approvalMode, viewBase, forceCas
   const handleUpdatePriority = async (formId: string, priority: string) => {
     if (!priority) return;
     try {
-      const response = await customFetch(`/api/documents/filled-court-forms/${formId}/update_priority/`, {
+      const response = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.UPDATE_PRIORITY(formId), {
         method: 'POST',
         body: JSON.stringify({ priority })
       });
@@ -4035,6 +3832,7 @@ export function ProfileInformationPanel({ accent }: AccentProps) {
   const [profileFile, setProfileFile] = useState<File | null | 'REMOVE'>(null);
   const [profilePreview, setProfilePreview] = useState<string | null>(null);
   const [systemData, setSystemData] = useState<any>(null);
+  const [editingProfile, setEditingProfile] = useState(false);
 
   // OTP Verification Modal & State
   const [verificationModal, setVerificationModal] = useState<{
@@ -4092,18 +3890,7 @@ export function ProfileInformationPanel({ accent }: AccentProps) {
             phone_number: user.phone_number || ''
           });
           setProfilePreview(user.profile_image ? (user.profile_image.startsWith('http') ? user.profile_image : `${API_BASE_URL}${user.profile_image}`) : null);
-          setSystemData({
-            username: user.username,
-            user_type: user.user_type,
-            firm_name: user.firm_name,
-            is_email_verified: user.is_email_verified,
-            is_phone_verified: user.is_phone_verified,
-            is_document_verified: user.is_document_verified,
-            is_active: user.is_active,
-            created_at: user.created_at,
-            updated_at: user.updated_at,
-            password_set: user.password_set
-          });
+          setSystemData(user);
           localStorage.setItem('user_details', JSON.stringify({ ...JSON.parse(details || '{}'), ...user }));
           window.dispatchEvent(new Event('profile_updated'));
         })
@@ -4331,11 +4118,8 @@ export function ProfileInformationPanel({ accent }: AccentProps) {
       setInitialData({ email: data.email || formData.email, phone_number: data.phone_number || formData.phone_number });
       setIsPhoneVerifiedForNewNumber(false);
       setIsEmailVerifiedForNewEmail(false);
-      setSystemData((prev: any) => prev ? {
-        ...prev,
-        is_phone_verified: data.is_phone_verified,
-        is_email_verified: data.is_email_verified,
-      } : prev);
+      setSystemData(data);
+      setEditingProfile(false);
       localStorage.setItem('user_details', JSON.stringify(data));
       window.dispatchEvent(new Event('profile_updated'));
     } catch (err: any) {
@@ -4353,9 +4137,22 @@ export function ProfileInformationPanel({ accent }: AccentProps) {
 
   if (fetching) return <div className="p-8 text-center text-sm text-gray-400 font-medium">Loading profile...</div>;
 
+  if (!editingProfile && systemData) {
+    return <UserProfileOverview user={systemData} onEdit={() => {
+      setFormData(previous => Object.fromEntries(Object.keys(previous).map(key => [key, systemData[key] || ''])) as typeof previous);
+      setProfileFile(null);
+      setProfilePreview(systemData.profile_image ? (systemData.profile_image.startsWith('http') ? systemData.profile_image : `${API_BASE_URL}${systemData.profile_image}`) : null);
+      setError('');
+      setSuccess('');
+      setEditingProfile(true);
+    }} />;
+  }
+
   return (
     <>
-      <SplitPanels
+      <UserFormHeader title="Edit your profile" description="Update your details in the same layout used during onboarding." actions={<button type="button" onClick={() => setEditingProfile(false)} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600">Cancel editing</button>} />
+      <div className="mt-4">
+      <UserFormColumns user={{ ...systemData, ...formData }}
         left={
           <Panel title="Profile Information" subtitle="Update your personal details and identity information.">
             <form onSubmit={handleSubmit} className="space-y-6">
@@ -4486,6 +4283,7 @@ export function ProfileInformationPanel({ accent }: AccentProps) {
                     onChange={v => updateField('phone_number', v)}
                   />
                 </div>
+                <div className="border-t border-slate-100 pt-4 md:col-span-2"><h4 className="text-sm font-semibold text-slate-800">Personal identity</h4></div>
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">Gender</label>
                   <select
@@ -4749,6 +4547,7 @@ export function ProfileInformationPanel({ accent }: AccentProps) {
         }
       />
 
+      </div>
       {/* OTP Verification Modal */}
       {verificationModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">

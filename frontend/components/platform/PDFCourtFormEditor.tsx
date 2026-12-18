@@ -423,7 +423,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
       setFilledForms(prev => prev.map(f => f.id === form.id ? { ...f, annexure: cleanedAnnexure } : f));
       setEditingAnnexureId(null);
 
-      const patchRes = await customFetch(`/api/documents/filled-court-forms/${form.id}/`, {
+      const patchRes = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.DETAIL(form.id), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ annexure: cleanedAnnexure })
@@ -437,7 +437,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
 
       // Re-fetch forms to sync state
       if (caseId) {
-        const formsRes = await customFetch(`/api/documents/filled-court-forms/?case=${caseId}`).catch(() => null);
+        const formsRes = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.BY_CASE(caseId)).catch(() => null);
         if (formsRes && formsRes.ok) {
           const data = await formsRes.json();
           setFilledForms(Array.isArray(data) ? data : data.results || []);
@@ -472,7 +472,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     if (!shareTargetFormId) return;
     setSharing(true);
     try {
-      const response = await customFetch(`/api/documents/filled-court-forms/${shareTargetFormId}/share_with_client/`, {
+      const response = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.SHARE_WITH_CLIENT(shareTargetFormId), {
         method: 'POST'
       });
 
@@ -503,7 +503,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     if (!deleteTargetFormId) return;
     setDeleting(true);
     try {
-      const response = await customFetch(`/api/documents/filled-court-forms/${deleteTargetFormId}/`, {
+      const response = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.DETAIL(deleteTargetFormId), {
         method: 'DELETE'
       });
 
@@ -974,7 +974,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     }
     try {
       setLoadingCaseSignatures(true);
-      const res = await customFetch(`/api/documents/case-signatures/?case=${encodeURIComponent(caseId)}`);
+      const res = await customFetch(API.DOCUMENTS.CASE_SIGNATURES.BY_CASE(caseId));
       if (res && res.ok) {
         const data = await res.json();
         const list = Array.isArray(data) ? data : data.results || [];
@@ -1009,7 +1009,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     if (saveToCaseSigs && caseId) {
       try {
         setSavingSig(true);
-        const res = await customFetch('/api/documents/case-signatures/', {
+        const res = await customFetch(API.DOCUMENTS.CASE_SIGNATURES.CREATE, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1044,7 +1044,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
   const handleRenameCaseSignature = async (id: string, name: string) => {
     if (!name.trim()) return;
     try {
-      const res = await customFetch(`/api/documents/case-signatures/${id}/`, {
+      const res = await customFetch(API.DOCUMENTS.CASE_SIGNATURES.DETAIL(id), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: name.trim() })
@@ -1067,7 +1067,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     if (e) e.stopPropagation();
     if (!confirm('Are you sure you want to remove this saved signature from this case?')) return;
     try {
-      const res = await customFetch(`/api/documents/case-signatures/${id}/`, {
+      const res = await customFetch(API.DOCUMENTS.CASE_SIGNATURES.DETAIL(id), {
         method: 'DELETE'
       });
       if (res && (res.ok || res.status === 204)) {
@@ -1127,8 +1127,8 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
       let availableTemplates: CourtFormTemplate[] = [...DEFAULT_COURT_FORM_TEMPLATES];
 
       const [templatesRes, formsRes] = await Promise.all([
-        customFetch('/api/documents/court-form-templates/').catch(() => null),
-        customFetch(`/api/documents/filled-court-forms/?case=${caseId}`).catch(() => null)
+        customFetch(API.DOCUMENTS.COURT_FORM_TEMPLATES.LIST).catch(() => null),
+        customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.BY_CASE(caseId)).catch(() => null)
       ]);
 
       if (templatesRes && templatesRes.ok) {
@@ -1170,7 +1170,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
           // If not in list, fetch directly by ID
           if (!formToOpen) {
             try {
-              const singleRes = await customFetch(`/api/documents/filled-court-forms/${initialFormId}/`);
+              const singleRes = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.DETAIL(initialFormId));
               if (singleRes.ok) {
                 formToOpen = await singleRes.json();
               }
@@ -1189,7 +1189,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
             // Find the template (try backend first, fallback to availableTemplates)
             let templateObj: CourtFormTemplate | null = null;
             try {
-              const res = await customFetch(`/api/documents/court-form-templates/${formToOpen.template}/`);
+              const res = await customFetch(API.DOCUMENTS.COURT_FORM_TEMPLATES.DETAIL(formToOpen.template));
               if (res.ok) {
                 templateObj = await res.json();
               }
@@ -1258,7 +1258,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
 
   const deleteDraftForm = async (formId: string | number) => {
     try {
-      await customFetch(`/api/documents/filled-court-forms/${formId}/`, {
+      await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.DETAIL(String(formId)), {
         method: 'DELETE'
       });
       setFilledForms((prev) => prev.filter((f) => String(f.id) !== String(formId)));
@@ -1306,7 +1306,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
       let currentFormId = selectedForm?.id;
 
       if (!currentFormId) {
-        const createRes = await customFetch('/api/documents/filled-court-forms/create_from_template/', {
+        const createRes = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.CREATE_FROM_TEMPLATE, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1319,7 +1319,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
         currentFormId = newForm.id;
       }
 
-      const updateResponse = await customFetch(`/api/documents/filled-court-forms/${currentFormId}/`, {
+      const updateResponse = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.DETAIL(String(currentFormId)), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1396,7 +1396,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
     setView('edit');
     try {
       // Auto-create a FilledCourtForm so it gets an ID to render the exact HTML template iframe
-      const response = await customFetch('/api/documents/filled-court-forms/create_from_template/', {
+      const response = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.CREATE_FROM_TEMPLATE, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1437,7 +1437,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
 
       // If no form exists yet, create it
       if (!currentFormId) {
-        const createRes = await customFetch('/api/documents/filled-court-forms/create_from_template/', {
+        const createRes = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.CREATE_FROM_TEMPLATE, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1451,7 +1451,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
       }
 
       // Update form with latest field values
-      const updateResponse = await customFetch(`/api/documents/filled-court-forms/${currentFormId}/`, {
+      const updateResponse = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.DETAIL(String(currentFormId)), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1469,7 +1469,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
       isNewCreationRef.current = false;
       setIsNewCreation(false);
       setIsSaved(true);
-      const generated = await customFetch(`/api/documents/filled-court-forms/${currentFormId}/generate_pdf/`, {
+      const generated = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.GENERATE_FORM_PDF(String(currentFormId)), {
         method: 'POST'
       });
       if (!generated.ok) throw new Error('The form was saved but its PDF could not be generated.');
@@ -1492,7 +1492,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
 
   const handleShareWithClient = async (formId: string) => {
     try {
-      const response = await customFetch(`/api/documents/filled-court-forms/${formId}/share_with_client/`, {
+      const response = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.SHARE_WITH_CLIENT(formId), {
         method: 'POST'
       });
 
@@ -1518,7 +1518,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
         formData.append('signature', blob, 'signature.png');
 
         // Upload signature
-        const uploadResponse = await customFetch(`/api/documents/filled-court-forms/${formId}/sign/`, {
+        const uploadResponse = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.SIGN(formId), {
           method: 'POST',
           body: formData
         });
@@ -1526,7 +1526,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
         if (!uploadResponse.ok) throw new Error('Failed to sign');
       } else {
         // Sign without signature image (just mark as signed)
-        const response = await customFetch(`/api/documents/filled-court-forms/${formId}/sign/`, {
+        const response = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.SIGN(formId), {
           method: 'POST'
         });
 
@@ -1538,7 +1538,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
 
       // Refresh the selected form
       if (selectedForm && selectedForm.id === formId) {
-        const updatedResponse = await customFetch(`/api/documents/filled-court-forms/${formId}/`);
+        const updatedResponse = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.DETAIL(formId));
         if (updatedResponse.ok) {
           const updatedForm = await updatedResponse.json();
           setSelectedForm(updatedForm);
@@ -1609,7 +1609,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
   const handleFinalizeForm = async (formId: string) => {
     setFinalizingId(formId);
     try {
-      const patchRes = await customFetch(`/api/documents/filled-court-forms/${formId}/`, {
+      const patchRes = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.DETAIL(formId), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'completed' })
@@ -1617,7 +1617,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
       if (!patchRes.ok) throw new Error('Failed to finalize form');
 
       // Trigger PDF generation so server-side PDF is generated and Master Pack recompiles
-      const generated = await customFetch(`/api/documents/filled-court-forms/${formId}/generate_pdf/`, {
+      const generated = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.GENERATE_FORM_PDF(formId), {
         method: 'POST'
       });
       if (!generated.ok) throw new Error('The form was saved but its PDF could not be generated.');
@@ -2345,7 +2345,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
               >
                 <CustomPDFViewer
                   key={`custom-pdf-${selectedForm.id}`}
-                  url={`${API_BASE_URL}/api/documents/filled-court-forms/${selectedForm.id}/pdf/?revision=${encodeURIComponent(selectedForm.updated_at || '')}`}
+                  url={`${API_BASE_URL}${API.DOCUMENTS.FILLED_COURT_FORMS.PDF(selectedForm.id, selectedForm.updated_at || '')}`}
                   title={`${selectedTemplate?.name || selectedForm?.template_name || 'Court Form'} Preview`}
                   initialZoomMode="fit-page"
                   initialSidebarOpen={typeof window !== 'undefined' && window.innerWidth >= 1024}
@@ -2527,7 +2527,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                 <button
                   onClick={async () => {
                     try {
-                      const response = await customFetch(`/api/documents/filled-court-forms/${selectedForm.id}/refresh_index/`, {
+                      const response = await customFetch(API.DOCUMENTS.FILLED_COURT_FORMS.REFRESH_INDEX(selectedForm.id), {
                         method: 'POST'
                       });
                       if (response.ok) {
@@ -2647,7 +2647,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                   inert={saving}
                   onLoad={() => sendToForm({ type: 'GET_COURT_FORM_FIELDS' })}
                   key={`iframe-edit-${selectedForm.id}`}
-                  src={`${API_BASE_URL}/api/documents/filled-court-forms/${selectedForm.id}/docx_html/`}
+                  src={`${API_BASE_URL}${API.DOCUMENTS.FILLED_COURT_FORMS.DOCX_HTML(selectedForm.id)}`}
                   className="mx-auto shrink-0 rounded-lg border-0 bg-white shadow-2xl"
                   style={{
                     width: pageDimensions.width,
@@ -2785,7 +2785,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
               onFinalize: isAdvocateRole && form.status === 'draft' ? () => handleFinalizeForm(form.id) : undefined,
               onDelete: isAdvocateRole ? () => handleDeleteForm(form.id) : undefined,
               isFinalizing: finalizingId === form.id,
-              downloadEndpoint: `${API.DOCUMENTS.FILLED_COURT_FORMS.DETAIL(form.id)}pdf/`,
+              downloadEndpoint: API.DOCUMENTS.FILLED_COURT_FORMS.PDF(form.id),
             }))}
             total={filteredForms.length}
             search={formSearchQuery}

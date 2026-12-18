@@ -1,0 +1,14 @@
+Fixture note: SYNTHETIC test data, not retrieved court history.
+CNR: ODHC010611802025
+Case Number: WA/1502/2025
+Court Name: High Court of Orissa
+Bench: Synthetic Bench A
+Petitioners:
+1. Synthetic Petitioner Alpha
+2. Synthetic Petitioner Beta
+Respondent: Synthetic Respondent Gamma
+Petitioner Advocate: Synthetic Counsel Delta
+Case Status: Pending
+Stage: Synthetic admission stage
+Previous Hearing Date: 2026-12-17
+Next Hearing Date: 2027-01-20

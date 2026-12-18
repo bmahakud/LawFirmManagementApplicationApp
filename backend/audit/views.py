@@ -17,10 +17,21 @@ from .models import AuditLog
 from .serializers import AuditLogSerializer, FirmActivityFilterSerializer, FirmActivitySerializer
 
 
+class CanReadAuditLogs(permissions.BasePermission):
+    message = 'Only the law firm Super Admin can view its audit logs.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        return user.is_authenticated and (
+            user.user_type == 'platform_owner'
+            or (user.user_type == 'super_admin' and bool(user.firm_id))
+        )
+
+
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = AuditLog.objects.all()
     serializer_class = AuditLogSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [CanReadAuditLogs]
     
     def get_queryset(self):
         user = self.request.user
@@ -28,10 +39,10 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
         
         if user.user_type == 'platform_owner':
             pass # Keep all
-        elif user.user_type in ['super_admin', 'admin'] and user.firm_id:
+        elif user.user_type == 'super_admin' and user.firm_id:
             queryset = queryset.filter(firm_id=user.firm_id)
         else:
-            queryset = queryset.filter(user=user)
+            queryset = queryset.none()
             
         if user.user_type not in ('super_admin', 'platform_owner'):
             queryset = queryset.exclude(action__startswith='api_')

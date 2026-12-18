@@ -152,7 +152,7 @@ export default function PlatformOwnerInvoicesPage() {
     if (!amountStr) return;
     const transaction_id = prompt('Enter transaction ID (optional):', '') || '';
     try {
-      const res = await customFetch(`${API.BILLING.INVOICES.DETAIL(selectedInvoice.id)}mark_paid/`, {
+      const res = await customFetch(API.BILLING.INVOICES.MARK_PAID(selectedInvoice.id), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

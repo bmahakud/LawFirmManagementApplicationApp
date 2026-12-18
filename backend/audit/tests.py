@@ -145,9 +145,36 @@ class FirmActivityTests(TestCase):
                 str(self.advocate.id): 'advocate',
                 str(self.paralegal.id): 'paralegal',
                 str(self.client_user.id): 'client',
+                str(self.branch_admin.id): 'admin',
             },
         )
         self.assertEqual(self.authenticated(self.branch_admin).get(url).status_code, 403)
+
+    def test_admin_activity_is_recorded_filterable_and_scoped_to_its_firm(self):
+        start = timezone.now()
+        response = self.authenticated(self.branch_admin).post(reverse('calendarevent-list'), {
+            'event_type': 'meeting', 'title': 'Private admin meeting',
+            'start_datetime': start.isoformat(),
+            'end_datetime': (start + timedelta(hours=1)).isoformat(),
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        AuditLog.objects.create(user=self.branch_admin, action='login')
+        external_admin = CustomUser.objects.create_user(username='external-admin', user_type='admin',
+            firm=self.other_firm, phone_number='+919999999999')
+        AuditLog.objects.create(user=external_admin, action='login')
+
+        api = self.authenticated(self.owner)
+        response = api.get(reverse('firm-activity'), {'role': 'admin', 'person': str(self.branch_admin.pk)})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['count'], 2)
+        self.assertEqual({row['activity'] for row in response.data['results']}, {'Signed in', 'Created calendar event'})
+        self.assertTrue(all(row['actor_role'] == 'admin' for row in response.data['results']))
+        self.assertNotIn('Private admin meeting', str(response.data))
+        self.assertEqual(api.get(reverse('firm-activity'), {'role': 'admin', 'person': str(external_admin.pk)}).data['count'], 0)
+        people = api.get(reverse('firm-activity-people')).data
+        self.assertIn({'id': str(self.branch_admin.pk), 'name': 'Admin', 'role': 'admin'}, people)
+        self.assertNotIn(str(external_admin.pk), {person['id'] for person in people})
+        self.assertEqual(self.authenticated(self.branch_admin).get(reverse('firm-activity')).status_code, 403)
 
     def test_person_filter_uses_account_id_and_preserves_the_firm_boundary(self):
         self.paralegal.first_name = self.advocate.first_name

@@ -1,5 +1,7 @@
 'use client';
 
+import { fetchAllPages } from '@/lib/fetch-all-pages';
+
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -66,15 +68,11 @@ export default function PlatformOwnerDashboard() {
         const dashRes = await customFetch(API.DASHBOARD.GET);
         const dashData = await dashRes.json();
 
-        const [firmsRes, casesRes, clientsRes] = await Promise.all([
-          customFetch(API.FIRMS.LIST),
-          customFetch(API.CASES.LIST),
-          customFetch(API.CLIENTS.LIST)
+        const [firms, cases, clients] = await Promise.all([
+          fetchAllPages(API.FIRMS.LIST),
+          fetchAllPages(API.CASES.LIST),
+          fetchAllPages(API.CLIENTS.LIST)
         ]);
-
-        const firms = (await firmsRes.json()).results || [];
-        const cases = (await casesRes.json()).results || [];
-        const clients = (await clientsRes.json()).results || [];
 
         setDashboardData(dashData);
         setRawData({ firms, cases, clients });

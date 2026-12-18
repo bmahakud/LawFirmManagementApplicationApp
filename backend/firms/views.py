@@ -3,7 +3,7 @@ from rest_framework import viewsets, permissions, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
-from django.db.models import Count, Q
+from django.db.models import Count, Q, F
 from .models import Firm, Branch
 from .serializers import FirmSerializer, BranchSerializer
 from accounts.models import CustomUser
@@ -156,9 +156,7 @@ class DashboardViewSet(viewsets.ViewSet):
                 'id', 'firm_name', 'firm_code', 'city', 'state', 
                 'subscription_type', 'is_active', 'created_at'
             )),
-            'recent_activity': list(AuditLog.objects.filter(
-                firm__in=firms_qs
-            ).exclude(action__startswith='api_')[:10].values('action', 'description', 'created_at', 'user__email'))
+            'recent_activity': [],
         }
 
     def get_super_admin_stats(self, user, firm):
@@ -360,9 +358,7 @@ class DashboardViewSet(viewsets.ViewSet):
                 'practice_areas': firm.practice_areas or [],
             },
             'branch_info': branch_info,
-            'recent_activity': list(AuditLog.objects.filter(
-                firm=firm
-            ).exclude(action__startswith='api_')[:10].values('action', 'description', 'created_at', 'user__email'))
+            'recent_activity': [],
         }
     
     def get_advocate_stats(self, user, firm):
@@ -525,10 +521,11 @@ class FirmViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         user = self.request.user
+        firms = Firm.objects.select_related('partner').prefetch_related('users', 'firm_members__user', 'branches')
         if user.user_type == 'platform_owner':
-            return Firm.objects.all()
+            return firms
         elif user.user_type in ['super_admin', 'admin', 'advocate', 'paralegal', 'client']:
-            return Firm.objects.filter(id__in=user.firm_memberships.values_list('firm_id', flat=True))
+            return firms.filter(id__in=user.firm_memberships.values_list('firm_id', flat=True))
         return Firm.objects.none()
     
     def get_object(self):
@@ -609,13 +606,24 @@ class BranchViewSet(viewsets.ModelViewSet):
     ordering_fields = ['created_at', 'branch_name']
     
     def get_queryset(self):
+        from django.db.models import Prefetch
+        from accounts.models import UserFirmRole
+        queryset = Branch.objects.prefetch_related(Prefetch(
+            'branch_members',
+            queryset=UserFirmRole.objects.filter(user_type='admin', is_active=True, firm_id=F('branch__firm_id')).select_related('user').order_by('created_at', 'id'),
+            to_attr='assigned_admin_memberships',
+        ))
         user = self.request.user
         if user.user_type == 'platform_owner':
-            return Branch.objects.all()
+            return queryset
+        if user.user_type == 'admin':
+            return queryset.filter(pk__in=UserFirmRole.objects.filter(user=user, firm_id=user.firm_id, is_active=True).values('branch_id'))
+        if user.user_type == 'super_admin':
+            return queryset.filter(firm_id=user.firm_id) if user.firm_id else queryset.none()
         
         # User can see branches in firms they belong to
         firm_ids = user.firm_memberships.values_list('firm_id', flat=True)
-        return Branch.objects.filter(firm_id__in=firm_ids)
+        return queryset.filter(firm_id__in=firm_ids)
     
     def create(self, request, *args, **kwargs):
         """Override create to return branch with admin details"""
@@ -823,6 +831,7 @@ class BranchViewSet(viewsets.ModelViewSet):
         
         admin_memberships = UserFirmRole.objects.filter(
             branch=branch,
+            firm=branch.firm,
             user_type='admin',
             is_active=True
         ).select_related('user')

@@ -1,9 +1,10 @@
 'use client';
 
+import DraftNotifications from '@/components/platform/DraftNotifications';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, LogOut, Settings, Menu } from 'lucide-react';
+import { LogOut, Settings, Menu, UserRound } from 'lucide-react';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
 
@@ -11,6 +12,7 @@ import { resolveRouteMeta } from '@/components/platform/route-meta';
 import { useTopbar } from '@/components/platform/TopbarContext';
 
 const pageTitles = [
+  { match: '/paralegal/profile', title: 'My Profile', sub: 'View and edit your account details.' },
   { match: '/paralegal/dashboard', title: 'Paralegal Dashboard', sub: 'Support case prep and draft petition reviews.' },
   { match: '/paralegal/cases/new', title: 'Create New Case', sub: 'Register a new matter and assign it to your team' },
   { match: '/paralegal/cases', title: 'Assigned Cases', sub: 'Track filings, hearing tasks, and document readiness.' },
@@ -67,9 +69,7 @@ export default function ParalegalTopbar() {
         </div>
       </div>
       <div className="ml-2 flex shrink-0 items-center gap-1.5 sm:gap-2">
-        <button className="relative w-9 h-9 rounded-xl bg-[#f7f8fa] border border-gray-100 flex items-center justify-center hover:bg-gray-100 transition-colors">
-          <Bell className="w-4 h-4 text-gray-900" />
-        </button>
+        <DraftNotifications />
         <div className="mx-1 hidden h-6 w-px bg-gray-200 sm:block" />
         {/* Profile Dropdown */}
         <div className="relative" ref={profileRef}>
@@ -83,6 +83,7 @@ export default function ParalegalTopbar() {
 
           {isProfileOpen && (
             <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-gray-100 py-1 z-50">
+              <Link href="/paralegal/profile" onClick={() => setIsProfileOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"><UserRound className="size-4" />My Profile</Link>
               <button 
                 onClick={handleLogout}
                 className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors"

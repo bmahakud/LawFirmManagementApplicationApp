@@ -8,8 +8,8 @@ export const customFetch = async (endPoint: string, config: RequestInit = {}, he
 
   const headers = new Headers(config.headers || {});
 
-  // Ensure Content-Type is set only if not already present AND we aren't passing FormData (like document upload)
-  if (!(config.body instanceof FormData) && !headers.has("Content-Type")) {
+  // Ensure Content-Type is set only when sending a non-FormData body
+  if (config.body && !(config.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.append("Content-Type", "application/json");
   }
 
@@ -71,8 +71,9 @@ export const customFetch = async (endPoint: string, config: RequestInit = {}, he
 
     return response;
   } catch (error: any) {
-    // Only log non-404 errors to avoid noise
-    if (error.message !== "Not Found") {
+    // Effect cleanup and navigation intentionally cancel in-flight requests.
+    // Preserve the rejection for callers, without treating cancellation as a failure.
+    if (error?.name !== 'AbortError' && !config.signal?.aborted && error?.message !== "Not Found") {
       console.error("Fetch Error: ", error.message || error);
     }
     throw error;

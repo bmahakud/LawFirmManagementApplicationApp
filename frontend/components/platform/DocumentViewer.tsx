@@ -5,7 +5,7 @@ import {
   ShieldAlert, Lock, AlertCircle, Download, FileArchive, ArrowLeft,
   HelpCircle
 } from 'lucide-react';
-import { API_BASE_URL } from '@/lib/api';
+import { API, API_BASE_URL } from '@/lib/api';
 import { customFetch } from '@/lib/fetch';
 import { useState, useEffect, useRef } from 'react';
 import CustomPDFViewer, { type CompiledMasterDocument } from './CustomPDFViewer';
@@ -155,7 +155,7 @@ export default function DocumentViewer({
     try {
       setIsDownloading(true);
       const filename = title || 'document';
-      const proxyUrl = `/api/proxy-download?url=${encodeURIComponent(fullUrl)}&filename=${encodeURIComponent(filename)}`;
+      const proxyUrl = API.DOCUMENTS.PROXY_DOWNLOAD(fullUrl, filename);
       window.location.href = proxyUrl;
     } catch (err) {
       console.error('Manual download error:', err);

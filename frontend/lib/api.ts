@@ -39,11 +39,17 @@ export const API = {
     ME: "/api/users/me/",
     DETAIL: (id: string) => `/api/users/${id}/`,
     REGISTER: "/api/users/register/",
+    // Firm Owner onboarding accepts either firm: UUID or new_firm: { firm_name, email, phone_number, city, state, country }.
+    // new_firm creates the firm and its Super Admin together in one transaction.
     ADD_USER: "/api/users/add_user/",
     SWITCH_FIRM: "/api/users/switch_firm/",
     CHANGE_PASSWORD: "/api/users/change_password/",
     ALL_ADVOCATES: "/api/users/all_advocates/",
+    BY_TYPE: (userType: string) => `/api/users/?user_type=${encodeURIComponent(userType)}`,
+    DIRECTORY: (userType: string, branch?: string) => `/api/users/?${new URLSearchParams({ ...(userType === 'all' ? {} : { user_type: userType }), ...(branch ? { branch } : {}) }).toString()}`,
+    BY_ASSOCIATED_FIRM: (firmId: string) => `/api/users/?${new URLSearchParams({ associated_firm: firmId })}`,
     LOOKUP: "/api/users/lookup/",
+    LOOKUP_BY: (type: 'email' | 'phone', value: string) => `/api/users/lookup/?${type}=${encodeURIComponent(value)}`,
     // Phone verification endpoints
     SEND_PHONE_OTP: "/api/users/send_phone_otp/",
     VERIFY_PHONE_OTP: "/api/users/verify_phone_otp/",
@@ -60,6 +66,7 @@ export const API = {
     LIST: "/api/firms/",
     CREATE: "/api/firms/",
     DETAIL: (uuid: string) => `/api/firms/${uuid}/`,
+    ACTION: (uuid: string, action: string) => `/api/firms/${uuid}/${action}/`,
     BRANCHES: {
       LIST: "/api/branches/",
       CREATE: "/api/branches/",
@@ -82,6 +89,8 @@ export const API = {
     MOVE_TO_OTHER: (id: string) => `/api/documents/${id}/move-to-other/`,
     COPY_TO_OTHER: (id: string) => `/api/documents/${id}/copy-to-other/`,
     MOVE_TO_ALL: (id: string) => `/api/documents/${id}/move-to-all/`,
+    PROXY_DOWNLOAD: (url: string, filename: string) =>
+      `/api/proxy-download?url=${encodeURIComponent(url)}&filename=${encodeURIComponent(filename)}`,
     GENERATE_MERGED_PDF: "/api/documents/generate-merged-pdf/",
     FILING_PACK_ITEMS: (caseId: string) => `/api/documents/filing-pack-items/?case_id=${encodeURIComponent(caseId)}`,
     REORDER_FILING_PACK: "/api/documents/reorder-filing-pack/",
@@ -104,7 +113,8 @@ export const API = {
       DETAIL: (id: string) => `/api/documents/filled-templates/${id}/`,
       BY_CASE: (caseId: string) => `/api/documents/filled-templates/by_case/?case_id=${caseId}`,
       SHARE: (id: string) => `/api/documents/filled-templates/${id}/share_with_client/`,
-        CLIENT_SIGN: (id: string) => `/api/documents/filled-templates/${id}/client_sign/`,
+      SIGN: (id: string) => `/api/documents/filled-templates/${id}/sign/`,
+      CLIENT_SIGN: (id: string) => `/api/documents/filled-templates/${id}/client_sign/`,
       ADVOCATE_SIGN: (id: string) => `/api/documents/filled-templates/${id}/advocate_sign/`,
       GENERATE_PDF: (id: string) => `/api/documents/filled-templates/${id}/generate_pdf/`,
       SIGNING_VIEW: (id: string) => `/api/documents/filled-templates/${id}/signing_view/`,
@@ -115,13 +125,23 @@ export const API = {
       COPY_TO_OTHER: (id: string) => `/api/documents/filled-court-forms/${id}/copy-to-other/`,
       MOVE_TO_ALL: (id: string) => `/api/documents/filled-court-forms/${id}/move-to-all/`,
       LIST: "/api/documents/filled-court-forms/",
+      BY_CASE: (caseId: string) => `/api/documents/filled-court-forms/?case=${encodeURIComponent(caseId)}`,
       CREATE: "/api/documents/filled-court-forms/",
       DETAIL: (id: string) => `/api/documents/filled-court-forms/${id}/`,
       CREATE_FROM_TEMPLATE: "/api/documents/filled-court-forms/create_from_template/",
+      SHARE_WITH_CLIENT: (id: string) => `/api/documents/filled-court-forms/${id}/share_with_client/`,
+      SIGN: (id: string) => `/api/documents/filled-court-forms/${id}/sign/`,
+      PDF: (id: string, revision?: string) =>
+        revision
+          ? `/api/documents/filled-court-forms/${id}/pdf/?revision=${encodeURIComponent(revision)}`
+          : `/api/documents/filled-court-forms/${id}/pdf/`,
+      DOCX_HTML: (id: string) => `/api/documents/filled-court-forms/${id}/docx_html/`,
       REFRESH_INDEX: (id: string) => `/api/documents/filled-court-forms/${id}/refresh_index/`,
       PREVIEW_FILING_PACK: (caseId: string) => `/api/documents/filled-court-forms/preview_filing_pack/?case_id=${caseId}`,
-      GENERATE_FORM_PDF: (id: string) => `/api/documents/filled-court-forms/${id}/generate_form_pdf/`,
+      GENERATE_FORM_PDF: (id: string) => `/api/documents/filled-court-forms/${id}/generate_pdf/`,
       GENERATE_MASTER_PACK: "/api/documents/filled-court-forms/generate_master_pack/",
+      DOWNLOAD_MASTER_PDF: (caseId: string) => `/api/documents/filled-court-forms/download_master_pdf/?case_id=${encodeURIComponent(caseId)}`,
+      UPDATE_PRIORITY: (id: string) => `/api/documents/filled-court-forms/${id}/update_priority/`,
     },
     DRAFT_VERSIONS: {
       LIST: "/api/documents/draft-versions/",
@@ -134,6 +154,39 @@ export const API = {
       NAME_VERSION: (id: string) => `/api/documents/draft-versions/${id}/name-version/`,
       RESTORE: (id: string) => `/api/documents/draft-versions/${id}/restore/`,
       DELETE: (id: string) => `/api/documents/draft-versions/${id}/`,
+      UPLOAD_EXCERPT_IMAGE: "/api/documents/draft-versions/upload-excerpt-image/",
+    },
+    CASE_SIGNATURES: {
+      LIST: "/api/documents/case-signatures/",
+      CREATE: "/api/documents/case-signatures/",
+      BY_CASE: (caseId: string) => `/api/documents/case-signatures/?case=${encodeURIComponent(caseId)}`,
+      DETAIL: (id: string) => `/api/documents/case-signatures/${id}/`,
+    },
+    ANNOTATION_SHARES: {
+      LIST: "/api/documents/annotation-shares/",
+      CREATE: "/api/documents/annotation-shares/",
+      BY_DIRECTION: (direction: 'received' | 'sent', page: number) =>
+        `/api/documents/annotation-shares/?direction=${direction}&page=${page}`,
+      BY_SELECTION: (caseId: string, documentIdentifier: string, currentOnly = false) =>
+        `/api/documents/annotation-shares/?case_id=${encodeURIComponent(caseId)}&document_identifier=${encodeURIComponent(documentIdentifier)}${currentOnly ? '&current=1' : ''}`,
+      CANDIDATES: (caseId: string, documentIdentifier: string) =>
+        `/api/documents/annotation-shares/candidates/?case_id=${encodeURIComponent(caseId)}&document_identifier=${encodeURIComponent(documentIdentifier)}`,
+      SETUP_CASE_CLIENT: "/api/documents/annotation-shares/setup-case-client/",
+      NOTIFICATIONS: "/api/documents/annotation-shares/notifications/",
+      DETAIL: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/`,
+      SYNC: (id: string, query = '') =>
+        query
+          ? `/api/documents/annotation-shares/${encodeURIComponent(id)}/sync/?${query}`
+          : `/api/documents/annotation-shares/${encodeURIComponent(id)}/sync/`,
+      SEEN: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/seen/`,
+      PDF: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/pdf/`,
+      ELIGIBLE_RECIPIENTS: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/eligible-recipients/`,
+      RECIPIENTS: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/recipients/`,
+      ANNOTATIONS: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/annotations/`,
+      WORKSPACE: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/workspace/`,
+      COMMENTS: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/comments/`,
+      REMOVE_COMMENT: (id: string, commentId: string) =>
+        `/api/documents/annotation-shares/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}/`,
     },
     PERSONALIZED_TEMPLATES: {
       LIST: "/api/documents/personalized-templates/",
@@ -197,6 +250,15 @@ export const API = {
     CREATE: "/api/cases/cases/",
     DETAIL: (id: string) => `/api/cases/cases/${id}/`
   },
+  COURT_IMPORTS: {
+    SEARCH: "/api/cases/court-imports/search/",
+    CAPTURE: (id: string) => `/api/cases/court-imports/${encodeURIComponent(id)}/capture/`,
+    PREVIEW: (id: string) => `/api/cases/court-imports/${encodeURIComponent(id)}/preview/`,
+    CANCEL: (id: string) => `/api/cases/court-imports/${encodeURIComponent(id)}/cancel/`,
+    SELECTIONS: "/api/cases/court-imports/selections/",
+    CONFIRM: (id: string) => `/api/cases/court-imports/${encodeURIComponent(id)}/confirm/`,
+    APPLY_REFRESH: (id: string) => `/api/cases/court-imports/${encodeURIComponent(id)}/apply-refresh/`
+  },
   JOIN_LINKS: {
     LIST: "/api/join-links/",
     CREATE: "/api/join-links/",
@@ -223,8 +285,10 @@ export const API = {
     },
     INVOICES: {
       LIST: "/api/billing/invoices/",
+      PAGE: (page: number) => `/api/billing/invoices/?page=${page}`,
       CREATE: "/api/billing/invoices/",
       DETAIL: (id: string) => `/api/billing/invoices/${id}/`,
+      MARK_PAID: (id: string) => `/api/billing/invoices/${id}/mark_paid/`,
       MY_INVOICES: "/api/billing/invoices/my_invoices/",
       STATS: "/api/billing/invoices/stats/",
       OVERDUE: "/api/billing/invoices/overdue/",
@@ -257,6 +321,7 @@ export const API = {
     }
   },
   SUBSCRIPTIONS: {
+    FIRM_SUBSCRIPTIONS: "/api/subscriptions/firm-subscriptions/",
     ACTIVATE: "/api/subscriptions/firm-subscriptions/activate/",
     UPGRADE: "/api/subscriptions/firm-subscriptions/upgrade/",
     REFILL: "/api/subscriptions/firm-subscriptions/refill/",
@@ -264,6 +329,7 @@ export const API = {
     PLANS: {
       LIST: "/api/subscriptions/plans/",
       DETAIL: (id: string) => `/api/subscriptions/plans/${id}/`,
+      ACTIVATE: (id: string) => `/api/subscriptions/plans/${id}/activate/`,
     },
     PLATFORM_INVOICES: {
       LIST: "/api/subscriptions/platform-invoices/",

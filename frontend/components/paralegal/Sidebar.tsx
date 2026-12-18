@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 
 import {
-  Scale, LayoutDashboard, Briefcase, FileText,
+  Scale, LayoutDashboard, Briefcase, FileText, FilePenLine,
   Calendar, LogOut, ChevronRight, PenTool, X, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -15,6 +15,7 @@ import { API } from '@/lib/api';
 const navItems = [
   { label: 'Dashboard',    path: '/paralegal/dashboard', icon: LayoutDashboard },
   { label: 'Assigned Cases',path: '/paralegal/cases',     icon: Briefcase },
+  { label: 'Shared Drafts', path: '/shared-annotations', icon: FilePenLine },
   { label: 'Drafting Assist',path: '/paralegal/drafting',  icon: PenTool },
   { label: 'Schedules',    path: '/paralegal/calendar',  icon: Calendar },
 ];

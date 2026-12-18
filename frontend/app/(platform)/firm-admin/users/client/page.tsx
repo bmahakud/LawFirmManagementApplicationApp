@@ -1,5 +1,5 @@
-import { ClientsPage } from '@/components/platform/page-templates';
+import UsersTable from '@/components/platform-owner/UsersTable';
 
-export default function FirmAdminClientUsersPage() {
-  return <ClientsPage accent="#2a4365" viewBase="/firm-admin/users/client" role="client" />;
+export default function UserDirectoryPage() {
+  return <UsersTable userType="client" viewBase="/firm-admin/users/client" createHref="/firm-admin/users/client/new" joinLinks />;
 }

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 
 import {
-  Scale, LayoutDashboard, Building2, LogOut,
+  Scale, LayoutDashboard, Building2, LogOut, FilePenLine,
   Settings, ChevronRight, Users, X, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -15,6 +15,7 @@ import { API } from '@/lib/api';
 const navItems = [
   { label: 'Dashboard', path: '/partner-manager/dashboard', icon: LayoutDashboard },
   { label: 'Firms',     path: '/partner-manager/firms',     icon: Building2       },
+  { label: 'Shared Drafts', path: '/shared-annotations',    icon: FilePenLine     },
   { label: 'Settings',  path: '/partner-manager/settings',  icon: Settings        },
 ];
 

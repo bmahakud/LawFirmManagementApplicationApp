@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowLeft, Calendar, CalendarDays, CreditCard, FileText, LayoutDashboard,
+  ArrowLeft, Calendar, CalendarDays, CreditCard, FilePenLine, FileText, LayoutDashboard,
   PanelLeftClose, PanelLeftOpen, PenTool, X,
 } from 'lucide-react';
 import { useTopbar } from '@/components/platform/TopbarContext';
@@ -35,6 +35,7 @@ export default function CaseSidebar({ portal, caseId, section, documents, direct
   const casesUrl = `/${portal}/cases`;
   const caseUrl = `${casesUrl}/${encodeURIComponent(caseId)}`;
   const portalLinks = [
+    { label: 'Shared Drafts', href: '/shared-annotations', icon: FilePenLine },
     { label: 'Calendar', href: `/${portal}/calendar`, icon: Calendar },
     { label: 'Portal Home', href: `/${portal}/dashboard`, icon: LayoutDashboard },
   ];
