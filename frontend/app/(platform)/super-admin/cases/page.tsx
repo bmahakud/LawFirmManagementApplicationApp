@@ -15,6 +15,7 @@ export default async function SuperAdminCasesPage({ searchParams }: {
       primaryLabel="Create Case"
       viewBase="/super-admin/cases"
       categoryDirectory={directory}
+      importedOnly={category === 'imported'}
     />
   );
 }

@@ -54,7 +54,11 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
       };
       try {
         if (ownerCaseId && !caseVerified && !['detail', 'sync'].includes(message.action)) {
-          throw new ShareRequestError(404, 'This draft is unavailable in this case.');
+          // A remounted bridge may receive a history/save request after an
+          // unchanged sync response. Revalidate the binding rather than denying
+          // a legitimate owner until the iframe is reloaded.
+          const detail = await getShareData<ShareDetail>(shares.DETAIL(reviewId), init);
+          if (!acceptDetail(detail)) return;
         }
         switch (message.action) {
           case 'detail': {
@@ -121,6 +125,26 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
           case 'saveWorkspace': {
             const result = await getShareData(shares.WORKSPACE(reviewId), { ...init, method: 'PUT', body: JSON.stringify(message.data) });
             notifyTabs();
+            reply({ result });
+            break;
+          }
+          case 'versions': {
+            const before = message.data?.before;
+            if (before !== undefined && (!Number.isInteger(before) || before < 1)) throw new ShareRequestError(400, 'Invalid history cursor.');
+            reply({ result: await getShareData(shares.VERSIONS(reviewId, before, message.data?.named === true), init) });
+            break;
+          }
+          case 'versionDetail':
+          case 'nameVersion':
+          case 'restoreVersion': {
+            const id = String(message.data?.version_id || '');
+            if (!uuid.test(id)) throw new ShareRequestError(400, 'Invalid version.');
+            const { version_id: unused, ...body } = message.data;
+            void unused;
+            const url = message.action === 'versionDetail' ? shares.VERSION(reviewId, id)
+              : message.action === 'nameVersion' ? shares.NAME_VERSION(reviewId, id) : shares.RESTORE_VERSION(reviewId, id);
+            const result = await getShareData(url, { ...init, ...(message.action === 'versionDetail' ? {} : { method: 'POST', body: JSON.stringify(body) }) });
+            if (message.action !== 'versionDetail') notifyTabs();
             reply({ result });
             break;
           }

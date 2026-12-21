@@ -8,14 +8,16 @@ const nextConfig: NextConfig = {
     root: __dirname,
   },
   async rewrites() {
+    // Public browser requests use the AntLegal origin; this is the private proxy target.
+    const backend = (process.env.ANTLEGAL_BACKEND_ORIGIN || 'http://127.0.0.1:8000').replace(/\/$/, '');
     return [
       {
         source: '/api/:path*',
-        destination: 'http://127.0.0.1:8000/api/:path*',
+        destination: `${backend}/api/:path*`,
       },
       {
         source: '/media/:path*',
-        destination: 'http://127.0.0.1:8000/media/:path*',
+        destination: `${backend}/media/:path*`,
       },
     ];
   },

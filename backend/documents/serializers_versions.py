@@ -20,8 +20,11 @@ def _sanitize_null_bytes(data):
 
 
 class CaseDraftVersionSerializer(serializers.ModelSerializer):
-    created_by_name = serializers.CharField(source='created_by.get_full_name', read_only=True)
+    created_by_name = serializers.SerializerMethodField()
     pdf_url = serializers.SerializerMethodField()
+
+    def get_created_by_name(self, obj):
+        return (obj.created_by.get_full_name() or obj.created_by.username) if obj.created_by else 'Unknown editor'
 
     class Meta:
         model = CaseDraftVersion
@@ -65,7 +68,10 @@ class CaseDraftVersionSerializer(serializers.ModelSerializer):
 
 class CaseDraftVersionListSerializer(serializers.ModelSerializer):
     """Lightweight serializer for timeline list without heavy JSON snapshot_data"""
-    created_by_name = serializers.CharField(source='created_by.get_full_name', read_only=True)
+    created_by_name = serializers.SerializerMethodField()
+
+    def get_created_by_name(self, obj):
+        return (obj.created_by.get_full_name() or obj.created_by.username) if obj.created_by else 'Unknown editor'
 
     class Meta:
         model = CaseDraftVersion

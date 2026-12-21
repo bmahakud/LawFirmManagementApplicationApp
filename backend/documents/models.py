@@ -275,7 +275,7 @@ class UserDocument(models.Model):
 # Import PDF-style court form templates and version models
 from .models_templates import CourtFormTemplate, FilledCourtForm, CaseSignature
 from .models_versions import CaseDraftVersion
-from .models_annotation_shares import PdfAnnotationRecipient, PdfAnnotationShare, PdfReviewComment
+from .models_annotation_shares import PdfAnnotationRecipient, PdfAnnotationShare, PdfReviewComment, PdfSharedVersion
 
 __all__ = ['UserDocument', 'CourtFormTemplate', 'FilledCourtForm', 'CaseDraftVersion', 'CaseSignature',
            'PdfAnnotationRecipient', 'PdfAnnotationShare', 'PdfReviewComment']

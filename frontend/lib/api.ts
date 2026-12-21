@@ -163,6 +163,10 @@ export const API = {
       DETAIL: (id: string) => `/api/documents/case-signatures/${id}/`,
     },
     ANNOTATION_SHARES: {
+      VERSIONS: (id: string, before?: number, named = false) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/versions/?${new URLSearchParams({ ...(before ? { before: String(before) } : {}), ...(named ? { named: '1' } : {}) })}`,
+      VERSION: (id: string, version: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/`,
+      NAME_VERSION: (id: string, version: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/name/`,
+      RESTORE_VERSION: (id: string, version: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/restore/`,
       LIST: "/api/documents/annotation-shares/",
       CREATE: "/api/documents/annotation-shares/",
       BY_DIRECTION: (direction: 'received' | 'sent', page: number) =>

@@ -16,6 +16,7 @@ export default async function AdvocateCasesPage({ searchParams }: {
       primaryLabel="Create Case"
       filterByAssignedAdvocate={true}
       categoryDirectory={directory}
+      importedOnly={category === 'imported'}
       framelessHeader={true}
     />
   );

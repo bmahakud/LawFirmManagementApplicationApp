@@ -8,6 +8,7 @@ import {
   Maximize2, Minimize2, Sparkles, Loader2, RefreshCw, CheckCircle2, Zap
 } from 'lucide-react';
 import { customFetch } from '@/lib/fetch';
+import { fetchAllPages } from '@/lib/fetch-all-pages';
 import { API } from '@/lib/api';
 import {
   getShareData,
@@ -571,7 +572,7 @@ export function DocuMindIntegration({
         filename: title,
       };
 
-      iframeRef.current.contentWindow?.postMessage(msg, '*');
+      iframeRef.current.contentWindow?.postMessage(msg, docuMindOrigin);
       toast.success(`Loaded "${title}" into editor!`, { id: 'documind-load' });
     } catch (error) {
       toast.error('Failed to load document into editor.', { id: 'documind-load' });
@@ -743,17 +744,13 @@ export function DocuMindIntegration({
         try {
           const docId = event.data?.documentId;
           const url = API.DOCUMENTS.DRAFT_VERSIONS.BY_CASE(caseId, docId);
-          const res = await customFetch(url);
-          if (res.ok) {
-            const data = await res.json();
-            const list = Array.isArray(data) ? data : data.results || [];
+          const list = await fetchAllPages(url);
             iframeRef.current?.contentWindow?.postMessage({
               type: 'DOCU_MIND_VERSIONS_LIST',
               versions: list
             }, '*');
-          }
         } catch (err) {
-          console.error('Error in DOCU_MIND_GET_VERSIONS:', err);
+          iframeRef.current?.contentWindow?.postMessage({ type: 'DOCU_MIND_VERSIONS_LIST', versions: [], error: 'Could not load saved history. Please retry.' }, docuMindOrigin);
         }
       }
 

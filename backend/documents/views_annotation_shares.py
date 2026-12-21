@@ -16,6 +16,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework import serializers
 
 from accounts.models import UserFirmRole
 from audit.models import AuditLog
@@ -34,6 +35,16 @@ from .serializers_annotation_shares import (
 )
 from .serializers_versions import _sanitize_null_bytes
 from .views_versions import _offload_base64_images_to_cdn
+from .shared_versions import baseline, record, history_access, version_data
+
+
+class VersionRestoreSerializer(serializers.Serializer):
+    revision = serializers.IntegerField(min_value=1)
+    operation_id = serializers.UUIDField()
+
+
+class VersionNameSerializer(serializers.Serializer):
+    version_name = serializers.CharField(max_length=255, allow_blank=False)
 
 
 def advocate_cases(user):
@@ -186,11 +197,14 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
         return summary
 
     def _detail(self, share):
+        latest = share.versions.first()
         result = {
             **self._summary(share),
             "annotations": share.annotations,
             "workspace_snapshot": share.workspace_snapshot or {},
             "revision": share.revision,
+            'last_saved_at': latest.created_at if latest else share.updated_at,
+            'last_saved_by': latest.author_name if latest else None,
         }
         if result["access"] == "manage":
             result["owner_email"] = share.shared_by.email
@@ -396,6 +410,7 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
             workspace_snapshot=workspace_snapshot,
         )
         self._save_recipients(share, data["recipients"])
+        record(share, request.user, kind='initial')
         return Response(self._detail(share), status=status.HTTP_201_CREATED)
 
     def retrieve(self, request, pk=None):
@@ -460,8 +475,10 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
         return response
 
     def _save_revision(self, share, fields):
+        baseline(share)
         share.revision += 1
         share.save(update_fields=[*fields, "revision", "updated_at"])
+        record(share, self.request.user, kind='edit' if fields else 'access')
         return Response(self._detail(share))
 
     @staticmethod
@@ -483,6 +500,7 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
         data = serializer.validated_data
         if data["revision"] != share.revision:
             return self._conflict()
+        baseline(share)
         share.annotations = data["annotations"]
         return self._save_revision(share, ("annotations",))
 
@@ -500,6 +518,7 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
             return self._conflict()
         snapshot = _sanitize_null_bytes(data["workspace_snapshot"])
         snapshot = _offload_base64_images_to_cdn(snapshot, str(share.case_id), request)
+        baseline(share)
         share.workspace_snapshot = snapshot
         updated_fields = ["workspace_snapshot"]
         if "annotations" in data:
@@ -549,3 +568,70 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
             return self._conflict()
         self._save_recipients(share, data["recipients"])
         return self._save_revision(share, ())
+
+    @action(detail=True, methods=['get'])
+    @transaction.atomic
+    def versions(self, request, pk=None):
+        share = self._get_share(pk, lock=True)
+        history_access(self, share)
+        baseline(share)
+        query = share.versions.select_related('restored_from').all()
+        if request.query_params.get('named') == '1':
+            query = query.filter(is_named=True)
+        total = query.count()
+        cursor = request.query_params.get('before')
+        if cursor:
+            if not cursor.isdigit() or len(cursor) > 10 or not 0 < int(cursor) < 2147483648:
+                raise ValidationError({'before': 'A positive revision is required.'})
+            query = query.filter(revision__lt=int(cursor))
+        rows = list(query[:21])
+        return Response({'results': [version_data(item) for item in rows[:20]], 'count': total,
+                         'next_before': rows[19].revision if len(rows) > 20 else None,
+                         'current_revision': share.revision})
+
+    @action(detail=True, methods=['get'], url_path=r'versions/(?P<version_id>[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})')
+    def version_detail(self, request, pk=None, version_id=None):
+        share = self._get_share(pk)
+        history_access(self, share)
+        return Response({**version_data(get_object_or_404(share.versions, pk=version_id), detail=True), 'current_revision': share.revision})
+
+    @action(detail=True, methods=['post'], url_path=r'versions/(?P<version_id>[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})/name')
+    @transaction.atomic
+    def name_version(self, request, pk=None, version_id=None):
+        share = self._get_share(pk, lock=True)
+        history_access(self, share)
+        serializer = VersionNameSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        version = get_object_or_404(share.versions, pk=version_id)
+        version.version_name = serializer.validated_data['version_name']
+        version.is_named = True
+        version.save(update_fields=['version_name', 'is_named'])
+        return Response(version_data(version))
+
+    @action(detail=True, methods=['post'], url_path=r'versions/(?P<version_id>[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})/restore')
+    @transaction.atomic
+    def restore_version(self, request, pk=None, version_id=None):
+        share = self._get_share(pk, lock=True)
+        history_access(self, share)
+        serializer = VersionRestoreSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        version = get_object_or_404(share.versions, pk=version_id)
+        replay = share.versions.filter(operation_id=data['operation_id']).first()
+        if replay:
+            if replay.created_by_id != request.user.pk or replay.restored_from_id != version.pk:
+                return self._conflict()
+            return Response({'detail': self._detail(share), 'version': version_data(replay), 'replayed': True})
+        if share.revision != data['revision'] or version.source_file_name != share.file_name:
+            return self._conflict()
+        _pdf_source(share.case, share.document_identifier)
+        share.workspace_snapshot, share.annotations = version.snapshot_data, version.annotations
+        share.revision += 1
+        share.save(update_fields=['workspace_snapshot', 'annotations', 'revision', 'updated_at'])
+        restored = record(share, request.user, kind='restore', restored_from=version, operation_id=data['operation_id'])
+        return Response({'detail': self._detail(share), 'version': version_data(restored), 'replayed': False})
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response['Cache-Control'] = 'private, no-store'
+        return response

@@ -41,6 +41,33 @@ class PdfAnnotationRecipient(models.Model):
         constraints = [models.UniqueConstraint(fields=["share", "user"], name="unique_pdf_annotation_recipient")]
 
 
+class PdfSharedVersion(models.Model):
+    """Append-only content snapshots; only milestone labels may be renamed."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    share = models.ForeignKey(PdfAnnotationShare, on_delete=models.CASCADE, related_name='versions')
+    revision = models.PositiveIntegerField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    author_name = models.CharField(max_length=255)
+    author_role = models.CharField(max_length=40, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    version_name = models.CharField(max_length=255, blank=True)
+    is_named = models.BooleanField(default=False)
+    kind = models.CharField(max_length=20, default='edit')
+    snapshot_data = models.JSONField(default=dict)
+    annotations = models.JSONField(default=list)
+    source_file_name = models.CharField(max_length=1024)
+    changes = models.JSONField(default=list)
+    restored_from = models.ForeignKey('self', null=True, on_delete=models.SET_NULL)
+    operation_id = models.UUIDField(null=True)
+
+    class Meta:
+        ordering = ['-revision']
+        constraints = [
+            models.UniqueConstraint(fields=['share', 'revision'], name='pdf_shared_version_revision_unique'),
+            models.UniqueConstraint(fields=['share', 'operation_id'], condition=models.Q(operation_id__isnull=False), name='pdf_shared_version_operation_unique'),
+        ]
+
+
 class PdfReviewComment(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     share = models.ForeignKey(PdfAnnotationShare, on_delete=models.CASCADE, related_name="comments")

@@ -3,6 +3,8 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import MethodNotAllowed
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from accounts.models import UserFirmRole
 from cases.models import Case
@@ -126,7 +128,7 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
         return Case.objects.none()
 
     def get_queryset(self):
-        queryset = super().get_queryset().filter(case_id__in=self._private_cases())
+        queryset = super().get_queryset().select_related('created_by').filter(case_id__in=self._private_cases())
         case_id = self.request.query_params.get('case_id')
         document_identifier = (
             self.request.query_params.get('document_identifier') or
@@ -152,9 +154,11 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
 
         return queryset.order_by('-created_at')
 
+    @transaction.atomic
     def perform_create(self, serializer):
         case_id = self.request.data.get('case') or self.request.query_params.get('case_id')
         case = get_object_or_404(self._private_cases(), id=case_id)
+        Case.objects.select_for_update().get(pk=case.pk)
         document = serializer.validated_data.get('document')
         if document and document.case_id != case.id:
             raise ValidationError({'document': 'The document must belong to this case.'})
@@ -229,6 +233,8 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
         )
 
     def perform_update(self, serializer):
+        if set(self.request.data) - {'version_name', 'is_named'}:
+            raise ValidationError('Saved version contents are immutable. Create a new version instead.')
         version = serializer.instance
         changes = serializer.validated_data
         if changes.get('case', version.case).pk != version.case_id:
@@ -237,6 +243,10 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
         if document and document.case_id != version.case_id:
             raise ValidationError({'document': 'The document must belong to this case.'})
         super().perform_update(serializer)
+
+    def destroy(self, request, *args, **kwargs):
+        self.get_object()
+        raise MethodNotAllowed('DELETE', detail='Saved version history is retained. Versions cannot be deleted here.')
 
     @action(detail=False, methods=['post'], url_path='upload-excerpt-image', permission_classes=[AllowAny])
     def upload_excerpt_image(self, request):
@@ -270,8 +280,9 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
     def name_version(self, request, pk=None):
         """Allow advocate to name or rename a key version milestone"""
         version = self.get_object()
-        version_name = _sanitize_null_bytes(request.data.get('version_name', '').strip())
-        if not version_name:
+        raw_name = request.data.get('version_name', '')
+        version_name = _sanitize_null_bytes(raw_name.strip()) if isinstance(raw_name, str) else ''
+        if not version_name or len(version_name) > 255:
             return Response({'error': 'version_name is required'}, status=status.HTTP_400_BAD_REQUEST)
         
         version.version_name = version_name
@@ -281,6 +292,7 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'], url_path='restore')
+    @transaction.atomic
     def restore_version(self, request, pk=None):
         """
         Restore this version as the new active draft baseline
@@ -288,6 +300,7 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
         """
         version = self.get_object()
         case = version.case
+        Case.objects.select_for_update().get(pk=case.pk)
         
         # Create a new version marking the restoration for this specific document
         versions_query = CaseDraftVersion.objects.filter(case=case)

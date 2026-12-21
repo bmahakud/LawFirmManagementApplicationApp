@@ -693,6 +693,7 @@ export function CasesPage({
   filterByAssignedAdvocate,
   framelessHeader = true,
   categoryDirectory,
+  importedOnly = false,
 }: AccentProps & {
   title: string;
   description: string;
@@ -702,6 +703,7 @@ export function CasesPage({
   filterByAssignedAdvocate?: boolean;
   framelessHeader?: boolean;
   categoryDirectory?: CaseDirectory | null;
+  importedOnly?: boolean;
 }) {
   const [cases, setCases] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -760,7 +762,7 @@ export function CasesPage({
 
   // Filter and sort cases
   const processedCases = useMemo(() => {
-    let list = activeCategory ? cases.filter(c => c.category === activeCategory) : [...cases];
+    let list = importedOnly ? cases.filter(c => c.court_imported === true) : activeCategory ? cases.filter(c => c.category === activeCategory) : [...cases];
 
     // Filter by registration status
     if (registrationFilter === 'registered') {
@@ -815,7 +817,7 @@ export function CasesPage({
     });
 
     return list;
-  }, [cases, activeCategory, registrationFilter, showCategories, sortBy]);
+  }, [cases, activeCategory, importedOnly, registrationFilter, showCategories, sortBy]);
 
   const caseRows = processedCases.map((c) => {
     const isRegistered = isRegisteredCase(c);
@@ -859,13 +861,14 @@ export function CasesPage({
     };
   });
 
-  const categoryFilters = [
+  const categoryFilters: { directory: CaseDirectory | null; label: string; count: number; imported?: boolean }[] = [
     { directory: null, label: 'All Matters', count: totalCount },
     ...(Object.keys(CASE_DIRECTORIES) as CaseDirectory[]).map(directory => ({
       directory,
       label: CASE_DIRECTORIES[directory].label,
       count: cases.filter(c => c.category === CASE_DIRECTORIES[directory].category).length,
     })),
+    { directory: null, label: 'Imported Cases', count: cases.filter(c => c.court_imported === true).length, imported: true },
   ];
 
   const registrationToggle = showRegistration && (
@@ -900,16 +903,16 @@ export function CasesPage({
       {showCategories && viewBase ? (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <nav aria-label="Case categories" className="flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-100/80 p-1">
-            {categoryFilters.map(({ directory, label, count }) => (
+            {categoryFilters.map(({ directory, label, count, imported }) => (
               <Link
-                key={directory ?? 'all'}
-                href={caseRegisterHref(viewBase, directory)}
+                key={imported ? 'imported' : directory ?? 'all'}
+                href={imported ? `${viewBase}?category=imported` : caseRegisterHref(viewBase, directory)}
                 scroll={false}
-                aria-current={categoryDirectory === directory ? 'page' : undefined}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-advocate-brand ${categoryDirectory === directory ? 'bg-advocate-brand text-white' : 'text-slate-600 hover:bg-white hover:text-advocate-brand'}`}
+                aria-current={(imported ? importedOnly : !importedOnly && categoryDirectory === directory) ? 'page' : undefined}
+                className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-advocate-brand ${(imported ? importedOnly : !importedOnly && categoryDirectory === directory) ? 'bg-advocate-brand text-white' : 'text-slate-600 hover:bg-white hover:text-advocate-brand'}`}
               >
                 {label}
-                <span className={`rounded-full px-1.5 text-[10px] font-semibold ${categoryDirectory === directory ? 'bg-white/20' : 'bg-slate-200/70 text-slate-700'}`}>{count}</span>
+                <span className={`rounded-full px-1.5 text-[10px] font-semibold ${(imported ? importedOnly : !importedOnly && categoryDirectory === directory) ? 'bg-white/20' : 'bg-slate-200/70 text-slate-700'}`}>{count}</span>
               </Link>
             ))}
           </nav>

@@ -237,7 +237,7 @@ EMAIL_HOST = 'smtp.gmail.com'
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
 EMAIL_HOST_USER = 'diracai.info@gmail.com'
-EMAIL_HOST_PASSWORD = 'fibmduvwoxsjtjvh'
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 DEFAULT_FROM_EMAIL = 'Exam Flow System <diracai.info@gmail.com>'
 
 # Default primary key field type
@@ -292,6 +292,10 @@ CSRF_TRUSTED_ORIGINS = list(set([
 
 # Allow iframes for media files (for document viewer)
 X_FRAME_OPTIONS = 'SAMEORIGIN'
+
+# Gunicorn is reached through the trusted Nginx proxy/Unix socket.
+# Nginx must overwrite X-Forwarded-Proto rather than forwarding a client value.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # Security headers for PDF viewing
 SECURE_CROSS_ORIGIN_OPENER_POLICY = None
