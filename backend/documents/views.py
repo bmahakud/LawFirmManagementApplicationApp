@@ -6,6 +6,8 @@ from rest_framework.exceptions import PermissionDenied
 from django.utils import timezone
 from django.db.models import Q
 from .models import UserDocument
+from cases.access import visible_cases, editable_cases, require_case_edit
+from django.shortcuts import get_object_or_404
 from .serializers import UserDocumentSerializer, UserDocumentListSerializer
 
 logger = logging.getLogger(__name__)
@@ -23,11 +25,6 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
     """
     permission_classes = [permissions.IsAuthenticated]
 
-    def get_permissions(self):
-        if self.action in ['filing_pack_manifest', 'filing_pack_items']:
-            return [permissions.AllowAny()]
-        return super().get_permissions()
-    
     def get_serializer_class(self):
         if self.action == 'list':
             return UserDocumentListSerializer
@@ -84,6 +81,11 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         else:
             queryset = UserDocument.objects.filter(uploaded_by=user)
         
+        # Case-linked documents always follow the case's access policy. Keep the
+        # existing visibility rules for standalone client and firm documents.
+        allowed = visible_cases(user) if self.request.method in permissions.SAFE_METHODS else editable_cases(user)
+        queryset = UserDocument.objects.filter(Q(pk__in=queryset.filter(case__isnull=True)) | Q(case_id__in=allowed))
+
         # Filter by deletion status
         if not show_deleted:
             queryset = queryset.filter(is_deleted=False)
@@ -109,6 +111,9 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         """Create document with proper firm assignment and verification status"""
         user = self.request.user
         
+        case = serializer.validated_data.get("case")
+        if case is not None:
+            require_case_edit(user, case)
         # Determine firm (can be None for solo advocates and their clients)
         firm = None
         if user.user_type in ['super_admin', 'admin', 'advocate', 'paralegal']:
@@ -176,6 +181,9 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         """Update document with permission checks"""
         user = self.request.user
         obj = self.get_object()
+        target_case = serializer.validated_data.get("case", obj.case)
+        if target_case is not None:
+            require_case_edit(user, target_case)
         
         # Clients are strictly view-only for case documents and annexures
         if user.user_type == 'client':
@@ -451,41 +459,9 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        # Get case to check permissions
-        from cases.models import Case
-        try:
-            case = Case.objects.get(id=case_id)
-        except Case.DoesNotExist:
-            raise NotFound("Case not found.")
-        
+        case = get_object_or_404(visible_cases(request.user), pk=case_id)
         user = request.user
-        
-        # Permission check
-        has_permission = False
-        
-        if user.user_type == 'platform_owner':
-            has_permission = True
-        elif user.user_type in ['super_admin', 'admin']:
-            # Admins can see cases in their firm
-            has_permission = case.firm == user.firm
-        elif user.user_type == 'advocate':
-            # Advocates can see their assigned cases
-            if case.firm:
-                has_permission = case.assigned_advocate == user and case.firm == user.firm
-            else:
-                has_permission = case.solo_advocate == user
-        elif user.user_type == 'client':
-            # Clients can see their own cases
-            # Use filter().exists() to check if the case's client matches any of the user's profiles, or email/user_account matches
-            has_permission = (
-                user.client_profiles.filter(id=case.client_id).exists() or
-                bool(case.client and case.client.user_account_id == user.id) or
-                bool(case.client and case.client.email and case.client.email.strip().lower() == user.email.strip().lower())
-            )
-        
-        if not has_permission:
-            raise PermissionDenied("You do not have permission to access this case.")
-        
+
         # Return documents for this case:
         # If section == 'other', return documents in Other Documents tab.
         # Otherwise return documents in All Documents tab (with single Master PDF pinned at top).
@@ -765,6 +741,8 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         if not case_id:
             return Response({"detail": "case_id is required."}, status=status.HTTP_400_BAD_REQUEST)
 
+        case = get_object_or_404(visible_cases(request.user), pk=case_id)
+        require_case_edit(request.user, case)
         try:
             from .services.pdf_merger import generate_merged_case_filing_pdf
             master_doc = generate_merged_case_filing_pdf(case_id, user=request.user)
@@ -784,6 +762,7 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         case_id = request.query_params.get('case_id')
         if not case_id:
             return Response({"detail": "case_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        get_object_or_404(visible_cases(request.user), pk=case_id)
 
         master_doc = UserDocument.objects.filter(
             case_id=case_id,
@@ -1146,6 +1125,8 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         ordered_items = request.data.get('ordered_items', [])
         if not case_id:
             return Response({"detail": "case_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        case = get_object_or_404(visible_cases(request.user), pk=case_id)
+        require_case_edit(request.user, case)
 
         from .models_templates import FilledCourtForm
         from django.db import transaction
@@ -1437,6 +1418,8 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         case_id = request.data.get('case_id')
         if not case_id:
             return Response({"detail": "case_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        case = get_object_or_404(visible_cases(request.user), pk=case_id)
+        require_case_edit(request.user, case)
 
         bookmark_group = str(request.data.get('bookmark_group') or '').strip()
         parent_id = str(request.data.get('parent_id') or '').strip()
@@ -1593,7 +1576,7 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
             "master_doc_url": master_doc.document_file.url if master_doc and master_doc.document_file else None
         }, status=status.HTTP_200_OK)
 
-    @action(detail=False, methods=['get'], url_path='filing-pack-manifest', permission_classes=[permissions.AllowAny])
+    @action(detail=False, methods=['get'], url_path='filing-pack-manifest')
     def filing_pack_manifest(self, request):
         """
         Returns structured page ranges for every sub-document in the Master Case Filing Pack.
@@ -1602,6 +1585,7 @@ class UserDocumentViewSet(viewsets.ModelViewSet):
         case_id = request.query_params.get('case_id')
         if not case_id:
             return Response({"detail": "case_id parameter is required."}, status=status.HTTP_400_BAD_REQUEST)
+        get_object_or_404(visible_cases(request.user), pk=case_id)
 
         try:
             import uuid

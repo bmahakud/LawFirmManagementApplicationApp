@@ -161,6 +161,7 @@ class DashboardViewSet(viewsets.ViewSet):
 
     def get_super_admin_stats(self, user, firm):
         """Super admin sees all stats for their entire firm (all branches)"""
+        from cases.access import visible_cases
         if not firm:
             return {'error': 'User not associated with a firm'}
         
@@ -168,10 +169,10 @@ class DashboardViewSet(viewsets.ViewSet):
         branches = Branch.objects.filter(firm=firm, is_active=True)
         
         # Case statistics
-        total_cases = Case.objects.filter(firm=firm).count() if Case else 0
-        open_cases = Case.objects.filter(firm=firm, status='open').count() if Case else 0
-        in_progress_cases = Case.objects.filter(firm=firm, status='in_progress').count() if Case else 0
-        closed_cases = Case.objects.filter(firm=firm, status='closed').count() if Case else 0
+        total_cases = visible_cases(user).filter(firm=firm).count() if Case else 0
+        open_cases = visible_cases(user).filter(firm=firm, status='open').count() if Case else 0
+        in_progress_cases = visible_cases(user).filter(firm=firm, status='in_progress').count() if Case else 0
+        closed_cases = visible_cases(user).filter(firm=firm, status='closed').count() if Case else 0
         
         # Client statistics
         # Count client users instead of Client records
@@ -218,10 +219,10 @@ class DashboardViewSet(viewsets.ViewSet):
                     'total': total_cases,
                     'open': open_cases,
                     'in_progress': in_progress_cases,
-                    'on_hold': Case.objects.filter(firm=firm, status='on_hold').count() if Case else 0,
+                    'on_hold': visible_cases(user).filter(firm=firm, status='on_hold').count() if Case else 0,
                     'closed': closed_cases,
-                    'won': Case.objects.filter(firm=firm, status='won').count() if Case else 0,
-                    'lost': Case.objects.filter(firm=firm, status='lost').count() if Case else 0,
+                    'won': visible_cases(user).filter(firm=firm, status='won').count() if Case else 0,
+                    'lost': visible_cases(user).filter(firm=firm, status='lost').count() if Case else 0,
                 }
             },
             'firm_info': {
@@ -247,13 +248,14 @@ class DashboardViewSet(viewsets.ViewSet):
     
     def get_admin_stats(self, user, firm, branch):
         """Admin sees stats for their specific branch or entire firm if not assigned to branch"""
+        from cases.access import visible_cases
         if not firm:
             return {'error': 'User not associated with a firm'}
         
         # If admin is assigned to a specific branch, show only that branch's stats
         if branch:
             # Filter by branch
-            cases_qs = Case.objects.filter(firm=firm, branch=branch) if Case else Case.objects.none()
+            cases_qs = visible_cases(user).filter(firm=firm, branch=branch) if Case else Case.objects.none()
             clients_qs = Client.objects.filter(firm=firm) if Client else Client.objects.none()
             # Note: Clients might not have branch field, so we filter by assigned advocate's branch
             team_qs = CustomUser.objects.filter(firm=firm, is_active=True)
@@ -282,7 +284,7 @@ class DashboardViewSet(viewsets.ViewSet):
             }
         else:
             # Admin not assigned to specific branch, show entire firm stats
-            cases_qs = Case.objects.filter(firm=firm) if Case else Case.objects.none()
+            cases_qs = visible_cases(user).filter(firm=firm) if Case else Case.objects.none()
             clients_qs = Client.objects.filter(firm=firm) if Client else Client.objects.none()
             team_qs = CustomUser.objects.filter(firm=firm, is_active=True)
             branch_info = None
@@ -363,8 +365,9 @@ class DashboardViewSet(viewsets.ViewSet):
     
     def get_advocate_stats(self, user, firm):
         """Advocate sees stats for their assigned clients and cases"""
+        from cases.access import visible_cases
         # Cases assigned to this advocate (works for both solo and firm advocates)
-        my_cases = Case.objects.filter(assigned_advocate=user) if Case else Case.objects.none()
+        my_cases = visible_cases(user) if Case else Case.objects.none()
         
         # Clients assigned to this advocate
         my_clients = Client.objects.filter(assigned_advocate=user) if Client else Client.objects.none()
@@ -408,8 +411,9 @@ class DashboardViewSet(viewsets.ViewSet):
     
     def get_paralegal_stats(self, user, firm):
         """Paralegal sees stats for their assigned cases"""
+        from cases.access import visible_cases
         # Cases assigned to this paralegal (works for both solo and firm)
-        my_cases = Case.objects.filter(assigned_paralegal=user) if Case else Case.objects.none()
+        my_cases = visible_cases(user) if Case else Case.objects.none()
         
         # My tasks
         my_tasks = Task.objects.filter(assigned_to=user) if Task else Task.objects.none()
@@ -442,6 +446,7 @@ class DashboardViewSet(viewsets.ViewSet):
     
     def get_client_stats(self, user, firm):
         """Client sees stats for their own cases and documents"""
+        from cases.access import visible_cases
         client_profile = user.client_profiles.filter(firm=firm).first() if firm else user.client_profiles.first()
         
         if not client_profile:
@@ -466,7 +471,7 @@ class DashboardViewSet(viewsets.ViewSet):
             }
         
         # My cases
-        my_cases = Case.objects.filter(client=client_profile) if Case else Case.objects.none()
+        my_cases = visible_cases(user).filter(client=client_profile) if Case else Case.objects.none()
         
         # My documents
         my_documents = UserDocument.objects.filter(

@@ -36,13 +36,22 @@ def synthetic_pdf():
 @skipUnless(os.environ.get('RUN_SHARED_HISTORY_BROWSER') == '1', 'Opt-in actual local two-app browser test')
 class SharedHistoryBrowserTests(LiveServerTestCase):
     def test_four_roles_history_restore_and_collaboration(self):
+        self.run_history_workflow('advocate')
+
+    def test_super_admin_history_restore_and_collaboration(self):
+        self.run_history_workflow('super_admin')
+
+    def test_firm_admin_history_restore_and_collaboration(self):
+        self.run_history_workflow('admin')
+
+    def run_history_workflow(self, owner_role):
         firm = Firm.objects.create(firm_name='Synthetic History Firm', firm_code='SYN-HISTORY')
         actors = {}
-        for i, (access, role) in enumerate([('owner', 'advocate'), ('editor', 'paralegal'), ('viewer', 'client'), ('commenter', 'admin')]):
+        for i, (access, role) in enumerate([('owner', owner_role), ('editor', 'paralegal'), ('viewer', 'client'), ('commenter', 'admin')]):
             actors[access] = CustomUser.objects.create_user(username='synthetic-history-' + access, user_type=role,
                 firm=firm, first_name='Synthetic', last_name=access.capitalize(), phone_number=str(9000000400 + i))
         client = Client.objects.create(firm=firm, first_name='Synthetic', last_name='Client', user_account=actors['viewer'])
-        case = Case.objects.create(firm=firm, client=client, assigned_advocate=actors['owner'],
+        case = Case.objects.create(firm=firm, client=client, created_by=actors['owner'], creator_role=owner_role, assigned_advocate=actors['owner'] if owner_role == 'advocate' else None,
                                    assigned_paralegal=actors['editor'], case_title='Synthetic history case')
         pdf = synthetic_pdf()
         document = UserDocument.objects.create(firm=firm, case=case, uploaded_by=actors['owner'], document_title='Synthetic History PDF',

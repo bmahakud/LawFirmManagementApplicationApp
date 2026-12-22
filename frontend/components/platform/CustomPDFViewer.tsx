@@ -37,6 +37,7 @@ interface CustomPDFViewerProps {
   caseId?: string;
   caseTitle?: string;
   isMasterPdf?: boolean;
+  canEditBookmarks?: boolean;
   showPageLabels?: boolean;
   initialZoomMode?: 'fit-width' | 'fit-page';
   initialSidebarOpen?: boolean;
@@ -54,6 +55,7 @@ export default function CustomPDFViewer({
   caseId,
   caseTitle,
   isMasterPdf = false,
+  canEditBookmarks = false,
   showPageLabels = false,
   initialZoomMode = 'fit-width',
   initialSidebarOpen = true,
@@ -262,12 +264,21 @@ export default function CustomPDFViewer({
     setIsBulkNestOpen(false);
   }, []);
 
+  useEffect(() => {
+    if (!canEditBookmarks) {
+      clearSelectedDocs();
+      setContextMenu(null);
+      setDraggedDocIds(null);
+      setDragOverTargetId(null);
+    }
+  }, [canEditBookmarks, clearSelectedDocs]);
+
   // Bulk style toggling
   const handleBulkToggleStyle = async (
     itemIds: string[],
     styleType: 'bold' | 'italic' | 'underline'
   ) => {
-    if (!caseId || !itemIds.length) return;
+    if (!canEditBookmarks || !caseId || !itemIds.length) return;
 
     // Optimistic UI update
     setBookmarkStyles((prev) => {
@@ -297,7 +308,8 @@ export default function CustomPDFViewer({
         );
         await refreshBookmarkDocument(res);
       } else {
-        toast.error('Failed to update bookmark style');
+        toast.error(res.status === 403 ? 'You need edit access to change bookmarks.' : 'Failed to update bookmark style');
+        await fetchFilingItems(new AbortController().signal);
       }
     } catch (err) {
       console.error('Error toggling bulk style:', err);
@@ -317,7 +329,7 @@ export default function CustomPDFViewer({
 
   // Clear all text styles (bold, italic, underline) on a bookmark
   const handleClearFormatting = async (docId?: string) => {
-    if (!caseId) return;
+    if (!canEditBookmarks || !caseId) return;
     const targetIds = (docId && selectedDocIds.has(docId) && selectedDocIds.size > 1)
       ? Array.from(selectedDocIds)
       : docId
@@ -349,6 +361,9 @@ export default function CustomPDFViewer({
       if (res.ok) {
         toast.success('Cleared bookmark formatting');
         await refreshBookmarkDocument(res);
+      } else {
+        toast.error(res.status === 403 ? 'You need edit access to change bookmarks.' : 'Failed to clear formatting.');
+        await fetchFilingItems(new AbortController().signal);
       }
     } catch (err) {
       console.error('Error clearing formatting:', err);
@@ -364,9 +379,9 @@ export default function CustomPDFViewer({
     matchingDoc: any,
     parsed: any
   ) => {
+    if (!canEditBookmarks || !matchingDoc) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!matchingDoc) return;
 
     const docId = matchingDoc.id;
 
@@ -436,7 +451,7 @@ export default function CustomPDFViewer({
     itemIds: string[],
     parentDocIdOrTitle: string
   ) => {
-    if (!caseId || isUpdatingBookmarks || !itemIds.length) return;
+    if (!canEditBookmarks || !caseId || isUpdatingBookmarks || !itemIds.length) return;
     try {
       setIsUpdatingBookmarks(true);
       const isNone =
@@ -483,7 +498,7 @@ export default function CustomPDFViewer({
         setSelectedDocIds(new Set());
         await refreshBookmarkDocument(res);
       } else {
-        toast.error('Failed to update bookmark structure.', { id: toastId });
+        toast.error(res.status === 403 ? 'You need edit access to change bookmarks.' : 'Failed to update bookmark structure.', { id: toastId });
       }
     } catch (err) {
       console.error('Error updating multiple bookmarks:', err);
@@ -1363,7 +1378,7 @@ export default function CustomPDFViewer({
   }, []);
 
   const handleBookmarkDragOver = (event: React.DragEvent, parentId: string | null) => {
-    if (!draggedDocIds) return;
+    if (!canEditBookmarks || !draggedDocIds) return;
     event.stopPropagation();
     setDragOverTargetId(parentId);
     if (parentId) {
@@ -1373,7 +1388,7 @@ export default function CustomPDFViewer({
   };
 
   const handleBookmarkDrop = (event: React.DragEvent, parentId: string | null) => {
-    if (!draggedDocIds) return;
+    if (!canEditBookmarks || !draggedDocIds) return;
     event.preventDefault();
     event.stopPropagation();
     setDragOverTargetId(null);
@@ -1394,7 +1409,7 @@ export default function CustomPDFViewer({
     const isSelected = Boolean(matchingDoc && selectedDocIds.has(matchingDoc.id));
 
     // Can this item be dragged? Any document item
-    const isDraggable = Boolean(caseId && matchingDoc);
+    const isDraggable = Boolean(canEditBookmarks && caseId && matchingDoc);
     const startPage = item.pageNumber;
     const endPage = isMasterPdf && startPage && matchingDoc?.start_page === startPage &&
       Number.isInteger(matchingDoc.end_page) && matchingDoc.end_page > startPage && matchingDoc.end_page <= numPages
@@ -1412,7 +1427,7 @@ export default function CustomPDFViewer({
         <div
           draggable={isDraggable}
           onDragStart={(e) => {
-            if (matchingDoc) {
+            if (isDraggable && matchingDoc) {
               const isItemInSelection = selectedDocIds.has(matchingDoc.id);
               const draggingItemIds =
                 isItemInSelection && selectedDocIds.size > 1
@@ -1433,7 +1448,7 @@ export default function CustomPDFViewer({
           onContextMenu={(e) => handleBookmarkContextMenu(e, item, matchingDoc, parsed)}
           onClick={(e) => {
             // Cmd / Ctrl click toggles multi-selection
-            if (matchingDoc && (e.metaKey || e.ctrlKey)) {
+            if (canEditBookmarks && matchingDoc && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               e.stopPropagation();
               toggleSelectDoc(matchingDoc.id);
@@ -1472,7 +1487,7 @@ export default function CustomPDFViewer({
 
           <span className="relative flex h-5 w-4 shrink-0 items-center justify-center">
             <FileText aria-hidden="true" className="size-3.5 text-sky-700" />
-            {matchingDoc && (
+            {canEditBookmarks && matchingDoc && (
               <button
                 type="button"
                 aria-label={`Select ${parsed.docName}`}
@@ -1983,7 +1998,7 @@ export default function CustomPDFViewer({
                 </div>
 
                 {/* Multi-Select Floating Bulk Action Bar */}
-                {selectedDocIds.size > 0 && (
+                {canEditBookmarks && selectedDocIds.size > 0 && (
                   <div className="mx-2 my-1.5 p-2 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/90 rounded-xl shadow-xs animate-in fade-in slide-in-from-top-1 duration-150 flex flex-col gap-1.5 shrink-0">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
@@ -2283,7 +2298,7 @@ export default function CustomPDFViewer({
       {/* ========================================================================= */}
       {/* 4. FLOATING RIGHT-CLICK CONTEXT MENU (Bookmark Text Styling & Nesting)     */}
       {/* ========================================================================= */}
-      {contextMenu && contextMenu.isOpen && (
+      {canEditBookmarks && contextMenu && contextMenu.isOpen && (
         <>
           {/* Transparent Backdrop: smoothly dismiss on click or right-click anywhere */}
           <div

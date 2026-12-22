@@ -1,6 +1,6 @@
 import FirmAdminSidebar from '@/components/firm-admin/Sidebar';
 import FirmAdminTopbar from '@/components/firm-admin/Topbar';
-import WorkspaceFrame from '@/components/platform/WorkspaceFrame';
+import CaseWorkspaceShell from '@/components/platform/CaseWorkspaceShell';
 import AuthGuard from '@/components/platform/AuthGuard';
 import { TopbarProvider } from '@/components/platform/TopbarContext';
 
@@ -8,9 +8,9 @@ export default function FirmAdminLayout({ children }: { children: React.ReactNod
   return (
     <AuthGuard allowedRoles={['admin', 'firm_admin']}>
       <TopbarProvider>
-        <WorkspaceFrame sidebar={<FirmAdminSidebar />} topbar={<FirmAdminTopbar />}>
+        <CaseWorkspaceShell portal="firm-admin" sidebar={<FirmAdminSidebar />} topbar={<FirmAdminTopbar />}>
           {children}
-        </WorkspaceFrame>
+        </CaseWorkspaceShell>
       </TopbarProvider>
     </AuthGuard>
   );

@@ -107,25 +107,10 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
         return CaseDraftVersionSerializer
 
     def _private_cases(self):
-        user = self.request.user
-        if user.user_type == 'platform_owner':
-            return Case.objects.all()
-        if not user.firm_id:
-            if user.user_type == 'advocate':
-                return Case.objects.filter(firm__isnull=True, solo_advocate=user)
-            return Case.objects.none()
-
-        cases = Case.objects.filter(firm_id=user.firm_id)
-        if user.user_type == 'super_admin':
-            return cases
-        if user.user_type == 'admin':
-            branch_id = UserFirmRole.objects.filter(
-                user=user, firm_id=user.firm_id, is_active=True,
-            ).values_list('branch_id', flat=True).first()
-            return cases.filter(branch_id=branch_id) if branch_id else cases
-        if user.user_type in ('advocate', 'paralegal'):
-            return cases.filter(Q(assigned_advocate=user) | Q(assigned_paralegal=user))
-        return Case.objects.none()
+        from cases.access import visible_cases, editable_cases
+        if self.request.method in ('GET', 'HEAD', 'OPTIONS'):
+            return visible_cases(self.request.user)
+        return editable_cases(self.request.user)
 
     def get_queryset(self):
         queryset = super().get_queryset().select_related('created_by').filter(case_id__in=self._private_cases())
@@ -152,6 +137,16 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
             else:
                 queryset = queryset.filter(document_identifier=document_identifier)
 
+        # A shared PDF has its own published snapshot/history. Do not expose
+        # unpublished owner snapshots (including pre-sharing private versions).
+        from django.db.models import Exists, OuterRef, Subquery
+        from cases.access import editable_cases, owned_cases
+        from .models_annotation_shares import PdfAnnotationShare
+        published = PdfAnnotationShare.objects.filter(case_id=OuterRef('case_id'), document_identifier=OuterRef('document_identifier'))
+        owner = Q(case_id__in=owned_cases(self.request.user))
+        queryset = queryset.annotate(is_published=Exists(published)).filter(owner | (Q(is_published=False) & ~Q(document_identifier='')))
+        latest = CaseDraftVersion.objects.filter(case_id=OuterRef('case_id'), document_identifier=OuterRef('document_identifier')).order_by('-version_number', '-created_at', '-pk')
+        queryset = queryset.filter(Q(case_id__in=editable_cases(self.request.user)) | Q(pk=Subquery(latest.values('pk')[:1])))
         return queryset.order_by('-created_at')
 
     @transaction.atomic
@@ -163,6 +158,10 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
         if document and document.case_id != case.id:
             raise ValidationError({'document': 'The document must belong to this case.'})
         document_identifier = _sanitize_null_bytes(self.request.data.get('document_identifier') or self.request.data.get('document_id') or '')
+        from .models_annotation_shares import PdfAnnotationShare
+        from cases.access import owned_cases
+        if not owned_cases(self.request.user).filter(pk=case.pk).exists() and (not document_identifier or PdfAnnotationShare.objects.filter(case=case, document_identifier=document_identifier).exists()):
+            raise ValidationError('Edit this shared PDF in its shared drafting workspace.')
         
         # Offload any inline base64 images in snapshot_data to DigitalOcean Spaces CDN
         snapshot_data = _sanitize_null_bytes(serializer.validated_data.get('snapshot_data', {}))
@@ -248,7 +247,7 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
         self.get_object()
         raise MethodNotAllowed('DELETE', detail='Saved version history is retained. Versions cannot be deleted here.')
 
-    @action(detail=False, methods=['post'], url_path='upload-excerpt-image', permission_classes=[AllowAny])
+    @action(detail=False, methods=['post'], url_path='upload-excerpt-image', permission_classes=[IsAuthenticated])
     def upload_excerpt_image(self, request):
         """
         Directly uploads an excerpt image to DigitalOcean Spaces CDN / default_storage.
@@ -258,6 +257,8 @@ class CaseDraftVersionViewSet(viewsets.ModelViewSet):
         Returns: { 'image_url': 'https://...' }
         """
         case_id = request.data.get('case_id') or request.data.get('case') or 'common'
+        if case_id != 'common':
+            get_object_or_404(self._private_cases(), pk=case_id)
         uploaded_file = request.FILES.get('image')
         data_url = request.data.get('data_url')
 

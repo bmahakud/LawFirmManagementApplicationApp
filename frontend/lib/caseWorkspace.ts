@@ -4,7 +4,7 @@ export type CaseSection = typeof CASE_SECTIONS[number];
 export const DOCUMENT_SECTIONS = ['case', 'client', 'other', 'court_forms', 'personalized_templates'] as const;
 export type DocumentSection = typeof DOCUMENT_SECTIONS[number];
 
-export type CaseWorkspacePortal = 'advocate' | 'super-admin';
+export type CaseWorkspacePortal = 'advocate' | 'super-admin' | 'firm-admin';
 export const CASE_DIRECTORIES = {
   'pre-litigation': { category: 'pre_litigation', label: 'Pre-Litigation' },
   'court-case': { category: 'court_case', label: 'Court Cases' },
@@ -22,7 +22,7 @@ export function caseRegisterHref(path: string, directory: CaseDirectory | null) 
 }
 
 export function getCaseId(pathname: string, portal: CaseWorkspacePortal) {
-  const match = pathname.match(/^\/(advocate|super-admin)\/cases\/([\w-]+)(?:\/edit)?\/?$/);
+  const match = pathname.match(/^\/(advocate|super-admin|firm-admin)\/cases\/([\w-]+)(?:\/edit)?\/?$/);
   if (!match || match[1] !== portal) return null;
   const caseId = match[2];
   if (caseId === 'new' || (portal === 'super-admin' && (caseId === 'pre-litigation' || caseId === 'court-case'))) return null;

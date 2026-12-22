@@ -483,7 +483,8 @@ class ClientViewSet(viewsets.ModelViewSet):
             )
         
         # Get all cases for this client
-        cases = Case.objects.filter(client=client)
+        from cases.access import visible_cases
+        cases = visible_cases(request.user).filter(client=client)
         
         # Apply filters
         status_filter = request.query_params.get('status')
@@ -692,6 +693,7 @@ class LeadViewSet(viewsets.ModelViewSet):
                 lead.save(update_fields=['client'])
 
             new_case = Case.objects.create(
+                created_by=request.user, creator_role=request.user.user_type,
                 firm=lead.firm or (client.firm if client else None),
                 client=client,
                 assigned_advocate=lead.assigned_advocate or (request.user if request.user.user_type == 'advocate' else None),

@@ -21,6 +21,7 @@ from rest_framework import serializers
 from accounts.models import UserFirmRole
 from audit.models import AuditLog
 from cases.models import Case
+from cases.access import case_access, default_cases, owned_cases, visible_cases
 from clients.models import Client
 
 from .models import FilledCourtForm, UserDocument
@@ -45,14 +46,6 @@ class VersionRestoreSerializer(serializers.Serializer):
 
 class VersionNameSerializer(serializers.Serializer):
     version_name = serializers.CharField(max_length=255, allow_blank=False)
-
-
-def advocate_cases(user):
-    if user.user_type != "advocate":
-        return Case.objects.none()
-    if user.firm_id:
-        return Case.objects.filter(firm_id=user.firm_id).filter(Q(assigned_advocate=user) | Q(solo_advocate=user))
-    return Case.objects.filter(firm__isnull=True, solo_advocate=user)
 
 
 def _case_people(case):
@@ -138,22 +131,13 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        owner = Q(shared_by=user, case_id__in=advocate_cases(user))
-        in_case = (
-            Q(case__assigned_advocate=user) | Q(case__assigned_paralegal=user) |
-            Q(case__solo_advocate=user) | Q(case__client__user_account=user)
-        )
-        memberships = UserFirmRole.objects.filter(user=user, firm_id__isnull=False)
-        in_firm = Q(case__firm_id__in=memberships.filter(is_active=True).exclude(user_type="client").values("firm_id"))
-        if user.firm_id and user.user_type != "client" and not memberships.filter(firm_id=user.firm_id).exists():
-            in_firm |= Q(case__firm_id=user.firm_id)
         access = PdfAnnotationRecipient.objects.filter(share_id=OuterRef("pk"), user=user)
         return PdfAnnotationShare.objects.select_related("case__client", "shared_by").annotate(
             is_recipient=Exists(access)
-        ).filter(owner | (Q(is_recipient=True) & (in_case | in_firm)))
+        ).filter(case_id__in=visible_cases(user))
 
     def _owned_case(self, case_id):
-        return get_object_or_404(advocate_cases(self.request.user).select_related("client"), pk=case_id)
+        return get_object_or_404(owned_cases(self.request.user).select_related("client"), pk=case_id)
 
     def _get_share(self, pk, *, lock=False):
         queryset = self.get_queryset()
@@ -162,25 +146,29 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
         return get_object_or_404(queryset, pk=pk)
 
     def _access(self, share):
-        if share.shared_by_id == self.request.user.pk:
-            return "manage"
-        return get_object_or_404(share.recipients, user=self.request.user).access
+        access = case_access(self.request.user, share.case)
+        if access is None:
+            raise NotFound()
+        return access
 
     def _summary(self, share):
-        grant = None if share.shared_by_id == self.request.user.pk else get_object_or_404(share.recipients, user=self.request.user)
+        access = self._access(share)
+        grant = share.recipients.filter(user=self.request.user).first() if access != 'manage' else None
         summary = {
             "id": str(share.pk),
             "document_identifier": share.document_identifier,
             "document_title": share.document_title,
             "shared_by": share.shared_by.get_full_name() or share.shared_by.username,
-            "access": grant.access if grant else "manage",
+            "access": access,
+            "case_id": str(share.case_id),
             "created_at": share.created_at,
             "updated_at": share.updated_at,
         }
         if grant:
             summary["unread"] = grant.seen_at is None
             summary["shared_at"] = grant.notified_at
-        else:
+        if access == "manage":
+            summary["owner_role"] = self.request.user.user_type
             summary["case_id"] = str(share.case_id)
             summary["case_title"] = share.case.case_title
             summary["recipients"] = [
@@ -207,7 +195,8 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
             'last_saved_by': latest.author_name if latest else None,
         }
         if result["access"] == "manage":
-            result["owner_email"] = share.shared_by.email
+            result["owner_email"] = self.request.user.email
+            result["owner_name"] = self.request.user.get_full_name() or self.request.user.username
             case_people = _case_people(share.case)
             result["recipients"] = [
                 {**_person(grant.user, case_people), "access": grant.access}
@@ -244,24 +233,51 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
                         if client.email and client.email.casefold() != candidate["email"].casefold():
                             candidate["contact_email"] = client.email
                         break
+        grants = PdfAnnotationRecipient.objects.filter(share__case=case, share__case_access_authorized=True).values_list('user_id', 'access')
+        priority = {'view': 1, 'comment': 2, 'edit': 3}
+        access_by_user = {}
+        for user_id, access in grants:
+            key = str(user_id)
+            if priority[access] > priority.get(access_by_user.get(key), 0):
+                access_by_user[key] = access
+        for candidate in candidates:
+            candidate['granted_access'] = access_by_user.get(candidate['id'])
+            if not candidate.get('needs_account'):
+                candidate_user = get_user_model().objects.get(pk=candidate['id'])
+                candidate['default_access'] = 'view' if default_cases(candidate_user).filter(pk=case.pk).exists() else None
         return candidates
 
     def _save_recipients(self, share, recipients):
         requested = {item["user_id"]: item["access"] for item in recipients}
         if len(requested) != len(recipients):
             raise ValidationError({"recipients": "Each person can have only one access level."})
-        eligible = _eligible_people(share.case, share.shared_by).in_bulk(requested)
+        eligible = _eligible_people(share.case, self.request.user).in_bulk(requested)
         if eligible.keys() != requested.keys():
             raise ValidationError({"recipients": "One or more recipients no longer belong to the law firm or case."})
+        # Every draft for the case carries the same explicit grants. Serialize changes
+        # against the case so a concurrent share creation cannot resurrect removed access.
+        for target in PdfAnnotationShare.objects.select_for_update().filter(case=share.case).order_by('pk'):
+            changed = self._apply_recipients(target, requested, eligible)
+            if not target.case_access_authorized:
+                target.case_access_authorized = True
+                target.save(update_fields=['case_access_authorized'])
+                changed = True
+            if target.pk != share.pk and changed:
+                self._save_revision(target, ())
+
+    def _apply_recipients(self, share, requested, eligible):
+        changed = False
         grants = {grant.user_id: grant for grant in share.recipients.select_related("user")}
         for user_id, grant in grants.items():
             if user_id not in requested:
+                changed = True
                 grant.delete()
                 _log_access_change(share, self.request.user, grant.user, "annotation_access_revoked", "Removed annotation access")
         for user_id, access in requested.items():
             grant = grants.get(user_id)
             if grant and grant.access == access:
                 continue
+            changed = True
             PdfAnnotationRecipient.objects.update_or_create(
                 share=share, user_id=user_id,
                 defaults={"access": access, "notified_at": timezone.now(), "seen_at": None},
@@ -269,24 +285,25 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
             label = PdfAnnotationRecipient.Access(access).label
             action_code = "annotation_access_changed" if grant else "annotation_shared"
             _log_access_change(share, self.request.user, eligible[user_id], action_code, f"Annotation access set to {label}")
+        return changed
 
     def list(self, request):
         shares = self.get_queryset()
         if "case_id" in request.query_params or "document_identifier" in request.query_params:
             selection = DocumentSelectionSerializer(data=request.query_params)
             selection.is_valid(raise_exception=True)
-            case = self._owned_case(selection.validated_data["case_id"])
+            case = get_object_or_404(visible_cases(request.user), pk=selection.validated_data["case_id"])
             identifier = selection.validated_data["document_identifier"]
             shares = shares.filter(
-                shared_by=request.user, case=case, document_identifier=identifier,
+                case=case, document_identifier=identifier,
             )
             if request.query_params.get("current") == "1":
                 file, _ = _available_pdf(case, identifier)
                 shares = shares.filter(file_name=file.name)
         elif request.query_params.get("direction") == "received":
-            shares = shares.filter(is_recipient=True)
+            shares = shares.filter(is_recipient=True, case_access_authorized=True)
         elif request.query_params.get("direction") == "sent":
-            shares = shares.filter(shared_by=request.user)
+            shares = shares.filter(case_id__in=owned_cases(request.user))
         shares = shares.prefetch_related("recipients__user")
         page = self.paginate_queryset(shares)
         response = self.get_paginated_response([self._summary(share) for share in page])
@@ -296,7 +313,7 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
     @action(detail=False)
     def notifications(self, request):
         grants = PdfAnnotationRecipient.objects.filter(
-            user=request.user, share_id__in=self.get_queryset().filter(is_recipient=True).values("id"),
+            user=request.user, share_id__in=self.get_queryset().filter(is_recipient=True, case_access_authorized=True).values("id"),
         ).select_related("share__shared_by").order_by("-notified_at", "-id")
         response = Response({
             "unread_count": grants.filter(seen_at__isnull=True).count(),
@@ -372,7 +389,7 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
     def eligible_recipients(self, request, pk=None):
         share = self._get_share(pk)
         if self._access(share) != "manage":
-            raise PermissionDenied("Only the sharing advocate can manage access.")
+            raise PermissionDenied("Only the draft owner can manage access.")
         return Response(self._candidates(share.case))
 
     @transaction.atomic
@@ -396,7 +413,7 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
             )
         Case.objects.select_for_update().get(pk=case.pk)
         if PdfAnnotationShare.objects.filter(
-            shared_by=request.user, case=case, document_identifier=data["document_identifier"], file_name=file.name,
+            case=case, document_identifier=data["document_identifier"], file_name=file.name,
         ).exists():
             return Response(
                 {"detail": "This PDF already has a shared draft. Reload access to update its recipients."},
@@ -404,9 +421,17 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
             )
         workspace_snapshot = _sanitize_null_bytes(data.get("workspace_snapshot") or {})
         workspace_snapshot = _offload_base64_images_to_cdn(workspace_snapshot, str(case.pk), request)
+        annotations = data["annotations"]
+        if data["document_identifier"] == f"doc-master-{case.pk}":
+            from .services.pdf_merger import _align_share_with_manifest, _load_master_pack_manifest
+            _, master_manifest = _load_master_pack_manifest(case.pk)
+            if master_manifest:
+                workspace_snapshot, annotations, _, _ = _align_share_with_manifest(
+                    workspace_snapshot, annotations, new_manifest=master_manifest
+                )
         share = PdfAnnotationShare.objects.create(
             case=case, document_identifier=data["document_identifier"], document_title=title,
-            file_name=file.name, shared_by=request.user, annotations=data["annotations"],
+            file_name=file.name, shared_by=request.user, case_access_authorized=True, annotations=annotations,
             workspace_snapshot=workspace_snapshot,
         )
         self._save_recipients(share, data["recipients"])
@@ -501,7 +526,15 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
         if data["revision"] != share.revision:
             return self._conflict()
         baseline(share)
-        share.annotations = data["annotations"]
+        annotations = data["annotations"]
+        if share.document_identifier == f"doc-master-{share.case_id}":
+            from .services.pdf_merger import _align_share_with_manifest, _load_master_pack_manifest
+            _, master_manifest = _load_master_pack_manifest(share.case_id)
+            if master_manifest:
+                _, annotations, _, _ = _align_share_with_manifest(
+                    share.workspace_snapshot, annotations, new_manifest=master_manifest
+                )
+        share.annotations = annotations
         return self._save_revision(share, ("annotations",))
 
     @action(detail=True, methods=["put"])
@@ -518,11 +551,19 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
             return self._conflict()
         snapshot = _sanitize_null_bytes(data["workspace_snapshot"])
         snapshot = _offload_base64_images_to_cdn(snapshot, str(share.case_id), request)
+        annotations = data.get("annotations", share.annotations)
+        if share.document_identifier == f"doc-master-{share.case_id}":
+            from .services.pdf_merger import _align_share_with_manifest, _load_master_pack_manifest
+            _, master_manifest = _load_master_pack_manifest(share.case_id)
+            if master_manifest:
+                snapshot, annotations, _, _ = _align_share_with_manifest(
+                    snapshot, annotations, new_manifest=master_manifest
+                )
         baseline(share)
         share.workspace_snapshot = snapshot
         updated_fields = ["workspace_snapshot"]
-        if "annotations" in data:
-            share.annotations = data["annotations"]
+        if "annotations" in data or annotations != share.annotations:
+            share.annotations = annotations
             updated_fields.append("annotations")
         return self._save_revision(share, tuple(updated_fields))
 
@@ -558,9 +599,11 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
     @action(detail=True, methods=["put"])
     @transaction.atomic
     def recipients(self, request, pk=None):
-        share = self._get_share(pk, lock=True)
+        share = self._get_share(pk)
         if self._access(share) != "manage":
-            raise PermissionDenied("Only the sharing advocate can change access.")
+            raise PermissionDenied("Only the draft owner can change access.")
+        Case.objects.select_for_update().get(pk=share.case_id)
+        share = self._get_share(pk, lock=True)
         serializer = UpdateRecipientsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

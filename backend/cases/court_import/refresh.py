@@ -18,7 +18,8 @@ def authorized_case(request, case_id, lock=False):
     from cases.views import CaseViewSet
     view = CaseViewSet()
     view.request = request
-    query = view.get_queryset().filter(court_imported=True)
+    from cases.access import editable_cases
+    query = view.get_queryset().filter(court_imported=True, pk__in=editable_cases(request.user))
     if request.user.user_type == 'admin':
         query = query.filter(branch_id=request.court_import_branch_id)
     if lock:

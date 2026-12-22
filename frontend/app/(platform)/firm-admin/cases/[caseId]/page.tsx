@@ -3,5 +3,5 @@
 import { CaseWorkspace } from '@/components/platform/CaseWorkspace';
 
 export default function FirmAdminCaseDetailPage() {
-  return <CaseWorkspace viewBase="/firm-admin/cases" />;
+  return <CaseWorkspace focusedWorkspace role="firm-admin" viewBase="/firm-admin/cases" />;
 }

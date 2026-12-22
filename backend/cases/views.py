@@ -10,6 +10,7 @@ from .serializers import (
 from audit.models import AuditLog
 
 from firms.permissions import IsSubscriptionActive
+from .access import visible_cases, editable_cases, owned_cases, require_case_edit
 
 class CaseViewSet(viewsets.ModelViewSet):
     queryset = Case.objects.all()
@@ -24,67 +25,8 @@ class CaseViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        queryset = Case.objects.all()
-        
-        if user.user_type == 'platform_owner':
-            return queryset
-            
-        # Determine the active firm context (supports None for solo)
-        active_firm = user.firm
-        
-        # ── CLIENT FILTERING ──
-        if user.user_type == 'client':
-            # Filter specifically by the active firm context
-            client_profiles = user.client_profiles.filter(firm=active_firm)
-            if client_profiles.exists():
-                return Case.objects.filter(client__in=client_profiles)
-            return Case.objects.none()
-        
-        # ── FIRM-BASED USERS (Admin, Super Admin, Advocate, Paralegal) ──
-        if active_firm:
-            queryset = queryset.filter(firm=active_firm)
-            
-            # Additional filtering for Advocates/Paralegals within a firm
-            if user.user_type in ['advocate', 'paralegal']:
-                queryset = queryset.filter(
-                    Q(assigned_advocate=user) | 
-                    Q(assigned_paralegal=user)
-                ).distinct()
-            
-            # Admin branch filtering
-            elif user.user_type == 'admin':
-                from accounts.models import UserFirmRole
-                membership = UserFirmRole.objects.filter(
-                    user=user,
-                    firm=active_firm,
-                    is_active=True,
-                    branch__isnull=False
-                ).first()
-                
-                if membership and membership.branch:
-                    queryset = queryset.filter(branch=membership.branch)
-        
-        # ── SOLO ADVOCATE FILTERING ──
-        elif user.user_type == 'advocate':
-            # Only their own solo cases (where firm is None)
-            queryset = queryset.filter(firm=None, solo_advocate=user)
-        elif user.user_type == 'paralegal':
-            # A solo advocate may explicitly assign a connected paralegal. Keep
-            # access limited to that active relationship and the individual case.
-            from accounts.models import AdvocateParalegalAssignment
-            owners = AdvocateParalegalAssignment.objects.filter(
-                paralegal=user, firm__isnull=True, is_active=True,
-            ).values('advocate_id')
-            queryset = queryset.filter(firm__isnull=True, assigned_paralegal=user, solo_advocate_id__in=owners)
-        else:
-            queryset = queryset.none()
-        
-        # Filter by assigned advocate (for advocates to see only their cases)
-        assigned_to_me = self.request.query_params.get('assigned_to_me')
-        if assigned_to_me and assigned_to_me.lower() == 'true':
-            if user.user_type == 'advocate':
-                queryset = queryset.filter(assigned_advocate=user)
-        
+        queryset = visible_cases(user)
+        # The advocate list must include cases explicitly shared with that user.
         # Filter by status if provided (e.g. ?status=running)
         status = self.request.query_params.get('status')
         if status:
@@ -118,6 +60,7 @@ class CaseViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         old_case = self.get_object()
+        require_case_edit(self.request.user, old_case)
         old_status = old_case.status
         old_advocate = old_case.assigned_advocate
         
@@ -156,24 +99,10 @@ class CaseViewSet(viewsets.ModelViewSet):
         user = request.user
         from rest_framework.exceptions import PermissionDenied
         
-        # Only advocates, firm admins, super admins, and platform owners can delete cases
-        if user.user_type not in ['advocate', 'admin', 'super_admin', 'platform_owner']:
-            raise PermissionDenied("You do not have permission to delete cases.")
-            
         instance = self.get_object()
-        
-        # Verify access for advocates
-        if user.user_type == 'advocate':
-            if user.firm:
-                if instance.firm != user.firm or (instance.assigned_advocate != user and not user.is_staff):
-                    raise PermissionDenied("You can only delete cases assigned to you.")
-            else:
-                if instance.solo_advocate != user:
-                    raise PermissionDenied("You can only delete your own cases.")
-        elif user.user_type == 'admin':
-            if instance.firm != user.firm:
-                raise PermissionDenied("You can only delete cases in your law firm.")
-                
+        if not owned_cases(user).filter(pk=instance.pk).exists():
+            raise PermissionDenied("Only the original case creator can delete the case.")
+
         case_title = instance.case_title or instance.case_number or str(instance.id)
         try:
             from audit.models import AuditLog
@@ -196,7 +125,15 @@ class HearingViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return Hearing.objects.filter(case__firm=self.request.user.firm)
+        return Hearing.objects.filter(case_id__in=(visible_cases(self.request.user) if self.request.method in permissions.SAFE_METHODS else editable_cases(self.request.user)))
+
+    def perform_create(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data['case'])
+        serializer.save()
+
+    def perform_update(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data.get('case', serializer.instance.case))
+        serializer.save()
 
 class CaseDraftViewSet(viewsets.ModelViewSet):
     queryset = CaseDraft.objects.all()
@@ -204,8 +141,16 @@ class CaseDraftViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return CaseDraft.objects.filter(case__firm=self.request.user.firm)
+        return CaseDraft.objects.filter(case_id__in=(visible_cases(self.request.user) if self.request.method in permissions.SAFE_METHODS else editable_cases(self.request.user)))
 
+
+    def perform_create(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data['case'])
+        serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data.get('case', serializer.instance.case))
+        serializer.save(created_by=serializer.instance.created_by)
 
     # ==================== ADVOCATE CASES ENDPOINT ====================
 
@@ -241,9 +186,9 @@ class CaseDraftViewSet(viewsets.ModelViewSet):
 
         # Build queryset — covers both firm-based and solo advocate cases
         if advocate.firm:
-            queryset = Case.objects.filter(firm=advocate.firm, assigned_advocate=advocate)
+            queryset = visible_cases(user).filter(firm=advocate.firm, assigned_advocate=advocate)
         else:
-            queryset = Case.objects.filter(solo_advocate=advocate)
+            queryset = visible_cases(user).filter(solo_advocate=advocate)
 
         # Search
         search = request.query_params.get('search', '').strip()

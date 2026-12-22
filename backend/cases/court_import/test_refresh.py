@@ -203,9 +203,15 @@ class RefreshTests(ConfirmHelpers, APITestCase):
         self.assertTrue(response.data['events'][0]['all_day'])
         self.assertTrue(response.data['events'][0]['start_datetime'].startswith('2027-02-01'))
 
-    def test_admin_and_assigned_advocate_can_refresh_their_branch_case(self):
+    def test_admin_and_advocate_require_explicit_edit_access_to_refresh_owner_case(self):
+        from documents.models_annotation_shares import PdfAnnotationShare, PdfAnnotationRecipient
+        share = PdfAnnotationShare.objects.create(case=self.case, shared_by=self.owner,
+            document_identifier=f'doc-master-{self.case.pk}', document_title='Synthetic draft',
+            file_name='synthetic.pdf', case_access_authorized=True)
         for actor in [self.admin, self.advocate]:
             self.client.force_authenticate(actor)
+            self.assertEqual(self.search(refresh_case_id=str(self.case.pk), source_mode='pasted_plain_text').status_code, 404)
+            PdfAnnotationRecipient.objects.create(share=share, user=actor, access='edit')
             self.assertEqual(self.apply(self.refresh_session()).status_code, 200)
         self.assertEqual(CalendarEvent.objects.count(), 1)
 

@@ -17,6 +17,7 @@ interface DocumentViewerProps {
   caseId?: string;
   caseTitle?: string;
   isMasterPdf?: boolean;
+  canEditBookmarks?: boolean;
   onBookmarksUpdated?: (master?: CompiledMasterDocument) => void;
 }
 
@@ -27,6 +28,7 @@ export default function DocumentViewer({
   caseId,
   caseTitle,
   isMasterPdf = false,
+  canEditBookmarks = false,
   onBookmarksUpdated
 }: DocumentViewerProps) {
   const [loadError, setLoadError] = useState(false);
@@ -355,6 +357,7 @@ export default function DocumentViewer({
                 caseId={caseId}
                 caseTitle={caseTitle}
                 isMasterPdf={isMasterPdf}
+                canEditBookmarks={canEditBookmarks}
                 showPageLabels
                 onBookmarksUpdated={onBookmarksUpdated}
               />

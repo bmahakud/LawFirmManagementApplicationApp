@@ -26,39 +26,11 @@ class CaseDocumentRequestViewSet(viewsets.ModelViewSet):
         return CaseDocumentRequestSerializer
     
     def get_queryset(self):
-        """Filter document requests based on user role"""
+        from cases.access import visible_cases, editable_cases
         user = self.request.user
-        
-        if user.user_type == 'platform_owner':
-            return CaseDocumentRequest.objects.all()
-        
-        if user.user_type == 'client':
-            # Clients see requests for their cases
-            from django.db.models import Q
-            client_profiles = user.client_profiles.all()
-            q = Q(case__client__in=client_profiles) | Q(case__client__user_account=user)
-            if getattr(user, 'email', None):
-                q |= Q(case__client__email__iexact=user.email.strip())
-            return CaseDocumentRequest.objects.filter(q).distinct()
-        
-        if user.user_type == 'advocate':
-            # Advocates see requests for cases they're assigned to
-            from cases.models import Case
-            if user.firm:
-                # Firm advocate
-                cases = Case.objects.filter(firm=user.firm, assigned_advocate=user)
-            else:
-                # Solo advocate
-                cases = Case.objects.filter(solo_advocate=user)
-            
-            return CaseDocumentRequest.objects.filter(case__in=cases)
-        
-        if user.user_type in ['admin', 'super_admin']:
-            # Admins see all requests in their firm
-            return CaseDocumentRequest.objects.filter(case__firm=user.firm)
-        
-        return CaseDocumentRequest.objects.none()
-    
+        scope = visible_cases(user) if self.request.method in permissions.SAFE_METHODS else editable_cases(user)
+        return CaseDocumentRequest.objects.filter(case_id__in=scope)
+
     def perform_create(self, serializer):
         """Create document request"""
         user = self.request.user
@@ -67,12 +39,16 @@ class CaseDocumentRequestViewSet(viewsets.ModelViewSet):
         if user.user_type not in ['advocate', 'admin', 'super_admin', 'platform_owner']:
             raise PermissionDenied("Only advocates and admins can create document requests.")
         
+        from cases.access import require_case_edit
+        require_case_edit(user, serializer.validated_data["case"])
         serializer.save(requested_by=user)
     
     def perform_update(self, serializer):
         """Update document request with permission checks"""
         user = self.request.user
         instance = self.get_object()
+        from cases.access import require_case_edit
+        require_case_edit(user, serializer.validated_data.get("case", instance.case))
         
         # Advocates can update their own requests
         if user.user_type == 'advocate':

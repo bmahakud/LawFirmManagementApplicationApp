@@ -92,6 +92,7 @@ export const API = {
     PROXY_DOWNLOAD: (url: string, filename: string) =>
       `/api/proxy-download?url=${encodeURIComponent(url)}&filename=${encodeURIComponent(filename)}`,
     GENERATE_MERGED_PDF: "/api/documents/generate-merged-pdf/",
+    FILING_PACK_MANIFEST: (caseId: string) => `/api/documents/filing-pack-manifest/?case_id=${encodeURIComponent(caseId)}`,
     FILING_PACK_ITEMS: (caseId: string) => `/api/documents/filing-pack-items/?case_id=${encodeURIComponent(caseId)}`,
     REORDER_FILING_PACK: "/api/documents/reorder-filing-pack/",
     SET_BOOKMARK_GROUP: "/api/documents/set-bookmark-group/",

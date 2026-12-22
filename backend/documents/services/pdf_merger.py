@@ -1890,8 +1890,31 @@ def _generate_merged_case_filing_pdf_locked(case_id, user=None):
         }
     )
     
+    # Capture previous file name BEFORE overwriting with the newly compiled PDF
+    previous_master_file_name = (
+        master_doc.document_file.name if master_doc.document_file else ''
+    ) or (
+        existing_master.document_file.name
+        if existing_master and existing_master.document_file
+        else ''
+    )
+
     # Save content file
     master_doc.document_file.save(filename, ContentFile(merged_bytes), save=True)
+
+    # Keep any active Master Case Filing Pack share attached to the new PDF file
+    # so existing recipients, permissions, comments, and workspace annotations
+    # stay synchronized without requiring the owner to click Share again.
+    _sync_master_pack_shares(
+        case_id=case_id,
+        doc_ident=f"doc-master-{case_id}",
+        master_title=master_title,
+        previous_file_name=previous_master_file_name,
+        new_file_name=master_doc.document_file.name,
+        actor=user,
+        page_mapping=last_mapping if (last_mapping and not all_files_replaced) else None,
+        new_manifest=manifest if not all_files_replaced else None,
+    )
 
     # Ensure no other duplicate master filing pack records remain for this case
     UserDocument.objects.filter(
@@ -1900,6 +1923,227 @@ def _generate_merged_case_filing_pdf_locked(case_id, user=None):
     ).exclude(id=master_doc.id).delete()
 
     return master_doc
+
+
+def _remap_share_pages(snapshot, annotations, page_mapping):
+    """Remap moved page numbers in a shared workspace without dropping items."""
+    import copy
+
+    def remap_int(value):
+        if isinstance(value, int) and not isinstance(value, bool):
+            mapped = page_mapping.get(str(value))
+            if isinstance(mapped, int) and not isinstance(mapped, bool) and mapped > 0:
+                return mapped
+        return value
+
+    def remap_picture_label(text, old_p, new_p):
+        if isinstance(text, str) and old_p != new_p:
+            return re.sub(rf'\[Picture Excerpt - Page {old_p}\]', f'[Picture Excerpt - Page {new_p}]', text)
+        return text
+
+    new_snapshot = copy.deepcopy(snapshot) if isinstance(snapshot, dict) else {}
+    new_annotations = copy.deepcopy(annotations) if isinstance(annotations, list) else []
+    changed = False
+
+    for key in ('anchors', 'excerpts', 'textHighlights', 'freeformHighlights', 'inkStrokes', 'sourceTextboxes', 'sourceBookmarks', 'bookmarks', 'pageEdits'):
+        items = new_snapshot.get(key)
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict) and 'pageNumber' in item:
+                    old_p = item['pageNumber']
+                    new_p = remap_int(old_p)
+                    if new_p != old_p:
+                        item['pageNumber'] = new_p
+                        if 'textQuote' in item:
+                            item['textQuote'] = remap_picture_label(item['textQuote'], old_p, new_p)
+                        if 'extractedText' in item:
+                            item['extractedText'] = remap_picture_label(item['extractedText'], old_p, new_p)
+                        changed = True
+
+    nodes = new_snapshot.get('nodes')
+    if isinstance(nodes, list):
+        for node in nodes:
+            if isinstance(node, dict) and 'sourcePageNumber' in node:
+                old_p = node['sourcePageNumber']
+                new_p = remap_int(old_p)
+                if new_p != old_p:
+                    node['sourcePageNumber'] = new_p
+                    if isinstance(node.get('title'), str):
+                        node['title'] = re.sub(rf'\bPAGE {old_p}\b', f'PAGE {new_p}', node['title'])
+                    if 'text' in node:
+                        node['text'] = remap_picture_label(node['text'], old_p, new_p)
+                    changed = True
+
+    viewer_states = new_snapshot.get('viewerStateByDocument')
+    if isinstance(viewer_states, dict):
+        for v_state in viewer_states.values():
+            if not isinstance(v_state, dict):
+                continue
+            if 'activePage' in v_state:
+                old_p = v_state['activePage']
+                new_p = remap_int(old_p)
+                if new_p != old_p:
+                    v_state['activePage'] = new_p
+                    changed = True
+            rotations = v_state.get('pageRotations')
+            if isinstance(rotations, dict):
+                new_rotations = {}
+                for p_str, rot in rotations.items():
+                    try:
+                        p_int = int(p_str)
+                        new_key = str(remap_int(p_int))
+                        if new_key != p_str:
+                            changed = True
+                        new_rotations[new_key] = rot
+                    except ValueError:
+                        new_rotations[p_str] = rot
+                v_state['pageRotations'] = new_rotations
+
+    for ann in new_annotations:
+        if isinstance(ann, dict) and 'page' in ann:
+            old_p = ann['page']
+            new_p = remap_int(old_p)
+            if new_p != old_p:
+                ann['page'] = new_p
+                changed = True
+
+    return new_snapshot, new_annotations, changed
+
+
+def _align_share_with_manifest(snapshot, annotations, new_manifest=None, fallback_mapping=None):
+    """Align a share's snapshot/annotations to new_manifest using its own stored manifest first."""
+    import copy
+
+    share_manifest = snapshot.get('currentFilingPackManifest') if isinstance(snapshot, dict) else None
+    effective_mapping = None
+    manifest_changed = False
+    if (
+        isinstance(new_manifest, list) and new_manifest
+        and isinstance(share_manifest, list) and share_manifest
+        and share_manifest != new_manifest
+        and not check_all_files_replaced(share_manifest, new_manifest)
+    ):
+        effective_mapping = compute_filing_pack_page_mapping(share_manifest, new_manifest)
+        manifest_changed = True
+    elif fallback_mapping:
+        effective_mapping = fallback_mapping
+        if isinstance(new_manifest, list) and new_manifest and share_manifest != new_manifest:
+            manifest_changed = True
+
+    if effective_mapping:
+        new_snapshot, new_annotations, remapped = _remap_share_pages(snapshot, annotations, effective_mapping)
+    else:
+        new_snapshot = copy.deepcopy(snapshot) if isinstance(snapshot, dict) else {}
+        new_annotations = copy.deepcopy(annotations) if isinstance(annotations, list) else []
+        remapped = False
+
+    if manifest_changed and isinstance(new_manifest, list) and new_manifest:
+        new_snapshot['currentFilingPackManifest'] = copy.deepcopy(new_manifest)
+
+    return new_snapshot, new_annotations, remapped, manifest_changed
+
+
+def _load_master_pack_manifest(case_id):
+    master = UserDocument.objects.filter(
+        case_id=case_id,
+        is_deleted=False,
+        document_title__icontains="Master Case Filing Pack",
+    ).order_by('-updated_at').first()
+    if not master:
+        return None, None
+    manifest = None
+    if master.verification_notes:
+        try:
+            parsed = json.loads(master.verification_notes)
+            if isinstance(parsed, dict):
+                manifest = parsed.get('manifest_json') or parsed.get('manifest')
+            elif isinstance(parsed, list):
+                manifest = parsed
+        except Exception:
+            manifest = None
+    return master, manifest if isinstance(manifest, list) else None
+
+
+def reconcile_master_pack_share(share, actor=None):
+    """Ensure a doc-master share matches the live Master Case Filing Pack file and manifest."""
+    if share.document_identifier != f"doc-master-{share.case_id}":
+        return False
+    master, master_manifest = _load_master_pack_manifest(share.case_id)
+    if not master or not master.document_file:
+        return False
+    from documents.shared_versions import baseline, record
+
+    new_file_name = master.document_file.name
+    new_snapshot, new_annotations, remapped, manifest_changed = _align_share_with_manifest(
+        share.workspace_snapshot, share.annotations, new_manifest=master_manifest
+    )
+    file_changed = share.file_name != new_file_name
+    if not (file_changed or remapped or manifest_changed):
+        return False
+
+    baseline(share)
+    update_fields = ['revision', 'updated_at']
+    if file_changed:
+        share.file_name = new_file_name
+        share.document_title = master.document_title
+        update_fields.extend(['file_name', 'document_title'])
+    if remapped or manifest_changed:
+        share.workspace_snapshot = new_snapshot
+        update_fields.append('workspace_snapshot')
+    if remapped:
+        share.annotations = new_annotations
+        update_fields.append('annotations')
+    share.revision += 1
+    share.save(update_fields=update_fields)
+    record(share, actor or share.shared_by, kind='edit')
+    return True
+
+
+def _sync_master_pack_shares(case_id, doc_ident, master_title, previous_file_name, new_file_name, actor=None, page_mapping=None, new_manifest=None):
+    if not new_file_name:
+        return
+    from django.db import transaction
+    from documents.models_annotation_shares import PdfAnnotationShare
+    from documents.shared_versions import baseline, record
+
+    with transaction.atomic():
+        base_qs = PdfAnnotationShare.objects.select_for_update().filter(
+            case_id=case_id,
+            document_identifier=doc_ident,
+        )
+        target_shares = list(base_qs.filter(file_name=previous_file_name)) if previous_file_name else []
+        if not target_shares and previous_file_name:
+            # Heal the latest authorized master-pack share if a prior recompile
+            # happened before file_name synchronization existed.
+            latest = base_qs.filter(case_access_authorized=True).order_by('-updated_at', '-created_at').first()
+            if latest:
+                target_shares = [latest]
+        if not target_shares and previous_file_name == new_file_name:
+            target_shares = list(base_qs.filter(file_name=new_file_name))
+
+        for share in target_shares:
+            new_snapshot, new_annotations, remapped, manifest_changed = _align_share_with_manifest(
+                share.workspace_snapshot, share.annotations,
+                new_manifest=new_manifest, fallback_mapping=page_mapping,
+            )
+            file_changed = share.file_name != new_file_name
+            if not (file_changed or remapped or manifest_changed):
+                continue
+            baseline(share)
+            update_fields = ['revision', 'updated_at']
+            if file_changed:
+                share.file_name = new_file_name
+                share.document_title = master_title
+                update_fields.extend(['file_name', 'document_title'])
+            if remapped or manifest_changed:
+                share.workspace_snapshot = new_snapshot
+                update_fields.append('workspace_snapshot')
+            if remapped:
+                share.annotations = new_annotations
+                update_fields.append('annotations')
+            share.revision += 1
+            share.save(update_fields=update_fields)
+            record(share, actor or share.shared_by, kind='edit')
 
 
 def trigger_auto_recompile_master_pack(case_id, user=None):

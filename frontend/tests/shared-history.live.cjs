@@ -42,8 +42,11 @@ async function main() {
       if (['http://localhost:3000', 'http://localhost:3001', 'http://127.0.0.1:3000', 'http://127.0.0.1:3001'].includes(url.origin)) return route.continue();
       return route.abort();
     });
-    const url = role === 'owner' ? `/advocate/cases/${input.case_id}?tab=Drafting&sharedDraft=${input.share_id}` : `/shared-annotations/${input.share_id}`;
+    const ownerPortal = actor.user.user_type === 'super_admin' ? 'super-admin' : actor.user.user_type === 'admin' ? 'firm-admin' : 'advocate';
+    const ownerNeedsRedirect = role === 'owner' && ownerPortal !== 'advocate';
+    const url = role === 'owner' && !ownerNeedsRedirect ? `/advocate/cases/${input.case_id}?tab=Drafting&sharedDraft=${input.share_id}` : `/shared-annotations/${input.share_id}`;
     await page.goto('http://localhost:3000' + url, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    if (ownerNeedsRedirect) await page.waitForURL(`**/${ownerPortal}/cases/${input.case_id}?tab=Drafting&sharedDraft=${input.share_id}`);
     const iframe = page.frameLocator('iframe[title="DocuMind shared draft"]');
     await iframe.locator('[data-node-id="history-note"]').waitFor({ timeout: 90000 });
     const node = iframe.locator('[data-node-id="history-note"] [data-node-editor="true"]');
@@ -63,7 +66,7 @@ async function main() {
     const editor = await setup('editor');
     const viewer = await setup('viewer');
     const commenter = await setup('commenter');
-    for (const actor of [owner, editor]) assert.equal(await actor.iframe.getByRole('button', { name: 'Version History', exact: true }).count(), 1);
+    for (const actor of [owner, editor]) await actor.iframe.getByRole('button', { name: 'Version History', exact: true }).waitFor({ timeout: 90000 });
     for (const actor of [viewer, commenter]) assert.equal(await actor.iframe.getByRole('button', { name: 'Version History', exact: true }).count(), 0);
     await owner.iframe.getByRole('button', { name: 'Version History', exact: true }).click();
     let panel = owner.iframe.getByRole('complementary', { name: 'Version history', exact: true });
@@ -196,7 +199,7 @@ async function main() {
     assert.equal(revoked.status(), 200);
     await editorPanel.getByRole('button', { name: 'Refresh history', exact: true }).click();
     await editorPanel.waitFor({ state: 'hidden' });
-    assert.equal((await editor.api('versions/' + editorRow.id + '/')).status(), 404);
+    assert.equal((await editor.api('versions/' + editorRow.id + '/')).status(), input.actors.owner.user.user_type === 'advocate' ? 403 : 404);
     assert.deepEqual(errors, []);
     process.stdout.write('PASS: viewer/commenter privacy and immediate history removal after revoked access; no runtime errors\n');
   } catch (cause) {

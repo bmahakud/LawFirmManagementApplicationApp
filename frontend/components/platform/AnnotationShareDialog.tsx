@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Check, Copy, FileText, LockKeyhole, Plus, Search, Share2, X } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, LockKeyhole, Plus, Search, Share2, X } from 'lucide-react';
 import { API } from '@/lib/api';
 import {
   accessLabel, getShareData, openSharedDraftLink, sharedReviewLink, ShareRequestError,
@@ -33,8 +33,6 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
   const [share, setShare] = useState<ShareDetail>();
   const [selected, setSelected] = useState<Record<string, Access>>({});
   const [owner, setOwner] = useState({ name: 'You', email: '' });
-  const [includeAnnotations, setIncludeAnnotations] = useState(true);
-  const [syncWorkspace, setSyncWorkspace] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
   const [scope, setScope] = useState('all');
   const [search, setSearch] = useState('');
@@ -70,7 +68,7 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
           ]);
           setShare(detail);
           setPeople(candidates);
-          setSelected(Object.fromEntries(detail.recipients?.map(person => [person.id, person.access]) ?? []));
+          setSelected(Object.fromEntries(candidates.filter(person => person.granted_access).map(person => [person.id, person.granted_access!])));
           return;
         }
 
@@ -85,7 +83,7 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
         setShare(detail);
         setPeople(candidates);
         setOlder(previous.results.filter(review => review.id !== latest?.id));
-        setSelected(Object.fromEntries(detail?.recipients?.map(person => [person.id, person.access]) ?? []));
+        setSelected(Object.fromEntries(candidates.filter(person => person.granted_access).map(person => [person.id, person.granted_access!])));
       } catch (cause) {
         if (!controller.signal.aborted) {
           setError((cause as Error).message);
@@ -107,7 +105,7 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
     && `${person.name} ${person.email} ${person.contact_email ?? ''} ${roleLabel(person.role)}`.toLowerCase().includes(query));
   const existing = share?.recipients ?? [];
   const dirty = existing.length !== Object.keys(selected).length || existing.some(person => selected[person.id] !== person.access);
-  const hasChanges = dirty || Boolean(share && syncWorkspace && source?.workspaceSnapshot);
+  const hasChanges = dirty || Boolean(share && !saved && source?.workspaceSnapshot);
 
   function setAccess(id: string, access: Access | '') {
     setSaved(false);
@@ -170,7 +168,7 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
             method: 'PUT', body: JSON.stringify({ recipients, revision: current.revision }),
           });
         }
-        if (syncWorkspace && source?.workspaceSnapshot) {
+        if (source?.workspaceSnapshot) {
           current = await getShareData<ShareDetail>(API.DOCUMENTS.ANNOTATION_SHARES.WORKSPACE(share.id), {
             method: 'PUT',
             body: JSON.stringify({
@@ -179,7 +177,6 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
               annotations: source.annotations,
             }),
           });
-          setSyncWorkspace(false);
         }
         updated = current;
       } else {
@@ -188,8 +185,8 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
             case_id: caseId,
             document_identifier: source!.documentId,
             source_digest: source!.sourceDigest,
-            annotations: includeAnnotations ? source!.annotations : [],
-            workspace_snapshot: includeAnnotations ? (source!.workspaceSnapshot ?? {}) : {},
+            annotations: source!.annotations,
+            workspace_snapshot: source!.workspaceSnapshot ?? {},
             recipients,
           }),
         });
@@ -229,7 +226,7 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
       <div className="flex max-h-[94dvh] flex-col">
         <header className="flex items-start justify-between gap-3 border-b border-gray-200 px-5 py-4">
           <div className="min-w-0">
-            <h2 id="share-draft-title" className="flex items-center gap-2 text-lg font-semibold"><Share2 className="size-4 text-advocate-brand" /> Share Draft</h2>
+            <h2 id="share-draft-title" className="flex items-center gap-2 text-lg font-semibold"><Share2 className="size-4 text-advocate-brand" /> Share Case & Drafts</h2>
             <p className="mt-1 break-words text-sm text-gray-700">{source?.title ?? share?.document_title}</p>
           </div>
           <button className={button} type="button" onClick={onClose} disabled={saving || settingUpClient} aria-label="Close sharing dialog"><X className="size-4" /></button>
@@ -290,12 +287,23 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
               </div>
               <section aria-labelledby="people-with-access">
                 <h3 id="people-with-access" className="mb-2 text-sm font-semibold">People with access</h3>
+                <p className="mb-2 text-xs text-slate-600">Permission changes apply to this case and its drafting workspaces.</p>
                 <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200 px-3">
                   <li className="flex items-center justify-between gap-2 py-2.5">
-                    <span className="min-w-0"><span className="block break-words text-sm font-semibold">{share?.shared_by ?? owner.name}{owner.name !== 'You' ? ' (you)' : ''}</span>
+                    <span className="min-w-0"><span className="block break-words text-sm font-semibold">{share?.owner_name ?? owner.name}{owner.name !== 'You' ? ' (you)' : ''}</span>
                       <span className="block break-all text-xs text-gray-700">{share?.owner_email || owner.email}</span></span>
                     <span className="shrink-0 text-xs font-medium text-gray-700">Owner</span>
                   </li>
+                  {people.filter(person => person.default_access === 'view' && !selected[person.id]).map(person => (
+                    <li key={person.id} className="flex items-center justify-between gap-2 py-2.5">
+                      <span className="min-w-0"><span className="block text-sm font-semibold">{person.name}</span><span className="text-xs text-gray-500">View access from firm hierarchy</span></span>
+                      <select className={input} aria-label={`Access for ${person.name}`} value="" onChange={event => setAccess(person.id, event.target.value as Access)}>
+                        <option value="">View (default)</option>
+                        <option value="comment">Can comment</option>
+                        <option value="edit">Can edit</option>
+                      </select>
+                    </li>
+                  ))}
                   {Object.entries(selected).map(([id, access]) => {
                     const person = lookup.get(id);
                     if (!person) return null;
@@ -309,7 +317,7 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
                         <option value="view" disabled={!eligible}>{accessLabel.view}</option>
                         <option value="comment" disabled={!eligible}>{accessLabel.comment}</option>
                         <option value="edit" disabled={!eligible}>{accessLabel.edit}</option>
-                        <option value="">Remove access</option>
+                        <option value="">{"default_access" in person && person.default_access ? "Restore default access" : "Remove access"}</option>
                       </select>
                     </li>;
                   })}
@@ -319,20 +327,6 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
                 <p className="flex items-center gap-2 text-sm font-semibold"><LockKeyhole className="size-4" aria-hidden="true" /> Restricted</p>
                 <p className="mt-1 text-xs text-gray-700">People in your firm or on this case whom you add can open only this LiquidText draft from Shared Drafts or with the link (case details stay hidden).</p>
               </section>
-              {!share && source && (
-                <label className="flex items-center gap-2 text-sm">
-                  <FileText className="size-4 text-advocate-brand" aria-hidden="true" />
-                  <input type="checkbox" className="accent-advocate-brand" checked={includeAnnotations} onChange={event => setIncludeAnnotations(event.target.checked)} />
-                  Include current LiquidText workspace &amp; annotations
-                </label>
-              )}
-              {share && source?.workspaceSnapshot && (
-                <label className="flex items-center gap-2 text-sm">
-                  <FileText className="size-4 text-advocate-brand" aria-hidden="true" />
-                  <input type="checkbox" className="accent-advocate-brand" checked={syncWorkspace} onChange={event => { setSaved(false); setSyncWorkspace(event.target.checked); }} />
-                  Update shared copy with latest LiquidText workspace
-                </label>
-              )}
               {!!older.length && (
                 <details className="text-sm">
                   <summary className="cursor-pointer font-medium">Other shared copies</summary>

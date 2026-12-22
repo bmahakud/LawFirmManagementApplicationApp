@@ -39,6 +39,12 @@ class CaseSerializer(serializers.ModelSerializer):
         return fields
 
     court_import_details = serializers.SerializerMethodField()
+    access = serializers.SerializerMethodField()
+
+    def get_access(self, obj):
+        from .access import case_access
+        request = self.context.get('request')
+        return case_access(request.user, obj) if request and request.user.is_authenticated else None
 
     def get_court_import_details(self, obj):
         if not obj.court_imported:
@@ -100,7 +106,7 @@ class CaseSerializer(serializers.ModelSerializer):
     class Meta:
         model = Case
         fields = [
-            'id', 'firm', 'branch', 'branch_name', 'solo_advocate', 'solo_advocate_name',
+            'id', 'created_by', 'creator_role', 'access', 'firm', 'branch', 'branch_name', 'solo_advocate', 'solo_advocate_name',
             'client', 'client_name', 'assigned_advocate', 'advocate_name', 'assigned_advocate_name',
             'assigned_paralegal', 'paralegal_name', 'case_title', 'case_number', 'is_registered', 'registration_number',
             'filing_stage', 'advocate_ref_no', 'unregistered_no', 'registered_case_no', 'case_no', 'case_year',

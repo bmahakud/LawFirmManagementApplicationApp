@@ -1,6 +1,7 @@
 """
 ViewSets for PDF-style court form templates
 """
+from cases.access import visible_cases, editable_cases, require_case_edit
 from rest_framework import viewsets, status, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -78,8 +79,6 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_permissions(self):
-        if self.action in ['pdf', 'docx_html', 'download_master_pdf', 'preview_filing_pack']:
-            return [permissions.AllowAny()]
         return [permissions.IsAuthenticated()]
 
     
@@ -89,29 +88,10 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
         return FilledCourtFormSerializer
     
     def get_queryset(self):
-        queryset = super().get_queryset()
         user = self.request.user
-        
-        # Filter based on user role (user_type in CustomUser model)
-        user_type = getattr(user, 'user_type', None)
-        
-        if user_type == 'client':
-            # Clients see ONLY forms that have been shared with them
-            queryset = queryset.filter(
-                client__user_account=user,
-                is_shared_with_client=True
-            )
-        elif user_type == 'advocate':
-            # Advocates see forms from their cases
-            queryset = queryset.filter(models.Q(case__assigned_advocate=user) | models.Q(case__solo_advocate=user))
-        elif user_type == 'paralegal':
-            # Paralegals see forms from their cases
-            queryset = queryset.filter(case__assigned_paralegal=user)
-        elif user_type in ['admin', 'super_admin', 'platform_owner']:
-            # Admins see all forms in their firm
-            if hasattr(user, 'firm') and user.firm:
-                queryset = queryset.filter(case__firm=user.firm)
-        
+        scope = visible_cases(user) if self.request.method in permissions.SAFE_METHODS else editable_cases(user)
+        queryset = super().get_queryset().filter(case_id__in=scope)
+
         # Filter by case
         case_id = self.request.query_params.get('case')
         if case_id:
@@ -216,12 +196,14 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
         return Response({'id': str(copy.pk)}, status=status.HTTP_201_CREATED)
 
     def perform_create(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data["case"])
         instance = serializer.save()
         if instance.case_id:
             from .services.pdf_merger import trigger_auto_recompile_master_pack
             trigger_auto_recompile_master_pack(str(instance.case_id), self.request.user)
 
     def perform_update(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data.get("case", serializer.instance.case))
         instance = serializer.save()
         if instance.case_id:
             from .services.pdf_merger import trigger_auto_recompile_master_pack
@@ -250,7 +232,7 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
             )
         
         template = get_object_or_404(CourtFormTemplate, id=template_id)
-        case = get_object_or_404(Case, id=case_id)
+        case = get_object_or_404(editable_cases(request.user), id=case_id)
         
         # Initialize filled content from template structure
         filled_content = template.content_structure.copy()
@@ -382,7 +364,7 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
             return Response({'error': 'case_id is required'}, status=status.HTTP_400_BAD_REQUEST)
             
         from cases.models import Case
-        case = get_object_or_404(Case, id=case_id)
+        case = get_object_or_404(visible_cases(request.user), id=case_id)
         
         try:
             from .utils_pdf import PDFService
@@ -410,7 +392,7 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
             return Response({'error': 'case_id is required'}, status=status.HTTP_400_BAD_REQUEST)
         
         from cases.models import Case
-        case = get_object_or_404(Case, id=case_id)
+        case = get_object_or_404(visible_cases(request.user), id=case_id)
         
         try:
             from .utils_pdf import PDFService
@@ -466,7 +448,7 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(filled_form)
         return Response(serializer.data)
     
-    @action(detail=True, methods=['get'], permission_classes=[permissions.AllowAny])
+    @action(detail=True, methods=['get'], permission_classes=[permissions.IsAuthenticated])
     def docx_html(self, request, pk=None):
         """
         Returns the official court form HTML with interactive editable inputs.
@@ -477,7 +459,7 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
             from django.views.decorators.clickjacking import xframe_options_exempt
             from .services.court_form_html_engine import render_form_html
 
-            filled_form = get_object_or_404(FilledCourtForm, id=pk)
+            filled_form = get_object_or_404(self.get_queryset(), id=pk)
             template = filled_form.template
             tpl_name = template.name if template else ''
             field_values = filled_form.field_values or {}
@@ -502,11 +484,11 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
             traceback.print_exc()
             return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    @action(detail=True, methods=['get'], permission_classes=[permissions.AllowAny])
+    @action(detail=True, methods=['get'], permission_classes=[permissions.IsAuthenticated])
     def pdf(self, request, pk=None):
         """Returns the rendered A4 PDF for this filled court form"""
         from django.shortcuts import get_object_or_404
-        filled_form = get_object_or_404(FilledCourtForm, id=pk)
+        filled_form = get_object_or_404(self.get_queryset(), id=pk)
         from .services.pdf_merger import generate_court_form_pdf
         from django.http import HttpResponse
         pdf_bytes = generate_court_form_pdf(filled_form)
@@ -627,19 +609,10 @@ class FilledTemplateViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     
     def get_queryset(self):
-        queryset = super().get_queryset()
         user = self.request.user
-        user_type = getattr(user, 'user_type', None)
-        
-        # Filter based on user role
-        if user_type == 'client':
-            queryset = queryset.filter(client__user_account=user)
-        elif user_type == 'advocate':
-            queryset = queryset.filter(case__assigned_advocate=user)
-        elif user_type in ['admin', 'super_admin']:
-            if hasattr(user, 'firm') and user.firm:
-                queryset = queryset.filter(firm=user.firm)
-        
+        scope = visible_cases(user) if self.request.method in permissions.SAFE_METHODS else editable_cases(user)
+        queryset = super().get_queryset().filter(case_id__in=scope)
+
         # Filter by case
         case_id = self.request.query_params.get('case')
         if case_id:
@@ -647,6 +620,14 @@ class FilledTemplateViewSet(viewsets.ModelViewSet):
         
         return queryset.select_related('template', 'case', 'client')
     
+    def perform_create(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data['case'])
+        serializer.save()
+
+    def perform_update(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data.get('case', serializer.instance.case))
+        serializer.save()
+
     @action(detail=True, methods=['post'])
     def share(self, request, pk=None):
         """Share template with client"""
@@ -698,12 +679,11 @@ class CaseSignatureViewSet(viewsets.ModelViewSet):
     pagination_class = None
 
     def get_permissions(self):
-        if not self.request.user.is_authenticated:
-            return [permissions.AllowAny()]
         return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        scope = visible_cases(self.request.user) if self.request.method in permissions.SAFE_METHODS else editable_cases(self.request.user)
+        queryset = super().get_queryset().filter(case_id__in=scope)
         qp = getattr(self.request, 'query_params', None)
         if qp is None:
             qp = getattr(self.request, 'GET', {})
@@ -733,7 +713,7 @@ class CaseSignatureViewSet(viewsets.ModelViewSet):
 
         from cases.models import Case
         try:
-            case_obj = Case.objects.get(id=case_id)
+            case_obj = editable_cases(request.user).get(id=case_id)
         except (Case.DoesNotExist, ValueError, Exception):
             return Response({'error': f'Case with id {case_id} not found'}, status=status.HTTP_404_NOT_FOUND)
         data['case'] = case_obj.id
@@ -803,6 +783,9 @@ class PersonalizedTemplateViewSet(viewsets.ModelViewSet):
                     models.Q(created_by=user)
                 ).distinct()
 
+        scope = visible_cases(user) if self.request.method in permissions.SAFE_METHODS else editable_cases(user)
+        queryset = self.queryset.filter(models.Q(pk__in=queryset.filter(case__isnull=True)) | models.Q(case_id__in=scope))
+
         case_id = self.request.query_params.get('case') or self.request.query_params.get('case_id')
         if case_id:
             queryset = queryset.filter(case_id=case_id)
@@ -828,6 +811,7 @@ class PersonalizedTemplateViewSet(viewsets.ModelViewSet):
         firm = serializer.validated_data.get('firm')
 
         if case:
+            require_case_edit(user, case)
             if not client and getattr(case, 'client', None):
                 client = case.client
             if not firm and getattr(case, 'firm', None):
@@ -842,6 +826,9 @@ class PersonalizedTemplateViewSet(viewsets.ModelViewSet):
         )
 
     def perform_update(self, serializer):
+        case = serializer.validated_data.get("case", serializer.instance.case)
+        if case:
+            require_case_edit(self.request.user, case)
         template = serializer.save()
         if template.is_added_to_all_docs and template.generated_document:
             try:

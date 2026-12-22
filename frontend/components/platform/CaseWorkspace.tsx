@@ -44,6 +44,7 @@ interface CaseHearing {
 }
 
 interface CaseData {
+  access?: "manage" | "edit" | "comment" | "view" | null;
   court_imported?: boolean;
   court_import_details?: CourtSourceDetails | null;
   id: string;
@@ -215,7 +216,7 @@ function CaseOverviewDetails({ caseData, compact, showRecordDetails, onUpdateDet
   caseData: CaseData;
   compact: boolean;
   showRecordDetails: boolean;
-  onUpdateDetails: () => void;
+  onUpdateDetails?: () => void;
 }) {
   const card = compact ? overviewCard : 'min-w-0 rounded-xl border border-gray-200 bg-white p-6 shadow-sm';
   const refNumber = caseData.advocate_ref_no || (caseData.court_imported ? null : caseData.case_number);
@@ -250,7 +251,7 @@ function CaseOverviewDetails({ caseData, compact, showRecordDetails, onUpdateDet
       <CardHeader
         title="Matter Summary"
         icon={Briefcase}
-        action={
+        action={onUpdateDetails && (
           <button
             type="button"
             onClick={onUpdateDetails}
@@ -259,7 +260,7 @@ function CaseOverviewDetails({ caseData, compact, showRecordDetails, onUpdateDet
             <Edit2 aria-hidden="true" className="size-4 shrink-0" />
             Update Lifecycle / Numbers
           </button>
-        }
+        )}
       />
 
       <div className="mb-4">
@@ -487,7 +488,7 @@ export function CaseWorkspace({
   const isSuperAdmin = role === 'super-admin';
   const caseDirectory = focusedWorkspace ? getCaseDirectory(searchParams) : null;
   const initialTabFromUrl = searchParams.get('tab');
-  const sharedDraftId = role === 'advocate' ? searchParams.get('sharedDraft') : null;
+  const sharedDraftId = searchParams.get('sharedDraft');
   const initialSubTabFromUrl = searchParams.get('subtab');
   const initialFormId = searchParams.get('formId');
   const newBlank = searchParams.get('newBlank') === 'true';
@@ -555,7 +556,6 @@ export function CaseWorkspace({
   const [legacyTab, setActiveTab] = useState(() => {
     if (initialTabFromUrl === 'Court Forms') return 'Documents';
     const tab = initialTabFromUrl || (caseId && typeof window !== 'undefined' ? sessionStorage.getItem(`lastCaseTab_${caseId}`) : null) || 'Overview';
-    if (role === 'client' && tab === 'Drafting') return 'Overview';
     return tab;
   });
   const [legacyDocumentSection, setDocSubTab] = useState<DocumentSection>(() => {
@@ -663,7 +663,7 @@ export function CaseWorkspace({
     const isMissingCore = !caseData.court_name || !caseData.filing_date;
     const hasSkipped = typeof window !== 'undefined' && sessionStorage.getItem(`skippedCaseSetup_${caseData.id}`) === 'true';
 
-    if (role !== 'client' && isConverted && isMissingCore && !hasSkipped) {
+    if ((caseData.access === 'manage' || caseData.access === 'edit') && isConverted && isMissingCore && !hasSkipped) {
       setShowDetailsModal(true);
     }
   }, [caseData, role]);
@@ -724,12 +724,6 @@ export function CaseWorkspace({
   };
 
   useEffect(() => {
-    if (!focusedWorkspace && role === 'client' && activeTab === 'Drafting') {
-      setActiveTab('Overview');
-    }
-  }, [focusedWorkspace, role, activeTab]);
-
-  useEffect(() => {
     if (!focusedWorkspace && role === 'client' && !['case', 'client'].includes(docSubTab)) {
       setDocSubTab('case');
     }
@@ -741,11 +735,7 @@ export function CaseWorkspace({
       setActiveTab('Documents');
       setDocSubTab(role === 'client' ? 'case' : 'court_forms');
     } else if (initialTabFromUrl) {
-      if (role === 'client' && initialTabFromUrl === 'Drafting') {
-        setActiveTab('Overview');
-      } else {
-        setActiveTab(initialTabFromUrl);
-      }
+      setActiveTab(initialTabFromUrl);
     }
     const validSubTabs = role === 'client'
       ? ['client', 'case']
@@ -821,11 +811,11 @@ export function CaseWorkspace({
     { name: 'Overview', icon: Briefcase },
     { name: 'Hearings', icon: Calendar },
     { name: 'Documents', icon: FileText },
-    ...(role !== 'client' ? [{ name: 'Drafting', icon: PenTool }] : []),
+    { name: 'Drafting', icon: PenTool },
     { name: 'Billing', icon: CreditCard },
   ];
 
-  const editCaseButton = role !== 'client' && (<div className="flex flex-wrap items-center gap-2">
+  const editCaseButton = (caseData.access === 'manage' || caseData.access === 'edit') && (<div className="flex flex-wrap items-center gap-2">
     {caseData.court_imported && caseData.cnr_number && importPortalAllowed(viewBase) && <ECourtsImportLauncher accent={accent} viewBase={viewBase} refreshTarget={{ id: caseId, cnr: caseData.cnr_number, onUpdated: () => setCourtRefreshRevision(value => value + 1) }} />}
     <button
       type="button"
@@ -973,7 +963,7 @@ export function CaseWorkspace({
       {/* Tab Content Areas */}
       <div className={compactOverview ? '@container/case-overview w-full' : 'w-full'}>
         {activeTab === 'Overview' && (
-          <><CaseOverviewDetails caseData={caseData} compact={focusedWorkspace} showRecordDetails={isSuperAdmin} onUpdateDetails={() => setShowDetailsModal(true)} />
+          <><CaseOverviewDetails caseData={caseData} compact={focusedWorkspace} showRecordDetails={isSuperAdmin} onUpdateDetails={caseData.access === 'manage' || caseData.access === 'edit' ? () => setShowDetailsModal(true) : undefined} />
             {caseData.court_import_details && <CourtImportSourceDetails source={caseData.court_import_details} />}</>
         )}
 
@@ -1226,7 +1216,8 @@ export function CaseWorkspace({
                   viewBase={viewBase.replace('/cases', '/documents')}
                   caseDirectory={caseDirectory}
                   role={role}
-                  showUpload={role !== 'client'}
+                  readOnly={caseData.access !== "manage" && caseData.access !== "edit"}
+                  showUpload={caseData.access === 'manage' || caseData.access === 'edit'}
                   section="all"
                 />
               </div>
@@ -1246,7 +1237,8 @@ export function CaseWorkspace({
                   viewBase={viewBase.replace('/cases', '/documents')}
                   caseDirectory={caseDirectory}
                   role={role}
-                  showUpload={true}
+                  readOnly={caseData.access !== "manage" && caseData.access !== "edit"}
+                  showUpload={caseData.access === "manage" || caseData.access === "edit"}
                   section="other"
                 />
               </div>
@@ -1256,7 +1248,7 @@ export function CaseWorkspace({
                   key={focusedWorkspace ? caseId : activeFormId ? `form-${activeFormId}` : 'court-forms-list'}
                   caseId={caseId}
                   clientId={caseData.client || caseData.client_id}
-                  role={role}
+                  role={caseData.access === "manage" || caseData.access === "edit" ? role : "viewer"}
                   accent={accent}
                   initialFormId={activeFormId}
                   newBlank={activeFormId ? false : newBlank}
@@ -1268,7 +1260,7 @@ export function CaseWorkspace({
                   caseId={caseId}
                   clientId={caseData.client || caseData.client_id}
                   caseData={caseData}
-                  role={role}
+                  role={caseData.access === "manage" || caseData.access === "edit" ? role : "viewer"}
                   accent={accent}
                 />
               </div>
@@ -1277,7 +1269,7 @@ export function CaseWorkspace({
                 <DocumentVerificationSystem
                   caseId={caseId}
                   clientId={caseData.client || caseData.client_id}
-                  role={role}
+                  role={caseData.access === "manage" || caseData.access === "edit" ? role : "viewer"}
                   accent={accent}
                   viewBase={viewBase.replace('/cases', '/documents')}
                 />
@@ -1286,7 +1278,7 @@ export function CaseWorkspace({
           </div>
         )}
 
-        {role !== 'client' && (activeTab === 'Drafting' || (focusedWorkspace && openedDrafting)) && (
+        {(activeTab === 'Drafting' || (focusedWorkspace && openedDrafting)) && (
           <div hidden={activeTab !== 'Drafting'} className="workspace-stack">
             {isSuperAdmin && caseData.drafts?.length > 0 && (
               <details className="workspace-panel">
@@ -1309,7 +1301,8 @@ export function CaseWorkspace({
                 <DocuMindIntegration
                   caseId={caseId}
                   fillWorkspace={focusedWorkspace}
-                  openSharedInCase={focusedWorkspace && role === 'advocate'}
+                  openSharedInCase={true}
+                  caseAccess={caseData.access}
                 />
               )}
             </div>

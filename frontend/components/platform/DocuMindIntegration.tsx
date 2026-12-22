@@ -23,13 +23,13 @@ import { resolveDocuMindUrl } from '@/lib/documind-url';
 import AnnotationShareDialog from './AnnotationShareDialog';
 import SharedDraftFrame from './SharedDraftFrame';
 
-const draftingPanel = 'w-full relative isolate overflow-hidden rounded-2xl border border-[#3b0e31]/80 shadow-2xl bg-[#130310] flex flex-col transition-all';
+const draftingPanel = 'w-full relative isolate overflow-hidden rounded-2xl border border-advocate-sidebar-line shadow-2xl bg-advocate-sidebar flex flex-col transition-all';
 const caseDraftingHeight = 'max(26rem, calc(100dvh - 6rem))';
 
 function DraftingHeader({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3b0e31]/80 bg-[#1c0517]/95 px-5 py-3 shadow-md backdrop-blur-xl z-[60] super-admin-case:border-advocate-sidebar-line super-admin-case:bg-advocate-sidebar">
-      <span className="text-xs font-semibold uppercase tracking-wide text-pink-200/90 super-admin-case:text-advocate-sidebar-text">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-advocate-sidebar-line bg-advocate-sidebar px-5 py-3 shadow-md backdrop-blur-xl z-[60]">
+      <span className="text-xs font-semibold uppercase tracking-wide text-advocate-sidebar-text">
         Document &amp; Drafting Workspace
       </span>
       {children}
@@ -99,6 +99,7 @@ interface DocuMindIntegrationProps {
   initialDraftUrl?: string | null;
   fillWorkspace?: boolean;
   openSharedInCase?: boolean;
+  caseAccess?: "manage" | "edit" | "comment" | "view" | null;
 }
 
 type CaseShareSyncResponse =
@@ -106,11 +107,34 @@ type CaseShareSyncResponse =
   | { changed: true; detail: ShareDetail; comments: { id: string }[] };
 
 export function DocuMindIntegration({
-  caseId, initialDraftUrl, fillWorkspace = false, openSharedInCase = false,
+  caseId, initialDraftUrl, fillWorkspace = false, openSharedInCase = false, caseAccess: suppliedAccess,
 }: DocuMindIntegrationProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const canShareAnnotations = pathname.startsWith('/advocate/');
+  const [resolvedAccess, setResolvedAccess] = useState<{ caseId: string; access: DocuMindIntegrationProps['caseAccess'] }>();
+  useEffect(() => {
+    if (!caseId) return;
+    const controller = new AbortController();
+    const refreshAccess = async () => {
+      try {
+        const response = await customFetch(API.CASES.DETAIL(caseId), { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if (response.ok) {
+          const data = await response.json();
+          setResolvedAccess({ caseId, access: data.access ?? null });
+        } else if ([401, 403, 404].includes(response.status)) {
+          setResolvedAccess({ caseId, access: null });
+        }
+      } catch { /* A transient failure leaves the last confirmed access in place. */ }
+    };
+    void refreshAccess();
+    const timer = window.setInterval(refreshAccess, 12000);
+    window.addEventListener('focus', refreshAccess);
+    return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener('focus', refreshAccess); };
+  }, [caseId, suppliedAccess]);
+  const caseAccess = resolvedAccess?.caseId === caseId ? resolvedAccess.access : suppliedAccess;
+  const canShareAnnotations = caseAccess === 'manage';
+  const canEditCaseDraft = canShareAnnotations || caseAccess === 'edit';
   const [shareSource, setShareSource] = useState<ShareSource>();
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -130,7 +154,7 @@ export function DocuMindIntegration({
   const docuMindOrigin = getOrigin(DOCU_MIND_URL);
   const lawfirmOrigin = typeof window !== 'undefined' ? window.location.origin : getOrigin(LAWFIRM_APP_URL);
   const iframeSrc = `${DOCU_MIND_URL}?caseId=${encodeURIComponent(caseId)}${lawfirmOrigin ? `&parentOrigin=${encodeURIComponent(lawfirmOrigin)}` : ''
-    }${canShareAnnotations ? '&shareAnnotations=1' : ''}`;
+    }${canShareAnnotations ? '&shareAnnotations=1' : ''}${canEditCaseDraft ? '' : '&readOnly=1'}`;
 
   const toggleFullscreen = useCallback(() => {
     setIsFullscreen((prev) => {
@@ -182,7 +206,7 @@ export function DocuMindIntegration({
 
   const startCaseShareSync = useCallback(async (documentId: string, initialDetail?: ShareDetail) => {
     stopCaseShareSync();
-    if (!caseId || !documentId || !docuMindOrigin) return;
+    if (!caseId || !documentId || !docuMindOrigin || !caseAccess) return;
 
     const controller = new AbortController();
     const { signal } = controller;
@@ -339,11 +363,12 @@ export function DocuMindIntegration({
           cleanup();
           return;
         }
-        if (openSharedInCase && first.access === 'manage' && first.case_id === caseId) {
+        if (openSharedInCase && first.case_id === caseId) {
           const currentUrl = new URL(window.location.href);
           if (currentUrl.pathname === pathname && getCaseWorkspaceSection(currentUrl.searchParams) === 'Drafting') {
             cleanup();
-            router.replace(withCaseDirectory(openSharedDraftLink(first), getCaseDirectory(currentUrl.searchParams)), { scroll: false });
+            const target = first.access === 'manage' ? openSharedDraftLink(first) : `${pathname}?tab=Drafting&sharedDraft=${encodeURIComponent(first.id)}`;
+            router.replace(withCaseDirectory(target, getCaseDirectory(currentUrl.searchParams)), { scroll: false });
             return;
           }
         }
@@ -392,7 +417,7 @@ export function DocuMindIntegration({
       }
       cleanup();
     }
-  }, [caseId, docuMindOrigin, openSharedInCase, pathname, postToIframe, router, stopCaseShareSync]);
+  }, [caseAccess, caseId, docuMindOrigin, openSharedInCase, pathname, postToIframe, router, stopCaseShareSync]);
 
   useEffect(() => {
     return () => stopCaseShareSync();
@@ -634,6 +659,23 @@ export function DocuMindIntegration({
     const handleMessage = async (event: MessageEvent) => {
       if (event.source !== iframeRef.current?.contentWindow || event.origin !== docuMindOrigin) return;
       const { type, format, blob, filename } = event.data || {};
+
+      const writeMessages = ['DOCU_MIND_SAVE_VERSION', 'DOCU_MIND_RESTORE_VERSION', 'DOCU_MIND_DELETE_VERSION',
+        'DOCU_MIND_NAME_VERSION', 'DOCU_MIND_UPLOAD_EXCERPT_IMAGE', 'DOCU_MIND_RESTORE_CASE_DOCUMENT',
+        'DOCU_MIND_PERMANENT_DELETE_CASE_DOCUMENT', 'DOCU_MIND_EXPORT', 'DOCU_MIND_CASE_SHARE_PUSH'];
+      if (!canEditCaseDraft && writeMessages.includes(type)) return;
+
+      if (type === 'DOCU_MIND_GET_FILING_MANIFEST') {
+        const requestId = event.data?.requestId;
+        if (typeof requestId !== 'string' || event.data?.caseId !== caseId) return;
+        try {
+          const result = await customFetch(API.DOCUMENTS.FILING_PACK_MANIFEST(caseId));
+          postToIframe({ type: 'DOCU_MIND_FILING_MANIFEST_RESULT', requestId, ok: result.ok, data: result.ok ? await result.json() : null });
+        } catch {
+          postToIframe({ type: 'DOCU_MIND_FILING_MANIFEST_RESULT', requestId, ok: false });
+        }
+        return;
+      }
 
       if (type === 'DOCU_MIND_CASE_ACTIVE_DOCUMENT') {
         const docId = typeof event.data?.documentId === 'string' ? event.data.documentId : '';
@@ -1036,7 +1078,11 @@ export function DocuMindIntegration({
           } else if (typeof window !== 'undefined' && window.location.protocol === 'https:' && fetchUrl.startsWith('http:')) {
             fetchUrl = fetchUrl.replace(/^http:/, 'https:');
           }
-          const resp = await fetch(fetchUrl);
+          const fileOrigin = new URL(fetchUrl, window.location.origin);
+          const backendOrigin = new URL(process.env.NEXT_PUBLIC_API_BASE_URL || window.location.origin, window.location.origin).origin;
+          const resp = fileOrigin.origin === backendOrigin && fileOrigin.pathname.startsWith('/api/')
+            ? await customFetch(fileOrigin.pathname + fileOrigin.search)
+            : await fetch(fetchUrl);
           if (resp.ok) {
             const blob = await resp.blob();
             iframeRef.current?.contentWindow?.postMessage({
@@ -1067,7 +1113,7 @@ export function DocuMindIntegration({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [caseId, toggleFullscreen, fetchCaseFiles, canShareAnnotations, docuMindOrigin, startCaseShareSync, stopCaseShareSync, postToIframe]);
+  }, [caseId, toggleFullscreen, fetchCaseFiles, canShareAnnotations, canEditCaseDraft, docuMindOrigin, startCaseShareSync, stopCaseShareSync, postToIframe]);
 
 
 
@@ -1076,12 +1122,12 @@ export function DocuMindIntegration({
       ref={containerRef}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-[99999] w-screen h-screen bg-[#130310] overflow-hidden shadow-2xl flex flex-col'
+          ? 'fixed inset-0 z-[99999] w-screen h-screen bg-advocate-sidebar overflow-hidden shadow-2xl flex flex-col'
           : draftingPanel
       }
       style={isFullscreen ? { height: '100vh', width: '100vw' } : { height: fillWorkspace ? caseDraftingHeight : '880px' }}
     >
-      {shareSource && (
+      {shareSource && canShareAnnotations && (
         <AnnotationShareDialog
           caseId={caseId}
           source={shareSource}
@@ -1101,7 +1147,7 @@ export function DocuMindIntegration({
           <button
             type="button"
             onClick={fetchCaseFiles}
-            className="p-2 rounded-xl bg-[#2d0b25]/80 hover:bg-[#3d0e32] text-pink-200 border border-[#5c134d]/60 transition-colors super-admin-case:border-advocate-sidebar-line super-admin-case:bg-advocate-sidebar-card super-admin-case:text-advocate-sidebar-muted super-admin-case:hover:bg-advocate-sidebar-active"
+            className="p-2 rounded-xl bg-advocate-sidebar-card hover:bg-advocate-sidebar-active text-advocate-sidebar-muted border border-advocate-sidebar-line transition-colors"
             title="Refresh case file list"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -1110,10 +1156,10 @@ export function DocuMindIntegration({
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2d0b25]/80 hover:bg-[#3d0e32] text-[#fdf2f9] text-xs font-semibold border border-[#5c134d]/80 transition-all active:scale-[0.98] super-admin-case:border-advocate-sidebar-line super-admin-case:bg-advocate-sidebar-card super-admin-case:text-advocate-sidebar-text super-admin-case:hover:bg-advocate-sidebar-active"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-advocate-sidebar-card hover:bg-advocate-sidebar-active text-advocate-sidebar-text text-xs font-semibold border border-advocate-sidebar-line transition-all active:scale-[0.98]"
             title={isFullscreen ? 'Exit Full Screen (Esc)' : 'Expand Editor to Full Screen'}
           >
-            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-pink-300 super-admin-case:text-advocate-sidebar-muted" /> : <Maximize2 className="w-3.5 h-3.5 text-pink-300 super-admin-case:text-advocate-sidebar-muted" />}
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-advocate-sidebar-muted" /> : <Maximize2 className="w-3.5 h-3.5 text-advocate-sidebar-muted" />}
             <span>{isFullscreen ? 'Exit Full Screen' : 'Full Screen'}</span>
           </button>
         </div>
@@ -1146,15 +1192,15 @@ export function DocuMindIntegration({
       )}
 
       {/* Main DocuMind Editor Iframe */}
-      <iframe
-        key={caseId}
+      {caseAccess ? <iframe
+        key={`${caseId}-${caseAccess}`}
         ref={iframeRef}
         onLoad={handleIframeLoad}
         src={iframeSrc}
         className="w-full flex-1 border-0 bg-white"
         title="Docu Mind Editor"
         sandbox="allow-scripts allow-same-origin allow-downloads allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals"
-      />
+      /> : <div className="flex flex-1 items-center justify-center bg-white p-6 text-sm text-slate-600">{caseAccess === null ? "You no longer have access to this drafting workspace." : "Checking drafting permissions…"}</div>}
     </div>
   );
 }

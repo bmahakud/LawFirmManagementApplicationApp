@@ -21,7 +21,8 @@ class RectangleSerializer(PointSerializer):
 
 
 class AnnotationSerializer(serializers.Serializer):
-    id = serializers.CharField(max_length=200)
+    # IDs embed document anchors and text quotes and are stored intact in JSON.
+    id = serializers.CharField(trim_whitespace=False)
     kind = serializers.ChoiceField(choices=("highlight", "note", "drawing"))
     page = serializers.IntegerField(min_value=1, max_value=100000)
     text = serializers.CharField(max_length=12000, allow_blank=True, default="")

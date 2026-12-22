@@ -29,6 +29,8 @@ export type SharePerson = {
   email: string;
   contact_email?: string;
   needs_account?: boolean;
+  granted_access?: Access | null;
+  default_access?: Access | null;
   role: string;
   is_case_person: boolean;
   is_firm_member: boolean;
@@ -46,6 +48,7 @@ export type ShareRecipientSummary = {
 export type ShareSummary = {
   id: string;
   case_id?: string;
+  owner_role?: string;
   case_title?: string;
   document_identifier?: string;
   document_title: string;
@@ -63,6 +66,7 @@ export type ShareDetail = ShareSummary & {
   workspace_snapshot?: Record<string, any>;
   revision: number;
   owner_email?: string;
+  owner_name?: string;
   recipients?: (SharePerson & { access: Access })[];
 };
 
@@ -81,10 +85,11 @@ export const annotationSharesUrl = API.DOCUMENTS.ANNOTATION_SHARES.LIST;
 export const draftNotificationsChanged = 'documind:notifications-changed';
 export const sharedReviewLink = (id: string) => `/shared-annotations/${encodeURIComponent(id)}`;
 
-export function openSharedDraftLink(review: Pick<ShareSummary, 'id' | 'access' | 'case_id'>) {
+export function openSharedDraftLink(review: Pick<ShareSummary, 'id' | 'access' | 'case_id' | 'owner_role'>) {
   if (review.access === 'manage' && review.case_id) {
     const query = new URLSearchParams({ tab: 'Drafting', sharedDraft: review.id });
-    return `/advocate/cases/${encodeURIComponent(review.case_id)}?${query}`;
+    const portal = review.owner_role === 'super_admin' ? 'super-admin' : review.owner_role === 'admin' ? 'firm-admin' : 'advocate';
+    return `/${portal}/cases/${encodeURIComponent(review.case_id)}?${query}`;
   }
   return sharedReviewLink(review.id);
 }
@@ -102,7 +107,10 @@ export async function shareRequest(url: string = API.DOCUMENTS.ANNOTATION_SHARES
   const response = await customFetch(endpoint, { ...init, cache: 'no-store' });
   if (response.ok) return response;
   const error = await response.json().catch(() => ({}));
-  const message = [error.detail, error.recipients, error.workspace_node_id, error.non_field_errors]
+  const annotationMessage = Array.isArray(error.annotations) && error.annotations.some(
+    (item: unknown) => item && typeof item === 'object' && Object.keys(item).length > 0
+  ) ? 'Some workspace annotations could not be shared. Refresh the draft and try again.' : undefined;
+  const message = [error.detail, error.recipients, error.workspace_node_id, error.non_field_errors, annotationMessage]
     .flat().find(value => typeof value === 'string' && value !== 'Not found.');
   throw new ShareRequestError(response.status, message || (
     response.status === 404 ? 'This review is unavailable or your access has changed.' : 'Could not complete the request. Try again.'

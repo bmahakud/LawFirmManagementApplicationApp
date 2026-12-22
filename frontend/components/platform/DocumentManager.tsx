@@ -51,6 +51,7 @@ type DocumentManagerProps = {
   clientId?: string;
   caseId?: string;
   showUpload?: boolean;
+  readOnly?: boolean;
   viewBase?: string;
   caseDirectory?: CaseDirectory | null;
   userDocuments?: Document[]; // Optional: pass documents from parent (e.g., from profile API)
@@ -77,7 +78,7 @@ const formatDateTime = (dateStr?: string | null) => {
   }
 };
 
-export default function DocumentManager({ accent, userId, clientId, caseId, showUpload = true, viewBase, caseDirectory = null, userDocuments, role, onDocumentVerified, section = 'all' }: DocumentManagerProps) {
+export default function DocumentManager({ accent, userId, clientId, caseId, showUpload = true, readOnly = false, viewBase, caseDirectory = null, userDocuments, role, onDocumentVerified, section = 'all' }: DocumentManagerProps) {
   const [documents, setDocuments] = useState<Document[]>(userDocuments || []);
   const [loading, setLoading] = useState(!userDocuments);
   const [uploading, setUploading] = useState(false);
@@ -177,8 +178,8 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
     localStorage.setItem('docTablePageSize', newSize.toString());
   };
 
-  const isAdvocateRole = role === 'advocate' || role === 'super-admin' || role === 'firm-admin';
-  const isClientRole = role === 'client' || (typeof window !== 'undefined' && window.location.pathname.startsWith('/client'));
+  const isAdvocateRole = !readOnly && (role === 'advocate' || role === 'super-admin' || role === 'firm-admin');
+  const isClientRole = readOnly || role === 'client' || (typeof window !== 'undefined' && window.location.pathname.startsWith('/client'));
 
   const [uploadData, setUploadData] = useState({
     document_type: 'other',
@@ -347,6 +348,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
   };
 
   const handleSaveAnnexure = async (doc: Document, newAnnexureVal: string) => {
+    if (isClientRole) return;
     const trimmed = newAnnexureVal.trim();
     const cleanedAnnexure = trimmed;
 
@@ -401,6 +403,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
   };
 
   const handleDeleteDocument = async (documentId: string, isCourtForm?: boolean) => {
+    if (isClientRole) return;
     if (isCourtForm) {
       if (!confirm('Are you sure you want to delete this filled court form?')) return;
       setDeleting(documentId);
@@ -450,6 +453,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
   };
 
   const handleMoveToOther = async (documentId: string, isCourtForm: boolean) => {
+    if (isClientRole) return;
     if (!confirm('Are you sure you want to move this document to Supporting Files?')) return;
     setMoving(documentId);
     try {
@@ -475,6 +479,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
   };
 
   const handleCopyToOther = async (documentId: string, isCourtForm: boolean) => {
+    if (isClientRole) return;
     if (!confirm('Are you sure you want to copy this document to Supporting Files?')) return;
     setMoving(documentId);
     try {
@@ -497,6 +502,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
   };
 
   const handleMoveToAll = async (documentId: string, isCourtForm: boolean) => {
+    if (isClientRole) return;
     if (!confirm('Are you sure you want to move this document back to Case Filing Pack?')) return;
     setMoving(documentId);
     try {
@@ -522,6 +528,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
   };
 
   const handleVerifyDocument = async (documentId: string, action: 'verify' | 'reject') => {
+    if (isClientRole) return;
     setVerifying(documentId);
     try {
       const status = action === 'verify' ? 'verified' : 'rejected';
@@ -547,6 +554,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isClientRole) return;
     if (!uploadData.document_file) {
       setError('Please select a file to upload');
       return;
@@ -690,7 +698,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
         </div>
       )}
 
-      {showUploadForm && (
+      {!isClientRole && showUploadForm && (
         <form onSubmit={handleUpload} className="space-y-4 workspace-panel">
           <div className="grid gap-4 md:grid-cols-2">
             <div>
@@ -1216,7 +1224,7 @@ export default function DocumentManager({ accent, userId, clientId, caseId, show
                                 </>
                               )}
 
-                              {section === 'other' && !doc.is_copied && !doc.is_in_all_documents && (
+                              {!isClientRole && section === 'other' && !doc.is_copied && !doc.is_in_all_documents && (
                                 <button
                                   type="button"
                                   onClick={() => handleMoveToAll(doc.id, isCourtForm)}

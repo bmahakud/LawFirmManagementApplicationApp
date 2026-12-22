@@ -32,6 +32,11 @@ class CalendarEventViewSet(viewsets.ModelViewSet):
         return CalendarEventSerializer
 
     def get_queryset(self):
+        from cases.access import visible_cases, editable_cases
+        scope = visible_cases(self.request.user) if self.request.method in ('GET', 'HEAD', 'OPTIONS') else editable_cases(self.request.user)
+        return self._event_queryset().filter(Q(case__isnull=True) | Q(case_id__in=scope))
+
+    def _event_queryset(self):
         user = self.request.user
 
         # Platform Owner sees all events with optional filters
@@ -70,7 +75,10 @@ class CalendarEventViewSet(viewsets.ModelViewSet):
         return CalendarEvent.objects.none()
 
     def perform_create(self, serializer):
+        from cases.access import require_case_edit
         user = self.request.user
+        if serializer.validated_data.get("case"):
+            require_case_edit(user, serializer.validated_data["case"])
 
         # Clients cannot create events
         if user.user_type == 'client':
@@ -86,6 +94,13 @@ class CalendarEventViewSet(viewsets.ModelViewSet):
         firm = user.firm
         # Solo advocates (no firm) are allowed — firm will be null on the event
         serializer.save(created_by=user, firm=firm)
+
+    def perform_update(self, serializer):
+        from cases.access import require_case_edit
+        case = serializer.validated_data.get("case", serializer.instance.case)
+        if case:
+            require_case_edit(self.request.user, case)
+        serializer.save()
 
     # ------------------------------------------------------------------ #
     #  Platform-owner-only actions                                         #

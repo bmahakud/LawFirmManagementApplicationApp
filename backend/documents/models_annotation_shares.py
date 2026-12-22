@@ -14,6 +14,7 @@ class PdfAnnotationShare(models.Model):
     document_title = models.CharField(max_length=255)
     file_name = models.CharField(max_length=1024)
     shared_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    case_access_authorized = models.BooleanField(default=False, editable=False)
     annotations = models.JSONField(default=list)
     workspace_snapshot = models.JSONField(default=dict, blank=True)
     revision = models.PositiveIntegerField(default=1)

@@ -68,6 +68,8 @@ class Case(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     firm = models.ForeignKey('firms.Firm', on_delete=models.CASCADE, null=True, blank=True, related_name='cases')
     branch = models.ForeignKey('firms.Branch', on_delete=models.SET_NULL, null=True, blank=True, related_name='cases')
+    created_by = models.ForeignKey('accounts.CustomUser', on_delete=models.SET_NULL, null=True, blank=True, editable=False, related_name='created_cases')
+    creator_role = models.CharField(max_length=20, blank=True, default='', editable=False)
     # For solo advocates not under any law firm
     solo_advocate = models.ForeignKey(
         'accounts.CustomUser',

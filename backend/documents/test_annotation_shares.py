@@ -94,12 +94,12 @@ class PdfAnnotationShareTests(APITestCase):
         self.assertEqual(result.data["access"], "view")
         self.assertNotIn("recipients", result.data)
         self.assertNotIn("case_title", result.data)
-        self.assertNotIn("case_id", result.data)
+        self.assertEqual(result.data["case_id"], str(self.case.pk))
         self.assertIn("shared_at", result.data)
         self.assertNotIn("workspace_notes", result.data["annotations"][0])
         received_list = self.client.get(reverse("annotation-share-list"), {"direction": "received"}).data["results"]
         self.assertNotIn("case_title", received_list[0])
-        self.assertNotIn("case_id", received_list[0])
+        self.assertEqual(received_list[0]["case_id"], str(self.case.pk))
         self.assertIn("shared_at", received_list[0])
         self.assertEqual(result.data["workspace_snapshot"]["nodes"][0]["text"], "Key clause")
         self.assertEqual(self.client.put(changes, {"revision": revision, "annotations": []}, format="json").status_code, 403)
@@ -160,6 +160,254 @@ class PdfAnnotationShareTests(APITestCase):
         self.assertEqual(PdfAnnotationShare.objects.count(), 0)
         self.client.force_authenticate(self.unassigned)
         self.assertEqual(self.create_share([(self.colleague, "view")]).status_code, 404)
+
+    def test_super_admin_can_share_own_firm_master_pdf_only(self):
+        self.case.created_by = self.super_admin
+        self.case.creator_role = 'super_admin'
+        self.case.save(update_fields=['created_by', 'creator_role'])
+        self.document.document_title = 'Master Case Filing Pack'
+        self.document.save(update_fields=['document_title'])
+        selection = {**self.selection, 'document_identifier': f'doc-master-{self.case.pk}'}
+        listing = reverse('annotation-share-list')
+        candidates = reverse('annotation-share-candidates')
+        self.client.force_authenticate(self.super_admin)
+        current = self.client.get(listing, {**selection, 'current': 1})
+        self.assertEqual(current.status_code, 200)
+        self.assertEqual(current.data['count'], 0)
+        self.assertEqual(self.client.get(candidates, selection).status_code, 200)
+        response = self.create_share([(self.advocate, 'edit')], **selection)
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['owner_role'], 'super_admin')
+        detail = reverse('annotation-share-detail', args=[response.data['id']])
+        self.assertEqual(self.client.get(listing, {**selection, 'current': 1}).data['count'], 1)
+        self.assertEqual(self.client.get(detail).data['access'], 'manage')
+        self.client.force_authenticate(self.firm_admin)
+        self.assertEqual(self.client.get(listing, {**selection, 'current': 1}).status_code, 404)
+        self.client.force_authenticate(self.advocate)
+        self.assertEqual(self.client.get(detail).data['access'], 'edit')
+        self.assertNotIn('owner_role', self.client.get(detail).data)
+        other = get_user_model().objects.create_user(username='other-owner', user_type='super_admin', firm=self.outsider.firm, phone_number='+919000000020')
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.get(candidates, selection).status_code, 404)
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.assertEqual(self.create_share([(self.outsider, 'edit')], **selection).status_code, 404)
+        UserFirmRole.objects.filter(user=self.super_admin, firm=self.case.firm).update(is_active=False)
+        self.client.force_authenticate(self.super_admin)
+        self.assertEqual(self.client.get(detail).status_code, 404)
+
+    def test_sharing_preserves_long_anchor_ids_in_annotations_and_history(self):
+        anchor_id = 'anchor-doc-master-' + 'synthetic-record-' * 35
+        self.annotation['id'] = anchor_id
+        self.workspace_snapshot['anchors'][0]['id'] = anchor_id
+        result = self.create_share([(self.super_admin, 'edit')])
+        self.assertEqual(result.status_code, 201, result.data)
+        share_id = result.data['id']
+        self.assertEqual(result.data['annotations'][0]['id'], anchor_id)
+        share = PdfAnnotationShare.objects.get(pk=share_id)
+        self.assertEqual(share.annotations[0]['id'], anchor_id)
+        response = self.client.put(
+            reverse('annotation-share-workspace', args=[share_id]),
+            {'revision': share.revision, 'workspace_snapshot': self.workspace_snapshot,
+             'annotations': [self.annotation]}, format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['annotations'][0]['id'], anchor_id)
+
+    def test_master_pack_recompile_keeps_share_and_remaps_pages(self):
+        from .services.pdf_merger import _sync_master_pack_shares
+        self.document.document_title = f'Master Case Filing Pack ({self.case.case_title})'
+        self.document.save(update_fields=['document_title'])
+        self.workspace_snapshot['nodes'][0]['sourcePageNumber'] = 1
+        selection = {**self.selection, 'document_identifier': f'doc-master-{self.case.pk}'}
+        self.client.force_authenticate(self.advocate)
+        created = self.create_share([(self.super_admin, 'comment')], **selection)
+        self.assertEqual(created.status_code, 201, created.data)
+        share_id = created.data['id']
+        old_file_name = self.document.document_file.name
+        new_bytes = b'%PDF-1.4 recompiled master pack'
+        self.document.document_file.save('master-pack-recompiled.pdf', ContentFile(new_bytes), save=True)
+        new_file_name = self.document.document_file.name
+        self.assertNotEqual(old_file_name, new_file_name)
+
+        _sync_master_pack_shares(
+            case_id=self.case.pk,
+            doc_ident=selection['document_identifier'],
+            master_title=self.document.document_title,
+            previous_file_name=old_file_name,
+            new_file_name=new_file_name,
+            actor=self.advocate,
+            page_mapping={'1': 3},
+        )
+
+        listing = reverse('annotation-share-list')
+        # Owner still finds the exact same share on current=1
+        owner_list = self.client.get(listing, {**selection, 'current': 1})
+        self.assertEqual(owner_list.status_code, 200)
+        self.assertEqual(owner_list.data['count'], 1)
+        self.assertEqual(owner_list.data['results'][0]['id'], share_id)
+
+        # Super Admin still has comment access and sees remapped annotations & new PDF
+        self.client.force_authenticate(self.super_admin)
+        admin_list = self.client.get(listing, {**selection, 'current': 1})
+        self.assertEqual(admin_list.status_code, 200)
+        self.assertEqual(admin_list.data['count'], 1)
+        self.assertEqual(admin_list.data['results'][0]['id'], share_id)
+        self.assertEqual(admin_list.data['results'][0]['access'], 'comment')
+
+        detail = self.client.get(reverse('annotation-share-detail', args=[share_id]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data['access'], 'comment')
+        self.assertEqual(detail.data['annotations'][0]['page'], 3)
+        self.assertEqual(detail.data['workspace_snapshot']['anchors'][0]['pageNumber'], 3)
+        self.assertEqual(detail.data['workspace_snapshot']['nodes'][0]['sourcePageNumber'], 3)
+
+        pdf_resp = self.client.get(reverse('annotation-share-pdf', args=[share_id]))
+        self.assertEqual(pdf_resp.status_code, 200)
+        self.assertEqual(b''.join(pdf_resp.streaming_content), new_bytes)
+
+        # Latest shared version records the new file_name
+        share = PdfAnnotationShare.objects.get(pk=share_id)
+        self.assertEqual(share.versions.first().source_file_name, new_file_name)
+
+        # Verify fallback healing when a share drifted on an earlier recompile
+        newer_bytes = b'%PDF-1.4 recompiled again'
+        self.document.document_file.save('master-pack-recompiled-2.pdf', ContentFile(newer_bytes), save=True)
+        _sync_master_pack_shares(
+            case_id=self.case.pk,
+            doc_ident=selection['document_identifier'],
+            master_title=self.document.document_title,
+            previous_file_name='stale/nonexistent/old-pack.pdf',
+            new_file_name=self.document.document_file.name,
+            actor=self.advocate,
+        )
+        healed = PdfAnnotationShare.objects.get(pk=share_id)
+        self.assertEqual(healed.file_name, self.document.document_file.name)
+
+        # Verify manifest-based remapping even when fallback page_mapping is stale/identity
+        old_manifest = [
+            {'id': 'doc-a', 'title': 'Annexure A', 'start_page': 2, 'end_page': 4, 'page_count': 3},
+            {'id': 'doc-b', 'title': 'Petition', 'start_page': 5, 'end_page': 7, 'page_count': 3},
+        ]
+        new_manifest = [
+            {'id': 'doc-b', 'title': 'Petition', 'start_page': 2, 'end_page': 4, 'page_count': 3},
+            {'id': 'doc-a', 'title': 'Annexure A', 'start_page': 5, 'end_page': 7, 'page_count': 3},
+        ]
+        healed.workspace_snapshot['currentFilingPackManifest'] = old_manifest
+        healed.workspace_snapshot['anchors'][0]['pageNumber'] = 2
+        healed.workspace_snapshot['nodes'][0]['sourcePageNumber'] = 2
+        healed.workspace_snapshot['nodes'][0]['title'] = 'PAGE 2'
+        healed.annotations[0]['page'] = 2
+        healed.save(update_fields=['workspace_snapshot', 'annotations'])
+        _sync_master_pack_shares(
+            case_id=self.case.pk,
+            doc_ident=selection['document_identifier'],
+            master_title=self.document.document_title,
+            previous_file_name=healed.file_name,
+            new_file_name=healed.file_name,
+            actor=self.advocate,
+            page_mapping={'1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7},
+            new_manifest=new_manifest,
+        )
+        remapped = PdfAnnotationShare.objects.get(pk=share_id)
+        self.assertEqual(remapped.workspace_snapshot['currentFilingPackManifest'], new_manifest)
+        self.assertEqual(remapped.workspace_snapshot['anchors'][0]['pageNumber'], 5)
+        self.assertEqual(remapped.workspace_snapshot['nodes'][0]['sourcePageNumber'], 5)
+        self.assertEqual(remapped.workspace_snapshot['nodes'][0]['title'], 'PAGE 5')
+        self.assertEqual(remapped.annotations[0]['page'], 5)
+
+    def test_case_creator_hierarchy_and_explicit_case_draft_access(self):
+        from firms.models import Branch
+        from cases.access import case_access
+        firm = self.case.firm
+        branch = Branch.objects.create(firm=firm, branch_name='Branch A', city='Test', state='Test')
+        other_branch = Branch.objects.create(firm=firm, branch_name='Branch B', city='Test', state='Test')
+        UserFirmRole.objects.filter(user=self.advocate, firm=firm).update(branch=branch)
+        UserFirmRole.objects.filter(user=self.firm_admin, firm=firm).update(branch=branch)
+        other_admin = get_user_model().objects.create_user(username='other-admin', user_type='admin', firm=firm, phone_number='+919000000021')
+        UserFirmRole.objects.filter(user=other_admin, firm=firm).update(branch=other_branch)
+        self.case.created_by = self.advocate
+        self.case.creator_role = 'advocate'
+        self.case.branch = branch
+        self.case.save(update_fields=['created_by', 'creator_role', 'branch'])
+        admin_case = Case.objects.create(firm=firm, branch=branch, client=self.case.client, created_by=self.firm_admin, creator_role='admin')
+        super_case = Case.objects.create(firm=firm, branch=branch, client=self.case.client, created_by=self.super_admin, creator_role='super_admin')
+        self.assertEqual(case_access(self.advocate, self.case), 'manage')
+        self.assertEqual(case_access(self.super_admin, self.case), 'view')
+        self.assertEqual(case_access(self.firm_admin, self.case), 'view')
+        self.assertIsNone(case_access(other_admin, self.case))
+        self.assertIsNone(case_access(self.client_user, self.case))
+        self.assertEqual(case_access(self.firm_admin, admin_case), 'manage')
+        self.assertEqual(case_access(self.super_admin, admin_case), 'view')
+        self.assertIsNone(case_access(self.advocate, admin_case))
+        self.assertEqual(case_access(self.super_admin, super_case), 'manage')
+        self.assertIsNone(case_access(self.firm_admin, super_case))
+        self.assertIsNone(case_access(self.advocate, super_case))
+        detail = reverse('case-detail', args=[self.case.pk])
+        self.client.force_authenticate(self.super_admin)
+        self.assertEqual(self.client.get(detail).data['access'], 'view')
+        self.assertEqual(self.client.patch(detail, {'case_title': 'Forbidden'}, format='json').status_code, 403)
+        for endpoint in ('reorder-filing-pack', 'set-bookmark-group', 'generate-merged-pdf'):
+            url = f'/api/documents/{endpoint}/'
+            result = self.client.post(url, {'case_id': str(self.case.pk)}, format='json')
+            self.assertEqual(result.status_code, 403, result.data)
+            self.assertIn('edit access', str(result.data['detail']))
+            self.client.force_authenticate(other_admin)
+            self.assertEqual(self.client.post(url, {'case_id': str(self.case.pk)}, format='json').status_code, 404)
+            self.client.force_authenticate(self.super_admin)
+        self.assertEqual(self.create_share([(self.client_user, 'view')]).status_code, 404)
+        UserFirmRole.objects.filter(user=self.advocate, firm=firm).update(branch=None)
+        self.assertIsNone(case_access(self.firm_admin, self.case))
+        self.assertEqual(case_access(self.super_admin, self.case), 'view')
+        self.client.force_authenticate(self.advocate)
+        response = self.create_share([(self.firm_admin, 'edit'), (self.client_user, 'view')])
+        self.assertEqual(response.status_code, 201, response.data)
+        share_id = response.data['id']
+        share_detail = reverse('annotation-share-detail', args=[share_id])
+        self.client.force_authenticate(self.firm_admin)
+        self.assertEqual(self.client.get(detail).data['access'], 'edit')
+        self.assertEqual(self.client.get(share_detail).data['access'], 'edit')
+        self.assertEqual(self.client.get(f'/api/documents/annotation-shares/{share_id}/versions/').status_code, 200)
+        self.assertEqual(self.client.put(reverse('annotation-share-recipients', args=[share_id]), {'revision': response.data['revision'], 'recipients': []}, format='json').status_code, 403)
+        self.client.force_authenticate(self.client_user)
+        self.assertEqual(self.client.get(detail).data['access'], 'view')
+        self.assertEqual(self.client.get(share_detail).data['access'], 'view')
+        self.client.force_authenticate(self.advocate)
+        result = self.client.put(reverse('annotation-share-recipients', args=[share_id]), {'revision': response.data['revision'], 'recipients': []}, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.client.force_authenticate(self.client_user)
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.assertEqual(self.client.get(share_detail).status_code, 404)
+        self.assertEqual(case_access(self.super_admin, self.case), 'view')
+
+    def test_shared_permissions_apply_to_all_drafts_and_revocation_removes_case_access(self):
+        first = self.create_share([(self.colleague, 'edit')])
+        self.assertEqual(first.status_code, 201, first.data)
+        second_pdf = UserDocument.objects.create(firm=self.case.firm, case=self.case, uploaded_by=self.advocate,
+            document_title='Second synthetic PDF', document_type='evidence',
+            document_file=ContentFile(self.original_pdf, name='second-permission-test.pdf'))
+        second = self.create_share([(self.colleague, 'edit'), (self.client_user, 'view')], document_identifier=f'doc-case-{second_pdf.pk}')
+        self.assertEqual(second.status_code, 201, second.data)
+        first_url = reverse('annotation-share-detail', args=[first.data['id']])
+        second_url = reverse('annotation-share-detail', args=[second.data['id']])
+        case_url = reverse('case-detail', args=[self.case.pk])
+        first_detail = self.client.get(first_url).data
+        self.assertEqual({item['id'] for item in first_detail['recipients']}, {str(self.colleague.pk), str(self.client_user.pk)})
+        self.client.force_authenticate(self.client_user)
+        self.assertEqual(self.client.get(first_url).data['access'], 'view')
+        self.assertEqual(self.client.get(second_url).data['access'], 'view')
+        self.assertEqual(self.client.get(case_url).data['access'], 'view')
+        self.client.force_authenticate(self.advocate)
+        result = self.client.put(reverse('annotation-share-recipients', args=[first.data['id']]), {
+            'revision': first_detail['revision'], 'recipients': [{'user_id': str(self.colleague.pk), 'access': 'comment'}],
+        }, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.client.force_authenticate(self.client_user)
+        self.assertEqual(self.client.get(case_url).status_code, 404)
+        self.assertEqual(self.client.get(second_url).status_code, 404)
+        self.client.force_authenticate(self.colleague)
+        self.assertEqual(self.client.get(first_url).data['access'], 'comment')
+        self.assertEqual(self.client.get(second_url).data['access'], 'comment')
+        self.assertEqual(self.client.get(case_url).data['access'], 'comment')
 
     def test_unlinked_case_client_can_set_up_account_and_receive_draft(self):
         client = self.case.client

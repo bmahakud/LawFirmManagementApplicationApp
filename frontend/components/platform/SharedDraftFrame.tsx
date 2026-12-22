@@ -28,7 +28,7 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
       if (controller.signal.aborted) return false;
       const isOwned = detail.access === 'manage';
       if (ownerCaseId) {
-        caseVerified = isOwned && detail.case_id === ownerCaseId;
+        caseVerified = detail.case_id === ownerCaseId;
         if (!caseVerified) throw new ShareRequestError(404, 'This draft is unavailable in this case.');
       } else if (isOwned && detail.case_id) {
         router.replace(openSharedDraftLink(detail));

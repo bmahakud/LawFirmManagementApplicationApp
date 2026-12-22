@@ -2480,7 +2480,36 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
   const [showReorderModal, setShowReorderModal] = useState(false);
   const [bookmarkRevision, setBookmarkRevision] = useState(0);
 
-  const targetCaseId = fromCase || (doc?.case && (typeof doc.case === 'object' ? doc.case.id : doc.case));
+  const targetCaseId = doc?.case && (typeof doc.case === 'object' ? doc.case.id : doc.case);
+  const [casePermission, setCasePermission] = useState<{ id: string; access: string } | null>(null);
+  const canEditFilingPack = !isClientRole && Boolean(targetCaseId && casePermission?.id === targetCaseId &&
+    (casePermission?.access === 'manage' || casePermission?.access === 'edit'));
+
+  useEffect(() => {
+    if (!targetCaseId) return;
+    let active = true;
+    const refreshAccess = async () => {
+      try {
+        const response = await customFetch(API.CASES.DETAIL(targetCaseId));
+        const data = response.ok ? await response.json() : null;
+        if (active) setCasePermission({ id: targetCaseId, access: data?.access || '' });
+      } catch {
+        if (active) setCasePermission(null);
+      }
+    };
+    void refreshAccess();
+    const timer = window.setInterval(refreshAccess, 12000);
+    window.addEventListener('focus', refreshAccess);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshAccess);
+    };
+  }, [targetCaseId]);
+
+  useEffect(() => {
+    if (!canEditFilingPack) setShowReorderModal(false);
+  }, [canEditFilingPack]);
   const isMaster = doc?.document_type === 'drafting_mind_master_case_filing_pack' || doc?.document_type === 'master_filing_pack' || (doc?.document_title && doc.document_title.toLowerCase().includes('master case filing pack'));
 
   const handleBack = () => {
@@ -2656,7 +2685,7 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
               <ChevronLeft className="h-4 w-4" />
               Back
             </button>
-            {!isClientRole && doc.is_court_form && targetCaseId && (
+            {canEditFilingPack && doc.is_court_form && targetCaseId && (
               <Link
                 href={withCaseDirectory(`${isSuperAdmin ? '/super-admin' : '/advocate'}/cases/${targetCaseId}?tab=Documents&subtab=court_forms&formId=${doc.id}`, caseDirectory)}
                 className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm font-bold text-violet-900 hover:bg-violet-100 shadow-sm transition-all active:scale-[0.98]"
@@ -2665,7 +2694,7 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
                 Edit Form Fields
               </Link>
             )}
-            {!isClientRole && targetCaseId && !doc.is_court_form && (
+            {canEditFilingPack && targetCaseId && !doc.is_court_form && (
               <button
                 type="button"
                 onClick={() => setShowReorderModal(true)}
@@ -2674,6 +2703,9 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
                 <Layers className="h-4 w-4 text-indigo-600" />
                 Reorder Filing Index
               </button>
+            )}
+            {targetCaseId && !canEditFilingPack && casePermission?.id === targetCaseId && (
+              <span className="text-xs font-medium text-slate-600">View only · Editing requires permission</span>
             )}
             <button
               onClick={handleDownload}
@@ -2704,6 +2736,7 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
           caseId={targetCaseId}
           caseTitle={doc?.case_title}
           isMasterPdf={isMaster}
+          canEditBookmarks={canEditFilingPack}
           onBookmarksUpdated={master => {
             setBookmarkRevision(value => value + 1);
             handleReordered(master);
@@ -2711,7 +2744,7 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
         />
       </div>
 
-      {!isClientRole && targetCaseId && (
+      {canEditFilingPack && targetCaseId && (
         <ReorderFilingPackModal
           isOpen={showReorderModal}
           onClose={() => setShowReorderModal(false)}

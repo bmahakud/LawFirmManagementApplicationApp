@@ -5,6 +5,7 @@ from django.db.models import Q
 from .models_service import ServiceAttempt
 from .serializers_service import ServiceAttemptSerializer, ServiceAttemptListSerializer
 from .models import Case
+from .access import visible_cases, editable_cases, require_case_edit
 from firms.permissions import IsSubscriptionActive
 
 
@@ -34,42 +35,9 @@ class ServiceAttemptViewSet(viewsets.ModelViewSet):
         user = self.request.user
         queryset = ServiceAttempt.objects.select_related('case', 'created_by')
         
-        # Platform owner sees all
-        if user.user_type == 'platform_owner':
-            return queryset
-        
-        # Firm-based users
-        if user.firm:
-            queryset = queryset.filter(case__firm=user.firm)
-            
-            # Branch-specific admin
-            if user.user_type == 'admin':
-                from accounts.models import UserFirmRole
-                membership = UserFirmRole.objects.filter(
-                    user=user,
-                    firm=user.firm,
-                    is_active=True,
-                    branch__isnull=False
-                ).first()
-                
-                if membership and membership.branch:
-                    queryset = queryset.filter(case__branch=membership.branch)
-        
-        # Solo advocate
-        elif user.user_type == 'advocate':
-            queryset = queryset.filter(case__solo_advocate=user)
-        
-        # Client - see only their case's service attempts
-        elif user.user_type == 'client':
-            client_profiles = user.client_profiles.all()
-            if client_profiles.exists():
-                queryset = queryset.filter(case__client__in=client_profiles)
-            else:
-                queryset = queryset.none()
-        
-        else:
-            queryset = queryset.none()
-        
+        scope = visible_cases(user) if self.request.method in permissions.SAFE_METHODS else editable_cases(user)
+        queryset = queryset.filter(case_id__in=scope)
+
         # Filter by status
         status_filter = self.request.query_params.get('status')
         if status_filter:
@@ -90,7 +58,12 @@ class ServiceAttemptViewSet(viewsets.ModelViewSet):
     
     def perform_create(self, serializer):
         """Set created_by to current user"""
+        require_case_edit(self.request.user, serializer.validated_data["case"])
         serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data.get("case", serializer.instance.case))
+        serializer.save()
     
     @action(detail=False, methods=['get'], url_path='by-case')
     def by_case(self, request):
@@ -107,36 +80,9 @@ class ServiceAttemptViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        try:
-            case = Case.objects.get(id=case_id)
-        except Case.DoesNotExist:
-            return Response(
-                {'error': 'Case not found'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-        
-        # Permission check
-        user = request.user
-        if user.user_type != 'platform_owner':
-            if user.firm:
-                if case.firm != user.firm:
-                    return Response(
-                        {'error': 'You do not have permission to view this case'},
-                        status=status.HTTP_403_FORBIDDEN
-                    )
-            elif user.user_type == 'advocate':
-                if case.solo_advocate != user:
-                    return Response(
-                        {'error': 'You do not have permission to view this case'},
-                        status=status.HTTP_403_FORBIDDEN
-                    )
-            elif user.user_type == 'client':
-                if not user.client_profiles.filter(id=case.client_id).exists():
-                    return Response(
-                        {'error': 'You do not have permission to view this case'},
-                        status=status.HTTP_403_FORBIDDEN
-                    )
-        
+        from django.shortcuts import get_object_or_404
+        case = get_object_or_404(visible_cases(request.user), pk=case_id)
+
         # Get service attempts
         attempts = ServiceAttempt.objects.filter(case=case).order_by('-service_date')
         serializer = ServiceAttemptSerializer(attempts, many=True)

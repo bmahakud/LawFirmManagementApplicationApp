@@ -5,6 +5,7 @@ from rest_framework import viewsets, permissions, status, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db.models import Q, Count
+from .access import visible_cases, editable_cases, require_case_edit
 from django.utils import timezone
 
 from .models_prelitigation import (
@@ -87,21 +88,9 @@ class CaseDocumentChecklistItemViewSet(viewsets.ModelViewSet):
         user = self.request.user
         queryset = CaseDocumentChecklistItem.objects.select_related('case', 'verified_by')
         
-        # Permission filtering
-        if user.user_type != 'platform_owner':
-            if user.firm:
-                queryset = queryset.filter(case__firm=user.firm)
-            elif user.user_type == 'advocate':
-                queryset = queryset.filter(case__solo_advocate=user)
-            elif user.user_type == 'client':
-                client_profiles = user.client_profiles.all()
-                if client_profiles.exists():
-                    queryset = queryset.filter(case__client__in=client_profiles)
-                else:
-                    queryset = queryset.none()
-            else:
-                queryset = queryset.none()
-        
+        scope = visible_cases(user) if self.request.method in permissions.SAFE_METHODS else editable_cases(user)
+        queryset = queryset.filter(case_id__in=scope)
+
         # Filter by status
         status_filter = self.request.query_params.get('status')
         if status_filter:
@@ -115,6 +104,11 @@ class CaseDocumentChecklistItemViewSet(viewsets.ModelViewSet):
         return CaseDocumentChecklistItemSerializer
     
     def perform_create(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data["case"])
+        serializer.save()
+
+    def perform_update(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data.get("case", serializer.instance.case))
         serializer.save()
     
     @action(detail=False, methods=['get'], url_path='by-case')
@@ -131,26 +125,12 @@ class CaseDocumentChecklistItemViewSet(viewsets.ModelViewSet):
             )
         
         try:
-            case = Case.objects.get(id=case_id)
+            case = visible_cases(request.user).get(id=case_id)
         except Case.DoesNotExist:
             return Response(
                 {'error': 'Case not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
-        
-        # Permission check
-        user = request.user
-        if user.user_type != 'platform_owner':
-            if user.firm and case.firm != user.firm:
-                return Response(
-                    {'error': 'Permission denied'},
-                    status=status.HTTP_403_FORBIDDEN
-                )
-            elif user.user_type == 'advocate' and case.solo_advocate != user:
-                return Response(
-                    {'error': 'Permission denied'},
-                    status=status.HTTP_403_FORBIDDEN
-                )
         
         items = CaseDocumentChecklistItem.objects.filter(case=case)
         serializer = CaseDocumentChecklistItemSerializer(items, many=True)
@@ -192,7 +172,7 @@ class CaseDocumentChecklistItemViewSet(viewsets.ModelViewSet):
             )
         
         try:
-            case = Case.objects.get(id=case_id)
+            case = editable_cases(request.user).get(id=case_id)
         except Case.DoesNotExist:
             return Response(
                 {'error': 'Case not found'},
@@ -263,15 +243,9 @@ class CaseResearchViewSet(viewsets.ModelViewSet):
         user = self.request.user
         queryset = CaseResearch.objects.select_related('case', 'created_by')
         
-        # Permission filtering
-        if user.user_type != 'platform_owner':
-            if user.firm:
-                queryset = queryset.filter(case__firm=user.firm)
-            elif user.user_type == 'advocate':
-                queryset = queryset.filter(case__solo_advocate=user)
-            else:
-                queryset = queryset.none()
-        
+        scope = visible_cases(user) if self.request.method in permissions.SAFE_METHODS else editable_cases(user)
+        queryset = queryset.filter(case_id__in=scope)
+
         # Filter by research type
         research_type = self.request.query_params.get('research_type')
         if research_type:
@@ -290,7 +264,12 @@ class CaseResearchViewSet(viewsets.ModelViewSet):
         return CaseResearchSerializer
     
     def perform_create(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data["case"])
         serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data.get("case", serializer.instance.case))
+        serializer.save()
     
     @action(detail=False, methods=['get'], url_path='by-case')
     def by_case(self, request):
@@ -306,7 +285,7 @@ class CaseResearchViewSet(viewsets.ModelViewSet):
             )
         
         try:
-            case = Case.objects.get(id=case_id)
+            case = visible_cases(request.user).get(id=case_id)
         except Case.DoesNotExist:
             return Response(
                 {'error': 'Case not found'},
@@ -339,21 +318,9 @@ class LegalNoticeViewSet(viewsets.ModelViewSet):
         user = self.request.user
         queryset = LegalNotice.objects.select_related('case', 'created_by')
         
-        # Permission filtering
-        if user.user_type != 'platform_owner':
-            if user.firm:
-                queryset = queryset.filter(case__firm=user.firm)
-            elif user.user_type == 'advocate':
-                queryset = queryset.filter(case__solo_advocate=user)
-            elif user.user_type == 'client':
-                client_profiles = user.client_profiles.all()
-                if client_profiles.exists():
-                    queryset = queryset.filter(case__client__in=client_profiles)
-                else:
-                    queryset = queryset.none()
-            else:
-                queryset = queryset.none()
-        
+        scope = visible_cases(user) if self.request.method in permissions.SAFE_METHODS else editable_cases(user)
+        queryset = queryset.filter(case_id__in=scope)
+
         # Filter by status
         status_filter = self.request.query_params.get('status')
         if status_filter:
@@ -372,7 +339,12 @@ class LegalNoticeViewSet(viewsets.ModelViewSet):
         return LegalNoticeSerializer
     
     def perform_create(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data["case"])
         serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        require_case_edit(self.request.user, serializer.validated_data.get("case", serializer.instance.case))
+        serializer.save()
     
     @action(detail=False, methods=['get'], url_path='by-case')
     def by_case(self, request):
@@ -388,7 +360,7 @@ class LegalNoticeViewSet(viewsets.ModelViewSet):
             )
         
         try:
-            case = Case.objects.get(id=case_id)
+            case = visible_cases(request.user).get(id=case_id)
         except Case.DoesNotExist:
             return Response(
                 {'error': 'Case not found'},

@@ -2,21 +2,21 @@
    confirmations, danger for destructive actions, warning for items needing
    attention, and info for informational statuses. */
 @theme static {
-  --color-advocate-brand: #4a1c40;
-  --color-advocate-brand-hover: #381430;
-  --color-advocate-brand-ink: #2d0b25;
-  --color-advocate-brand-accent: #784362;
-  --color-advocate-brand-border: #dfccda;
-  --color-advocate-brand-tint: #eee3eb;
-  --color-advocate-brand-surface: #f8f2f6;
+  --color-advocate-brand: #1d311f;
+  --color-advocate-brand-hover: #142316;
+  --color-advocate-brand-ink: #0c170f;
+  --color-advocate-brand-accent: #315134;
+  --color-advocate-brand-border: #bdcabb;
+  --color-advocate-brand-tint: #dae3da;
+  --color-advocate-brand-surface: #edf2ed;
 
-  --color-advocate-sidebar: #251521;
-  --color-advocate-sidebar-card: #362434;
-  --color-advocate-sidebar-active: #4d3447;
-  --color-advocate-sidebar-badge: #62455c;
-  --color-advocate-sidebar-line: #543b50;
+  --color-advocate-sidebar: #0f1c13;
+  --color-advocate-sidebar-card: #16271b;
+  --color-advocate-sidebar-active: #1f3524;
+  --color-advocate-sidebar-badge: #28442c;
+  --color-advocate-sidebar-line: #223926;
   --color-advocate-sidebar-text: #fff;
-  --color-advocate-sidebar-muted: #cfbfcc;
+  --color-advocate-sidebar-muted: #aebfad;
 
   --color-advocate-success: #06724e;
   --color-advocate-success-hover: #055c40;
@@ -61,6 +61,7 @@
   --color-advocate-sidebar-active: #563b2d;
   --color-advocate-sidebar-badge: #6d4d3c;
   --color-advocate-sidebar-line: #604639;
+  --color-advocate-sidebar-text: #fff;
   --color-advocate-sidebar-muted: #ddcbbf;
 }
 
@@ -69,6 +70,7 @@
   --color-advocate-sidebar-card: #1e293b;
   --color-advocate-sidebar-active: #334155;
   --color-advocate-sidebar-line: #334155;
+  --color-advocate-sidebar-text: #fff;
   --color-advocate-sidebar-muted: #cbd5e1;
   --color-advocate-brand-border: #cbd5e1;
 }
@@ -121,8 +123,8 @@
   --color-purple-50: var(--color-advocate-brand-surface);
   --color-purple-100: var(--color-advocate-brand-tint);
   --color-purple-200: var(--color-advocate-brand-border);
-  --color-purple-300: #caaac0;
-  --color-purple-400: #a77d99;
+  --color-purple-300: #93ab95;
+  --color-purple-400: #597a5c;
   --color-purple-500: var(--color-advocate-brand-accent);
   --color-purple-600: var(--color-advocate-brand);
   --color-purple-700: var(--color-advocate-brand-hover);
