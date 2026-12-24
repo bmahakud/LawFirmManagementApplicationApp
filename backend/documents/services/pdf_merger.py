@@ -493,7 +493,8 @@ def generate_court_form_pdf(form):
 
         doc.build(story, onFirstPage=draw_signatures_on_canvas, onLaterPages=draw_signatures_on_canvas)
         buffer.seek(0)
-        return buffer.getvalue()
+        from .pdf_paper import a4_pdf
+        return a4_pdf(buffer.getvalue())
     except Exception as e:
         print(f"Error rendering court form PDF: {e}")
         return None
@@ -1550,13 +1551,9 @@ def _generate_merged_case_filing_pdf_locked(case_id, user=None):
         pdf_bytes = None
         page_count = 1
         try:
-            form_file = getattr(form, 'generated_pdf', None)
-            if form_file and form_file.name:
-                form_file.open('rb')
-                pdf_bytes = form_file.read()
-                form_file.close()
-            else:
-                pdf_bytes = generate_court_form_pdf(form)
+            # Standalone preview and compiled packs must render the same current
+            # values/layout, never a stale saved artifact from an older renderer.
+            pdf_bytes = generate_court_form_pdf(form)
             
             if pdf_bytes:
                 r = PdfReader(io.BytesIO(pdf_bytes))
@@ -1723,7 +1720,8 @@ def _generate_merged_case_filing_pdf_locked(case_id, user=None):
     # Append all item PDFs first to establish final physical page indices
     for item in summary_list:
         try:
-            reader = PdfReader(io.BytesIO(item['pdf_bytes']))
+            from .pdf_paper import a4_pdf
+            reader = PdfReader(io.BytesIO(a4_pdf(item['pdf_bytes'])))
             item['actual_start_page'] = len(writer.pages)
             writer.append(reader, import_outline=False)
         except Exception as e:

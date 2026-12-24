@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Scale, LayoutDashboard, Briefcase, FileText, FilePenLine,
+  Scale, LayoutDashboard, Briefcase, FileText, FilePenLine, Landmark,
   UserCheck, Bell, MessageSquare, LogOut, ChevronRight, Users, ChevronDown, User, Settings, X, Calendar, CreditCard, BarChart3, PanelLeftClose, PanelLeftOpen, Target
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -17,6 +17,7 @@ const topNavItems = [
   { label: 'CRM & Leads', path: '/firm-admin/crm', icon: Target },
   { label: 'Calendar', path: '/firm-admin/calendar', icon: Calendar },
   { label: 'Cases', path: '/firm-admin/cases', icon: Briefcase },
+  { label: 'Court Portals', path: '/firm-admin/court-portals', icon: Landmark },
   { label: 'Shared Drafts', path: '/shared-annotations', icon: FilePenLine },
   { label: 'Drafts', path: '/firm-admin/drafts', icon: UserCheck },
 ];

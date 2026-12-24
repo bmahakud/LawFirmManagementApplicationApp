@@ -41,7 +41,7 @@ def send_otp_sms(phone_number, otp_code):
         print(f"OTP_TEST_MODE: Skip sending SMS to {phone_number}. OTP is {otp_code}")
         return True
 
-    url = "https://control.msg91.com/api/v5/otp"
+    url = settings.MSG91_OTP_URL
     
     # Clean phone number for MSG91 (expects digits only, including country code)
     mobile = phone_number.replace('+', '').replace(' ', '').replace('-', '')
@@ -963,7 +963,7 @@ class CustomUserViewSet(viewsets.ModelViewSet):
         )
         
         # Send notification
-        join_link = f"https://antlegal.anthemgt.com/join?token={invitation.id}"
+        join_link = f"{settings.LAWFIRM_APP_URL}/join?token={invitation.id}"
         firm_name = firm.firm_name if firm else "AntLegal Platform"
         role_display = user_type_to_add.replace('_', ' ').title()
         subject = f"Invite to join {firm_name} - AntLegal"

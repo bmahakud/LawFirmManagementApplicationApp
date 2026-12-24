@@ -17,6 +17,7 @@ export type CourtPreview = {
   provisions: Record<string, string | null>;
   missing_fields: string[]; conflicts: { code: string; field?: string | null }[]; warnings: string[];
   hearing_history?: string[] | null; orders?: string[] | null;
+  filed_documents?: string[] | null; interlocutory_applications?: string[] | null;
 };
 export type CourtRefreshConfirm = { preview_version: string; reviewed: boolean };
 export type CourtRefreshTarget = { id: string; cnr: string; onUpdated: () => void };
@@ -27,8 +28,8 @@ export type CourtImportSession = { id: string; state: string; expires_at: string
   preview: CourtPreview | null; search?: { mode: 'manual_capture_required' | 'candidates'; candidates: CourtCandidate[] } };
 export type CourtAssignment = { client_id: string; representing: '' | 'petitioner' | 'respondent';
   assigned_advocate_id: string; assigned_paralegal_id: string; branch_id: string; internal_reference: string };
-export type CourtConfirm = { preview_version: string; reviewed: boolean; client_id: string; representing: string;
-  assigned_advocate_id: string | null; assigned_paralegal_id: string | null; branch_id: string | null; internal_reference: string };
+export type CourtConfirm = { preview_version: string; reviewed: boolean; client_id?: string | null; representing?: string | null;
+  assigned_advocate_id?: string | null; assigned_paralegal_id?: string | null; branch_id?: string | null; internal_reference?: string };
 export type CourtSelections = { clients: { id: string; label: string }[]; advocates: { id: string; label: string }[];
   paralegals: { id: string; label: string }[]; branches: { id: string; label: string }[];
   branch_locked: boolean; branch_id: string | null; advocate_locked: boolean; default_advocate_id: string | null };
@@ -61,6 +62,19 @@ export function buildCourtSearch(method: SearchMethod, source: SearchSource, fie
   if (!/^[0-9]+$/.test(number) || number.length > 50) throw new Error('Enter the numeric case number, keeping any leading zeros.');
   if (!/^[0-9]{4}$/.test(year) || year === '0000') throw new Error('Enter a four-digit case year.');
   return { method, source_mode: source, high_court: ORISSA_HIGH_COURT, bench, case_type: caseType, case_number: number, year };
+}
+
+export function upcomingCourtDate(record: {
+  status?: string; court_next_hearing_date?: string | null;
+  court_import_details?: { latest_court_fields?: Pick<CourtPreview, 'status'> | null; original_court_fields?: Pick<CourtPreview, 'status'> } | null;
+},
+  today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())): string | null {
+  const date = record.court_next_hearing_date;
+  const source = record.court_import_details?.latest_court_fields || record.court_import_details?.original_court_fields;
+  if ([record.status, source?.status.case_status].some(
+    status => ['disposed', 'disposed off', 'closed', 'decided'].includes((status || '').toLowerCase())
+  )) return null;
+  return date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= today ? date : null;
 }
 
 export function courtDate(value: string | null | undefined): string {
@@ -108,8 +122,18 @@ async function request<T>(endpoint: string, method: string, body?: unknown, sign
       503: data.code === 'confirmation_retryable' ? 'Confirmation is busy. Retry the same reviewed request.'
         : 'The connected provider is unavailable. You can still use a pasted court record.',
     };
+    const providerErrors: Record<string, string> = {
+      provider_authentication_failed: 'The court provider rejected its credentials. Ask your administrator to check the API token.',
+      provider_access_denied: 'The court provider denied access. Ask your administrator to check permissions and credits.',
+      provider_insufficient_credits: 'The court provider has insufficient credits. You can paste the court record instead.',
+      provider_case_not_found: 'No case was found for this CNR. Check the number or paste the court record.',
+      provider_rate_limited: 'The court provider rate limit was reached. Wait before searching again.',
+      provider_timeout: 'The court lookup timed out. Try again or paste the court record.',
+      provider_invalid_record: 'The provider record is invalid or does not match your CNR. You can paste a court record instead.',
+      provider_not_configured: 'The court provider is not configured. You can paste a court record instead.',
+    };
     throw new CourtImportApiError(response.status, typeof data.code === 'string' ? data.code : 'request_failed',
-      messages[response.status] || 'The request could not be completed. Check your entries and try again.', data.preview);
+      providerErrors[data.code] || messages[response.status] || 'The request could not be completed. Check your entries and try again.', data.preview);
   }
   return data as T;
 }

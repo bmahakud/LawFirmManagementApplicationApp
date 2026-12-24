@@ -49,7 +49,7 @@ class VersionNameSerializer(serializers.Serializer):
 
 
 def _case_people(case):
-    return {case.assigned_advocate_id, case.solo_advocate_id, case.assigned_paralegal_id, case.client.user_account_id} - {None}
+    return {case.assigned_advocate_id, case.solo_advocate_id, case.assigned_paralegal_id, case.client.user_account_id if case.client_id else None} - {None}
 
 
 def _eligible_people(case, owner):
@@ -191,6 +191,7 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
             "annotations": share.annotations,
             "workspace_snapshot": share.workspace_snapshot or {},
             "revision": share.revision,
+            "pdf_revision": sha256(share.file_name.encode()).hexdigest(),
             'last_saved_at': latest.created_at if latest else share.updated_at,
             'last_saved_by': latest.author_name if latest else None,
         }
@@ -215,7 +216,7 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
             for user in _eligible_people(case, self.request.user).order_by("first_name", "last_name", "email")
         ]
         client = case.client
-        if client.firm_id == case.firm_id:
+        if client and client.firm_id == case.firm_id:
             if client.user_account_id is None:
                 candidates.insert(0, {
                     "id": str(client.pk),
@@ -308,6 +309,72 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
         page = self.paginate_queryset(shares)
         response = self.get_paginated_response([self._summary(share) for share in page])
         response["Cache-Control"] = "private, no-store"
+        return response
+
+    @action(detail=False, methods=['post'], url_path='ensure-case-draft')
+    @transaction.atomic
+    def ensure_case_draft(self, request):
+        """Open one server-backed workspace without granting sharing access."""
+        from firms.permissions import IsSubscriptionActive
+        from .models_versions import CaseDraftVersion
+        if not IsSubscriptionActive().has_permission(request, self):
+            raise PermissionDenied('An active subscription is required.')
+        selection = DocumentSelectionSerializer(data={
+            'case_id': request.data.get('case_id'),
+            'document_identifier': request.data.get('document_identifier') or f"doc-master-{request.data.get('case_id')}",
+        })
+        selection.is_valid(raise_exception=True)
+        case = get_object_or_404(visible_cases(request.user), pk=selection.validated_data['case_id'])
+        Case.objects.select_for_update().get(pk=case.pk)
+        identifier = selection.validated_data['document_identifier']
+        try:
+            file, title = _available_pdf(case, identifier)
+        except NotFound:
+            # Reuse the existing compiler only for an editor, never give a viewer
+            # permission to modify the filing pack while opening the draft.
+            if identifier != f'doc-master-{case.pk}' or case_access(request.user, case) not in ('manage', 'edit'):
+                raise
+            sources = UserDocument.objects.filter(case=case, is_deleted=False).exclude(document_title__icontains='master case filing pack')
+            if not sources.exists() and not FilledCourtForm.objects.filter(case=case).exclude(status='draft').exists():
+                return Response({'detail': 'Add case documents before opening the drafting workspace.'}, status=409)
+            from .services.pdf_merger import generate_merged_case_filing_pdf
+            generate_merged_case_filing_pdf(str(case.pk), request.user)
+            file, title = _available_pdf(case, identifier)
+        shares = PdfAnnotationShare.objects.select_for_update().filter(case=case, document_identifier=identifier)
+        share = shares.filter(file_name=file.name).order_by('-updated_at', '-pk').first()
+        if not share:
+            # Do not silently fork an existing history if its PDF needs alignment.
+            existing = shares.order_by('-updated_at', '-pk').first()
+            if existing:
+                return Response({'detail': 'The filing PDF changed. Refresh the case documents before opening this draft.'}, status=409)
+            owner = case.created_by or case.solo_advocate or case.assigned_advocate
+            if not owner:
+                return Response({'detail': 'This case needs an identified owner before its workspace can be opened.'}, status=409)
+            previous = CaseDraftVersion.objects.filter(case=case, document_identifier=identifier).order_by('-version_number', '-created_at').first()
+            snapshot = _sanitize_null_bytes(previous.snapshot_data if previous else {})
+            # Undo stacks are private browser state, not published version history.
+            snapshot.pop('historyPast', None)
+            snapshot.pop('historyFuture', None)
+            snapshot = _offload_base64_images_to_cdn(snapshot, str(case.pk), request)
+            if identifier == f'doc-master-{case.pk}':
+                from .services.pdf_merger import _align_share_with_manifest, _load_master_pack_manifest
+                _, manifest = _load_master_pack_manifest(case.pk)
+                if manifest:
+                    snapshot, _, _, _ = _align_share_with_manifest(snapshot, [], new_manifest=manifest)
+            share = PdfAnnotationShare.objects.create(case=case, document_identifier=identifier,
+                document_title=title, file_name=file.name, shared_by=owner,
+                workspace_snapshot=snapshot, annotations=[], case_access_authorized=False)
+            initial = record(share, previous.created_by if previous and previous.created_by else owner, kind='initial')
+            if previous:
+                initial.version_name = 'Previous saved case workspace'
+                initial.created_at = previous.created_at
+                if not previous.created_by_id:
+                    initial.created_by = None
+                    initial.author_name = 'Unknown editor (previous saved workspace)'
+                    initial.author_role = ''
+                initial.save(update_fields=['version_name', 'created_at', 'created_by', 'author_name', 'author_role'])
+        response = Response(self._summary(share))
+        response['Cache-Control'] = 'private, no-store'
         return response
 
     @action(detail=False)

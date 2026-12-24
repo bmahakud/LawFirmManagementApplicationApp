@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Activity, Briefcase, Calendar, ChevronDown, CreditCard, Crown, FilePenLine, FileText, LayoutDashboard,
+  Activity, Briefcase, Calendar, ChevronDown, CreditCard, Crown, FilePenLine, FileText, Landmark, LayoutDashboard,
   LogOut, PanelLeftClose, PanelLeftOpen, PieChart, Scale, Settings, Store, UserCheck, Users, Wallet, X,
   type LucideIcon,
 } from 'lucide-react';
@@ -18,6 +18,7 @@ const mainLinks = [
   { label: 'Dashboard', path: '/super-admin/dashboard', icon: LayoutDashboard },
   { label: 'Calendar', path: '/super-admin/calendar', icon: Calendar },
   { label: 'Cases', path: '/super-admin/cases', icon: Briefcase },
+  { label: 'Court Portals', path: '/super-admin/court-portals', icon: Landmark },
   { label: 'Shared Drafts', path: '/shared-annotations', icon: FilePenLine },
   { label: 'Activity Log', path: '/super-admin/audit', icon: Activity },
   { label: 'My Firms', path: '/super-admin/my-firms', icon: Store },

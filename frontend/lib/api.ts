@@ -17,7 +17,7 @@ export const API_BASE_URL = resolveApiBaseUrl();
 /**
  * Complete AntLegal API Reference Layer.
  * Base URL: Configurable via NEXT_PUBLIC_API_BASE_URL environment variable
- * Default: https://antlegal.anthemgt.com
+ * Production requests use the configured API URL or current origin.
  */
 export const API = {
   AUTH: {
@@ -164,6 +164,7 @@ export const API = {
       DETAIL: (id: string) => `/api/documents/case-signatures/${id}/`,
     },
     ANNOTATION_SHARES: {
+      ENSURE_CASE_DRAFT: "/api/documents/annotation-shares/ensure-case-draft/",
       VERSIONS: (id: string, before?: number, named = false) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/versions/?${new URLSearchParams({ ...(before ? { before: String(before) } : {}), ...(named ? { named: '1' } : {}) })}`,
       VERSION: (id: string, version: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/`,
       NAME_VERSION: (id: string, version: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/name/`,
@@ -253,6 +254,7 @@ export const API = {
   CASES: {
     LIST: "/api/cases/cases/",
     CREATE: "/api/cases/cases/",
+    IMPORT_EDIT_OPTIONS: (id: string) => `/api/cases/cases/${encodeURIComponent(id)}/import-options/`,
     DETAIL: (id: string) => `/api/cases/cases/${id}/`
   },
   COURT_IMPORTS: {

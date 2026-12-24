@@ -2,7 +2,6 @@ import io
 import logging
 from django.conf import settings
 from django.template.loader import render_to_string
-from xhtml2pdf import pisa
 from pypdf import PdfWriter, PdfReader
 from django.db import models
 
@@ -105,6 +104,9 @@ class PDFService:
         Supports the JSON-based layout structure.
         """
         try:
+            if override_sections is None and override_values is None and override_template is None:
+                from .services.pdf_merger import generate_court_form_pdf
+                return generate_court_form_pdf(filled_form)
             # Resolve placeholders in field_values if they contain {key}
             values = (override_values if override_values is not None else getattr(filled_form, 'field_values', {})) or {}
             template = override_template or getattr(filled_form, 'template', None)
@@ -124,6 +126,7 @@ class PDFService:
             
             result = io.BytesIO()
             # Ensure we use UTF-8 and handle images via link_callback
+            from xhtml2pdf import pisa
             pdf = pisa.pisaDocument(
                 io.BytesIO(html_string.encode("UTF-8")), 
                 result,

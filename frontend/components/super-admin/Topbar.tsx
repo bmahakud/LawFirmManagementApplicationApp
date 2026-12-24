@@ -15,6 +15,7 @@ import { useCaseNavigation } from '@/components/platform/CaseNavigationGuard';
 const pageTitles = [
   { match: '/super-admin/dashboard', title: 'Law Firm Dashboard', sub: 'Overview of your law firm.' },
   { match: '/super-admin/cases', title: 'Cases', sub: 'Manage all firm cases, filings, and lifecycle stages.' },
+  { match: '/super-admin/court-portals', title: 'Court Portals', sub: 'Quick access to official Odisha court portals and daily cause list.' },
   { match: '/super-admin/audit', title: 'Activity Log', sub: 'Review activity by admins, advocates, paralegals, and clients in your firm.' },
   { match: '/super-admin/users', title: 'User Management', sub: 'Manage admins, advocates, paralegals, and clients.' },
   { match: '/super-admin/users/admin', title: 'Admins', sub: 'Manage firm admin accounts and branch assignments.' },

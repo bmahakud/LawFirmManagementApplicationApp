@@ -3,7 +3,7 @@
 import { fetchAllPages } from '@/lib/fetch-all-pages';
 import UserProfileOverview from './UserProfileOverview';
 import ECourtsImportLauncher from './ECourtsImportLauncher';
-import { importPortalAllowed, courtDate } from '@/lib/ecourts-import';
+import { importPortalAllowed, courtDate, upcomingCourtDate } from '@/lib/ecourts-import';
 import UsersTable from '@/components/platform-owner/UsersTable';
 import { UserFormHeader, UserFormColumns, userRoleLabel } from './UserFormLayout';
 
@@ -784,8 +784,8 @@ export function CasesPage({
         return timeA - timeB;
       }
       if (sortBy === 'hearing_asc') {
-        const first = a.next_hearing_date || a.court_next_hearing_date;
-        const second = b.next_hearing_date || b.court_next_hearing_date;
+        const first = a.next_hearing_date || upcomingCourtDate(a);
+        const second = b.next_hearing_date || upcomingCourtDate(b);
         if (!first) return 1;
         if (!second) return -1;
         return new Date(first).getTime() - new Date(second).getTime();
@@ -847,10 +847,10 @@ export function CasesPage({
       matter: c.case_title || 'Untitled Case',
       number: c.advocate_ref_no || c.case_number || 'N/A',
       registrationNumber: showCategories ? courtNumber : c.registered_case_no || (c.is_registered ? c.registration_number : '') || c.unregistered_no || '',
-      client: c.client_name || 'N/A',
+      client: c.client_name || (c.court_imported ? 'Not assigned' : 'N/A'),
       status: c.status || 'N/A',
       location: locationStr,
-      hearing: !c.next_hearing_date && c.court_next_hearing_date ? `${courtDate(c.court_next_hearing_date)} · Court date` : hearingFormatted,
+      hearing: !c.next_hearing_date && upcomingCourtDate(c) ? `${courtDate(c.court_next_hearing_date)} · Court date` : hearingFormatted,
       isRegistered: isRegistered || (!showCategories || isDiary ? false : undefined),
       ...(showCategories && {
         matterDetail: [directory ? CASE_DIRECTORIES[directory].label : null, c.case_type].filter(Boolean).join(' · '),
@@ -3312,7 +3312,7 @@ function FilingPackFormPreview({ form }: { form: any }) {
   const formatSignatureUrl = (url: string) => {
     if (!url) return '';
     if (url.startsWith('http')) return url;
-    const baseUrl = API_BASE_URL || 'https://antlegal.anthemgt.com';
+    const baseUrl = API_BASE_URL;
     return `${baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl}${url.startsWith('/') ? url : '/' + url}`;
   };
 

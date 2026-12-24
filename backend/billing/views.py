@@ -461,9 +461,9 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 'case_number': case.case_number
             },
             'client': {
-                'id': str(case.client.id),
-                'name': case.client.get_full_name(),
-                'email': case.client.email
+                'id': str(case.client.id) if case.client_id else None,
+                'name': case.client.get_full_name() if case.client_id else 'Unassigned',
+                'email': case.client.email if case.client_id else None
             },
             'advocate': {
                 'id': str(advocate.id),
@@ -474,7 +474,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             'expenses': expenses,
             'suggested_invoice': {
                 'case_id': str(case.id),
-                'client_id': str(case.client.id),
+                'client_id': str(case.client.id) if case.client_id else None,
                 'notes': description,
                 'subtotal': float(subtotal),
                 'tax_percentage': float(tax_percentage),

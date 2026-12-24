@@ -4,6 +4,7 @@ RUN_SHARED_HISTORY_BROWSER=1 venv/bin/python -m documents.run_shared_history_tes
 Requires the existing local Next frontends at ports 3000 and 3001 for browser mode.
 """
 import os
+import sys
 from pathlib import Path
 from contextlib import redirect_stdout, redirect_stderr
 from tempfile import NamedTemporaryFile, TemporaryDirectory
@@ -34,7 +35,7 @@ def main():
                     EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
                     STORAGES={'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
                               'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}}):
-                    result = DiscoverRunner(verbosity=1, interactive=False).run_tests([
+                    result = DiscoverRunner(verbosity=1, interactive=False).run_tests(sys.argv[1:] or [
                         'documents.test_shared_versions', 'documents.test_annotation_shares', 'documents.test_shared_history_browser'])
             except Exception as cause:
                 print('History test setup error type:', type(cause).__name__)

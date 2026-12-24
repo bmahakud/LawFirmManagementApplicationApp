@@ -18,6 +18,7 @@ const pageTitles = [
   { match: '/firm-admin/dashboard', title: 'Admin Dashboard', sub: 'Manage cases and coordinate firm operations.' },
   { match: '/firm-admin/cases/new', title: 'Create New Case', sub: 'Register a new matter and assign it to your branch team' },
   { match: '/firm-admin/cases', title: 'Cases', sub: 'Assign advocates, monitor hearings, and review matter status.' },
+  { match: '/firm-admin/court-portals', title: 'Court Portals', sub: 'Quick access to official Odisha court portals and daily cause list.' },
   { match: '/firm-admin/documents', title: 'Documents', sub: 'Review uploaded files, categories, and version history.' },
   { match: '/firm-admin/drafts', title: 'Drafts', sub: 'Track draft submissions, approvals, and revisions.' },
   { match: '/firm-admin/invoices', title: 'Invoices', sub: 'Generate invoices and monitor payment collection.' },

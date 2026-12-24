@@ -45,10 +45,10 @@ async function main() {
     await dialog.getByRole('checkbox', { name: 'I have permission' }).check();
     await dialog.getByRole('button', { name: 'Prepare preview', exact: true }).click();
     const changes = dialog.getByRole('region', { name: 'Court changes' });
-    await changes.getByText('disposed', { exact: true }).waitFor();
+    await changes.getByText('open', { exact: true }).waitFor();
     assert.equal(await dialog.getByRole('button', { name: 'Apply changes', exact: true }).isEnabled(), false);
     assert.equal(await dialog.getByLabel('Existing client', { exact: true }).count(), 0);
-    await dialog.getByRole('checkbox', { name: 'I reviewed this case preview and its assignments' }).check();
+    await dialog.getByRole('checkbox', { name: 'I reviewed this case preview' }).check();
     const artifacts = path.resolve(__dirname, '../../docs/screenshots/ecourts-phase5');
     fs.mkdirSync(artifacts, { recursive: true });
     await page.evaluate(() => {
@@ -79,7 +79,7 @@ async function main() {
     await page.goto(input.ui_url + '/advocate/calendar', { waitUntil: 'domcontentloaded' });
     // Set the calendar month directly; no dependency on the execution date.
     await page.locator('input[type="date"]').fill('2027-02-20');
-    const courtEvent = page.getByText('Court date: WA/1502/2025', { exact: true });
+    const courtEvent = page.getByText('Court date: ' + input.case_title, { exact: true });
     await courtEvent.first().waitFor();
     await page.getByText('All day · time not provided', { exact: true }).first().waitFor();
     await courtEvent.first().click();

@@ -3,5 +3,5 @@ export function resolveDocuMindUrl() {
   if (typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname)) {
     return 'http://localhost:3001';
   }
-  return 'https://mindmap.diracai.com';
+  throw new Error('NEXT_PUBLIC_DOCU_MIND_URL must be configured for this deployment.');
 }

@@ -217,3 +217,38 @@ class SharedHistoryConcurrencyTests(TransactionTestCase):
         result = self.race(self.base + f'versions/{initial.pk}/restore/', {'revision': 1, 'operation_id': str(uuid4())})
         self.assertEqual(result, [200, 200])
         self.assertEqual(self.share.versions.filter(kind='restore').count(), 1)
+
+
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest import skipUnless
+from django.db import connection, connections
+from django.test import TransactionTestCase
+from rest_framework.test import APIClient
+
+
+@skipUnless(connection.vendor == 'postgresql', 'Requires PostgreSQL row locks')
+class CanonicalDraftConcurrencyTests(TransactionTestCase):
+    client_class = APIClient
+
+    def setUp(self):
+        fixtures.PdfAnnotationShareTests.setUpTestData.__func__(type(self))
+        fixtures.PdfAnnotationShareTests.setUp(self)
+
+    def test_two_first_openings_create_one_workspace_and_history(self):
+        barrier = Barrier(2)
+        def open_draft(_):
+            connections.close_all()
+            try:
+                client = APIClient(); client.force_authenticate(self.advocate)
+                barrier.wait(timeout=10)
+                result = client.post('/api/documents/annotation-shares/ensure-case-draft/', self.selection, format='json')
+                return result.status_code, result.data.get('id')
+            finally:
+                connections.close_all()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(open_draft, range(2)))
+        self.assertEqual([status for status, _ in results], [200, 200])
+        self.assertEqual(results[0][1], results[1][1])
+        self.assertEqual(PdfAnnotationShare.objects.count(), 1)
+        self.assertEqual(PdfSharedVersion.objects.count(), 1)

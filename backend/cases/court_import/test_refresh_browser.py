@@ -48,8 +48,8 @@ class RefreshBrowserTests(LiveServerTestCase):
         case.save()
         user = api.get('/api/users/me/').data
         payload = {'api_url': self.live_server_url, 'ui_url': 'http://localhost:3000',
-                   'case_id': str(case.pk), 'token': Token.objects.create(user=actor).key, 'user': user,
-                   'text': text.replace('Pending', 'Disposed').replace('2027-01-20', '2027-02-20') +
+                   'case_id': str(case.pk), 'case_title': case.case_title, 'token': Token.objects.create(user=actor).key, 'user': user,
+                   'text': text.replace('Pending', 'Open').replace('2027-01-20', '2027-02-20') +
                    '\nJudges: Synthetic Refreshed Judge\nHearing History:\n1. 2026-12-17 — Synthetic hearing\n'
                    'Order Metadata:\n1. 2026-12-17 — Synthetic order (no document supplied)\n'}
         root = Path(__file__).resolve().parents[3]
@@ -61,7 +61,7 @@ class RefreshBrowserTests(LiveServerTestCase):
                 log.write(process.stdout + process.stderr)
             self.fail('Real browser integration failed; private diagnostic log: ' + log.name)
         case.refresh_from_db()
-        self.assertEqual(case.status, 'disposed')
+        self.assertEqual(case.status, 'open')
         self.assertEqual(case.judge_name, 'Synthetic Refreshed Judge')
         self.assertEqual(case.description, 'Synthetic manual notes to preserve')
         self.assertEqual(case.client_id, client.pk)
@@ -71,4 +71,4 @@ class RefreshBrowserTests(LiveServerTestCase):
         self.assertTrue(CalendarEvent.objects.get(case=case).all_day)
         source = CaseCourtProvenance.objects.get(case=case)
         self.assertEqual(source.original_court_fields['status']['case_status'], 'Pending')
-        self.assertEqual(source.latest_court_fields['status']['case_status'], 'Disposed')
+        self.assertEqual(source.latest_court_fields['status']['case_status'], 'Open')

@@ -20,7 +20,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   weight: ["400", "500", "600", "700", "800"],
 });
 
-const baseUrl = process.env.NEXT_PUBLIC_LAWFIRM_APP_URL || 'https://antlegal.anthemgt.com';
+const baseUrl = process.env.NEXT_PUBLIC_LAWFIRM_APP_URL || 'http://localhost:3000';
 
 export const viewport: Viewport = {
   themeColor: "#0e2340",

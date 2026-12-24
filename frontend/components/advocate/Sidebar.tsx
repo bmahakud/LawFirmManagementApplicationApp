@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
-  Scale, LayoutDashboard, Briefcase, Calendar, MessageSquare, LogOut, Users, Plus,
+  Scale, LayoutDashboard, Briefcase, Calendar, MessageSquare, LogOut, Users, Plus, Landmark,
   UserCheck, Settings, X, IndianRupee, UserCog, ChevronsUpDown,
   Check, RefreshCw, PanelLeftClose, PanelLeftOpen, Target, FilePenLine,
 } from 'lucide-react';
@@ -18,6 +18,7 @@ const navItems = [
   { label: 'My Clients', path: '/advocate/clients', icon: Users },
   { label: 'CRM & Leads', path: '/advocate/crm', icon: Target },
   { label: 'Cases', path: '/advocate/cases', icon: Briefcase },
+  { label: 'Court Portals', path: '/advocate/court-portals', icon: Landmark },
   { label: 'Shared Drafts', path: '/shared-annotations', icon: FilePenLine },
   { label: 'My Paralegals', path: '/advocate/paralegals', icon: UserCog },
   { label: 'Calendar', path: '/advocate/calendar', icon: Calendar },

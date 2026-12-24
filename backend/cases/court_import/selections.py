@@ -57,7 +57,7 @@ def validate_selections(user, data):
     if effective and branch is None:
         raise ValidationError({'branch_id': 'The associated branch is inactive or unavailable.'})
     client = pools['clients'].filter(pk=data['client_id']).first()
-    if not client:
+    if data['client_id'] and not client:
         raise ValidationError({'client_id': 'Select an existing client in your authorized scope.'})
     advocate_id = data['assigned_advocate_id'] or (user.pk if user.user_type == 'advocate' else None)
     advocate = pools['advocates'].filter(pk=advocate_id).first() if advocate_id else None
@@ -67,8 +67,8 @@ def validate_selections(user, data):
     if data['assigned_paralegal_id'] and not paralegal:
         raise ValidationError({'assigned_paralegal_id': 'Select an active paralegal in your authorized scope.'})
     # Lock selected rows inside the caller's transaction and recheck mutable ownership.
-    locked_client = Client.objects.select_for_update(no_key=connection.vendor == 'postgresql').get(pk=client.pk)
-    if locked_client.firm_id != user.firm_id or not pools['clients'].filter(pk=client.pk).exists():
+    locked_client = Client.objects.select_for_update(no_key=connection.vendor == 'postgresql').get(pk=client.pk) if client else None
+    if locked_client and (locked_client.firm_id != user.firm_id or not pools['clients'].filter(pk=client.pk).exists()):
         raise ValidationError({'client_id': 'Client scope changed. Reload the selections.'})
     for selected in sorted([x for x in [advocate, paralegal] if x], key=lambda x: str(x.pk)):
         CustomUser.objects.select_for_update(no_key=connection.vendor == 'postgresql').get(pk=selected.pk)

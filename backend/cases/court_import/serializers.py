@@ -73,7 +73,13 @@ class CaptureSerializer(StrictSerializer):
 
 
 class ProviderCaptureSerializer(StrictSerializer):
-    text = StringField(max_length=100000, trim_whitespace=False)
+    text = StringField(max_length=100000, trim_whitespace=False, required=False)
+    preview = serializers.DictField(required=False)
+
+    def validate(self, data):
+        if ('text' in data) == ('preview' in data):
+            raise serializers.ValidationError('A provider must return exactly one record format.')
+        return data
 
 
 class EmptySerializer(StrictSerializer):
@@ -83,8 +89,8 @@ class EmptySerializer(StrictSerializer):
 class ConfirmSerializer(StrictSerializer):
     preview_version = serializers.UUIDField()
     reviewed = serializers.BooleanField()
-    client_id = serializers.UUIDField()
-    representing = serializers.ChoiceField(choices=['petitioner', 'respondent'])
+    client_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    representing = serializers.ChoiceField(choices=['petitioner', 'respondent'], required=False, allow_null=True, default=None)
     assigned_advocate_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     assigned_paralegal_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     branch_id = serializers.UUIDField(required=False, allow_null=True, default=None)

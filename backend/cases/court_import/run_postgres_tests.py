@@ -7,6 +7,7 @@ from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 import os
+import sys
 import uuid
 
 
@@ -30,7 +31,8 @@ def main():
                         raise RuntimeError('Refusing to use an existing test database')
                 settings.DATABASES['default'].setdefault('TEST', {})['NAME'] = name
                 settings.OTP_TEST_MODE = True
-                result = DiscoverRunner(verbosity=1, interactive=False).run_tests(['cases.court_import'])
+                settings.ECOURTSINDIA_ENABLED = False
+                result = DiscoverRunner(verbosity=1, interactive=False).run_tests(sys.argv[1:] or ['cases.court_import'])
             except Exception as exc:
                 print('PostgreSQL test setup error type:', type(exc).__name__)
     print('Detailed private test log:', log.name)

@@ -81,6 +81,15 @@ def synchronize_calendar(case, source, actor):
     if event and source.refresh_metadata.get('event_updated_at') != event.updated_at.isoformat():
         return 'Existing calendar entry was edited manually and was preserved.'
     next_date = case.court_next_hearing_date
+    court_status = (source.latest_court_fields or source.original_court_fields).get('status', {}).get('case_status') or ''
+    if isinstance(next_date, str):
+        next_date = date.fromisoformat(next_date)
+    if case.status in {'disposed', 'closed'} or COURT_STATUSES.get(court_status.strip().lower()) in {'disposed', 'closed'} or (next_date and next_date < timezone.localdate()):
+        if event:
+            event.delete()
+            source.calendar_event = None
+            source.refresh_metadata.pop('event_updated_at', None)
+        return 'Disposed/closed cases and past court dates do not create upcoming calendar events.'
     if not next_date:
         return 'No next hearing date is available; no calendar entry was created.'
     # A manual timed hearing takes precedence; its Case save already manages it.

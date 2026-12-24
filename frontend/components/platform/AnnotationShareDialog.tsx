@@ -325,7 +325,7 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
               </section>
               <section className="rounded-lg bg-gray-50 p-3" aria-label="General access">
                 <p className="flex items-center gap-2 text-sm font-semibold"><LockKeyhole className="size-4" aria-hidden="true" /> Restricted</p>
-                <p className="mt-1 text-xs text-gray-700">People in your firm or on this case whom you add can open only this LiquidText draft from Shared Drafts or with the link (case details stay hidden).</p>
+                <p className="mt-1 text-xs text-gray-700">People you add can access this case and its shared drafts according to the permissions above.</p>
               </section>
               {!!older.length && (
                 <details className="text-sm">

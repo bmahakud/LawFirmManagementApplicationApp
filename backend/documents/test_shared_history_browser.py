@@ -87,3 +87,35 @@ class SharedHistoryBrowserTests(LiveServerTestCase):
             self.fail('Local browser history workflow failed. Private diagnostic log: ' + log.name)
         self.assertTrue(PdfSharedVersion.objects.filter(share_id=response.data['id'], kind='restore').exists())
         self.assertTrue(PdfSharedVersion.objects.filter(share_id=response.data['id'], created_by=actors['editor']).exists())
+
+    def test_first_case_open_and_sharing_use_one_viewer_and_history(self):
+        from .models_versions import CaseDraftVersion
+        firm = Firm.objects.create(firm_name='Synthetic Unified Firm', firm_code='SYN-UNIFIED')
+        owner = CustomUser.objects.create_user(username='unified-owner', user_type='advocate', firm=firm,
+            first_name='Synthetic', last_name='Owner', phone_number='9000000551')
+        viewer = CustomUser.objects.create_user(username='unified-viewer', user_type='client', phone_number='9000000552')
+        client = Client.objects.create(firm=firm, first_name='Synthetic Client', user_account=viewer)
+        case = Case.objects.create(firm=firm, client=client, created_by=owner, creator_role='advocate', assigned_advocate=owner,
+                                   case_title='Synthetic unified drafting case')
+        UserDocument.objects.create(firm=firm, case=case, uploaded_by=owner, document_title='Master Case Filing Pack',
+            document_type='evidence', document_file=ContentFile(synthetic_pdf(), name='synthetic-unified.pdf'))
+        identifier = f'doc-master-{case.pk}'
+        snapshot = {'workspaceId': f'workspace-case-{case.pk}', 'activeDocumentId': identifier,
+            'activeWorkspaceBoardId': 'default-board', 'workspaceBoards': [{'id': 'default-board', 'documentId': identifier,
+                'name': 'Workspace 1', 'createdAt': '2026-12-21T00:00:00Z', 'updatedAt': '2026-12-21T00:00:00Z'}],
+            'nodes': [{'id': 'unified-note', 'workspaceId': f'workspace-case-{case.pk}', 'kind': 'text', 'documentId': identifier,
+                'workspaceBoardId': 'default-board', 'text': 'Synthetic saved work before sharing',
+                'x': 40, 'y': 60, 'width': 300, 'height': 140, 'targetSurface': 'workspace'}]}
+        old = CaseDraftVersion.objects.create(case=case, document_identifier=identifier, snapshot_data=snapshot, created_by=owner)
+        api = APIClient(); api.force_authenticate(owner)
+        payload = {'api_url': self.live_server_url, 'case_id': str(case.pk), 'viewer_id': str(viewer.pk),
+                   'actor': {'user': api.get('/api/users/me/').data, 'token': Token.objects.create(user=owner).key}}
+        result = run(['node', 'tests/unified-draft.live.cjs'], cwd=Path(__file__).resolve().parents[2] / 'frontend',
+                     input=json.dumps(payload, default=str), text=True, capture_output=True, timeout=180)
+        if result.returncode:
+            with NamedTemporaryFile(mode='w', prefix='antlegal-unified-browser-', suffix='.log', delete=False) as log:
+                log.write(result.stdout + result.stderr)
+            self.fail('Unified draft browser failed; private log: ' + log.name)
+        from .models_annotation_shares import PdfAnnotationShare
+        self.assertEqual(PdfAnnotationShare.objects.filter(case=case).count(), 1)
+        self.assertTrue(CaseDraftVersion.objects.filter(pk=old.pk).exists())

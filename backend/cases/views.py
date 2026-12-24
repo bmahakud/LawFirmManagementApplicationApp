@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Q
 from rest_framework import viewsets, permissions, status, filters
 from rest_framework.decorators import action
@@ -54,10 +55,20 @@ class CaseViewSet(viewsets.ModelViewSet):
             
         return queryset
 
+    @action(detail=True, methods=['get'], url_path='import-options')
+    def import_options(self, request, pk=None):
+        from rest_framework import serializers
+        from .court_import.editing import edit_options
+        def identifier(key):
+            value = request.query_params.get(key)
+            return serializers.UUIDField().run_validation(value) if value else None
+        return Response(edit_options(request, self.get_object(), identifier('advocate'), identifier('branch')))
+
     def perform_create(self, serializer):
         from .creation import create_case_for_user
         create_case_for_user(self.request.user, serializer)
 
+    @transaction.atomic
     def perform_update(self, serializer):
         old_case = self.get_object()
         require_case_edit(self.request.user, old_case)
@@ -71,7 +82,7 @@ class CaseViewSet(viewsets.ModelViewSet):
         # Auto-assign client to advocate if advocate changed and client has no advocate
         if new_advocate and new_advocate != old_advocate:
             client = case.client
-            if not client.assigned_advocate:
+            if client and not client.assigned_advocate:
                 client.assigned_advocate = new_advocate
                 client.save()
         

@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/4.2/ref/settings/
 """
 
 import os
+import json
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -25,7 +26,7 @@ load_dotenv(BASE_DIR / '.env')
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv("SECRET_KEY", "django-insecure-=xggptfy$f3&hhpn)@bq=h8)f9_j936)v)75izwvp&(mvb78k-")
+SECRET_KEY = os.environ["SECRET_KEY"]
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv("DEBUG", "True") == "True"
@@ -151,33 +152,33 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/4.2/howto/static-files/
 
-ALWAYS_UPLOAD_FILES_TO_AWS = False  # Set to True to enable DigitalOcean Spaces upload
+ALWAYS_UPLOAD_FILES_TO_AWS = os.getenv("ALWAYS_UPLOAD_FILES_TO_AWS", "False").lower() == "true"
 
 # AWS Configuration (needed for both modes)
-AWS_ACCESS_KEY_ID = 'UCW66UXZOVY3QVYQLSEK'
-AWS_SECRET_ACCESS_KEY = 'TJi4SulSCtEU5RlHWsKkOpFoL0Qo/qVf5JB6Dcg8rWk'
-AWS_STORAGE_BUCKET_NAME = 'edrspace'
-AWS_S3_ENDPOINT_URL = 'https://sgp1.digitaloceanspaces.com'
+AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "")
+AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "")
+AWS_STORAGE_BUCKET_NAME = os.getenv("AWS_STORAGE_BUCKET_NAME", "")
+AWS_S3_ENDPOINT_URL = os.getenv("AWS_S3_ENDPOINT_URL", "")
 AWS_S3_OBJECT_PARAMETERS = {
     'CacheControl': 'max-age=86400',
 }
-AWS_LOCATION = 'edrcontainer1'
-AWS_DEFAULT_ACL = 'public-read'
-AWS_S3_REGION_NAME = 'sgp1'
-AWS_S3_FILE_OVERWRITE = False
-AWS_QUERYSTRING_AUTH = False
-AWS_S3_VERIFY = False
-AWS_S3_ADDRESSING_STYLE = 'virtual'
-AWS_S3_SIGNATURE_VERSION = 's3v4'
+AWS_LOCATION = os.getenv("AWS_LOCATION", "")
+AWS_DEFAULT_ACL = os.getenv("AWS_DEFAULT_ACL", "")
+AWS_S3_REGION_NAME = os.getenv("AWS_S3_REGION_NAME", "")
+AWS_S3_FILE_OVERWRITE = os.getenv("AWS_S3_FILE_OVERWRITE", "False").lower() == "true"
+AWS_QUERYSTRING_AUTH = os.getenv("AWS_QUERYSTRING_AUTH", "False").lower() == "true"
+AWS_S3_VERIFY = os.getenv("AWS_S3_VERIFY", "False").lower() == "true"
+AWS_S3_ADDRESSING_STYLE = os.getenv("AWS_S3_ADDRESSING_STYLE", "")
+AWS_S3_SIGNATURE_VERSION = os.getenv("AWS_S3_SIGNATURE_VERSION", "")
 
 # This means you are uploading to AWS even when running locally
 if ALWAYS_UPLOAD_FILES_TO_AWS:    
     # Media files configuration - pointing to DigitalOcean Space
-    MEDIA_URL = f'https://{AWS_STORAGE_BUCKET_NAME}.sgp1.digitaloceanspaces.com/{AWS_LOCATION}/media/'
+    MEDIA_URL = os.environ["STORAGE_MEDIA_URL"]
     MEDIA_ROOT = ''
     
     # Static files configuration - pointing to DigitalOcean Space
-    STATIC_URL = f'https://{AWS_STORAGE_BUCKET_NAME}.sgp1.digitaloceanspaces.com/{AWS_LOCATION}/static/'
+    STATIC_URL = os.environ["STORAGE_STATIC_URL"]
     # Modern Django 4.2+ Storage Configuration
     STORAGES = {
         "default": {
@@ -232,36 +233,20 @@ REST_FRAMEWORK = {
 }
 
 # Email Configuration (for OTP and notifications)
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = 'diracai.info@gmail.com'
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() == "true"
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
-DEFAULT_FROM_EMAIL = 'Exam Flow System <diracai.info@gmail.com>'
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "")
 
 # Default primary key field type
 
 # CORS Configuration
-CORS_ALLOWED_ORIGINS = list(set([
-    origin.strip()
-    for origin in os.getenv(
-        'CORS_ALLOWED_ORIGINS',
-        'http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001,http://localhost:3002,http://127.0.0.1:3002'
-    ).split(',') if origin.strip()
-] + [
-    'https://mindmap.diracai.com',
-    'https://antlegal.anthemgt.com',
-    'http://localhost:3000',
-    'http://localhost:3001',
-]))
+CORS_ALLOWED_ORIGINS = [value.strip() for value in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if value.strip()]
 
-CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^https://.*\.diracai\.com$",
-    r"^https://.*\.anthemgt\.com$",
-    r"^http://localhost:\d+$",
-    r"^http://127\.0\.0\.1:\d+$",
-]
+CORS_ALLOWED_ORIGIN_REGEXES = json.loads(os.getenv("CORS_ALLOWED_ORIGIN_REGEXES", "[]"))
 
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_HEADERS = [
@@ -277,18 +262,7 @@ CORS_ALLOW_HEADERS = [
 ]
 
 # CSRF Trusted Origins
-CSRF_TRUSTED_ORIGINS = list(set([
-    origin.strip()
-    for origin in os.getenv(
-        'CSRF_TRUSTED_ORIGINS',
-        'http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001,http://localhost:3002,http://127.0.0.1:3002'
-    ).split(',') if origin.strip()
-] + [
-    'https://mindmap.diracai.com',
-    'https://antlegal.anthemgt.com',
-    'https://*.diracai.com',
-    'https://*.anthemgt.com',
-]))
+CSRF_TRUSTED_ORIGINS = [value.strip() for value in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if value.strip()]
 
 # Allow iframes for media files (for document viewer)
 X_FRAME_OPTIONS = 'SAMEORIGIN'
@@ -308,8 +282,17 @@ OTP_TEST_CODE = os.getenv("OTP_TEST_CODE", "999999")
 
 # E-Courts API Configuration
 ECOURTS_API_KEY = os.getenv("ECOURTS_API_KEY", "")
-ECOURTS_BASE_URL = os.getenv("ECOURTS_BASE_URL", "https://apis.akshit.net/eciapi/17")
+ECOURTS_BASE_URL = os.getenv("ECOURTS_BASE_URL", "")
 
 # File Upload Size Configuration (50 MB Limit)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 52428800  # 50 MB
 FILE_UPLOAD_MAX_MEMORY_SIZE = 52428800  # 50 MB
+
+LAWFIRM_APP_URL = os.getenv("LAWFIRM_APP_URL", "").rstrip("/")
+
+MSG91_OTP_URL = os.getenv("MSG91_OTP_URL", "")
+
+# User-triggered eCourtsIndia Partner API. Disabled until a private key is supplied.
+ECOURTSINDIA_API_KEY = os.getenv("ECOURTSINDIA_API_KEY", "")
+ECOURTSINDIA_BASE_URL = os.getenv("ECOURTSINDIA_BASE_URL", "")
+ECOURTSINDIA_ENABLED = os.getenv("ECOURTSINDIA_ENABLED", "False").lower() == "true"

@@ -1,0 +1,154 @@
+{
+  "fixture_notice": "Sanitized from user-supplied API response. Parties, counsel, judges, free text and URLs are synthetic. No live lookup was made.",
+  "data": {
+    "courtCaseData": {
+      "caseNumber": "212600414782026",
+      "district": "Cuttack",
+      "state": "OD",
+      "stateCode": "11",
+      "districtCode": "1",
+      "caseTypeSub": "ORDINARY CIVIL MATTER SETTLEMENT OF RIGHTS 09-STATE EXCISE-TRADING IN LIQUOR-PRIVILEGES,LICENCES DISTILLERIES BREWERIES",
+      "causelistType": "Supplementary-Daily",
+      "courtName": "ODHC",
+      "courtNo": 3291,
+      "firDetails": {},
+      "judicialSection": "CIV",
+      "judicialSectionRaw": "Civil Section",
+      "historyOfCaseHearings": [
+        {
+          "causeListType": "Supplementary-Daily",
+          "judge": "Synthetic judge",
+          "hearingDate": "2026-12-15",
+          "purposeOfListing": "FRESH ADMISSION"
+        },
+        {
+          "causeListType": "False",
+          "judge": "Synthetic judge",
+          "businessOnDate": "2026-12-15",
+          "purposeOfListing": "Disposed"
+        }
+      ],
+      "filedDocuments": [
+        {
+          "srNo": "82",
+          "documentNo": "82",
+          "dateOfReceiving": "2026-12-08",
+          "filedBy": "Synthetic filedBy",
+          "advocateName": "Synthetic advocateName"
+        }
+      ],
+      "judgeCode": [
+        "Synthetic judgeCode 1",
+        "Synthetic judgeCode 2"
+      ],
+      "subordinateCourt": {},
+      "linkCases": [],
+      "benchName": "Division Bench",
+      "purpose": "FRESH ADMISSION",
+      "disposalType": "DISPOSED",
+      "disposalTypeRaw": "DISPOSED",
+      "contestedStatus": "CONTESTED",
+      "lastHearingDate": "2026-12-15",
+      "interimOrders": [],
+      "businessOnDateEntries": [
+        {
+          "date": "2026-12-15",
+          "courtOf": "Synthetic courtOf",
+          "business": "Synthetic business"
+        }
+      ],
+      "cnr": "ODHC010971812026",
+      "cnrCourtCode": "ODHC01",
+      "courtComplexCode": "ODHC01",
+      "cnrCaseNumber": "097181",
+      "cnrYear": "2026",
+      "caseType": "WP_C",
+      "caseTypeRaw": "WP(C)",
+      "caseStatus": "DISPOSED",
+      "filingNumber": "59314/2026",
+      "filingDate": "2026-12-08",
+      "registrationNumber": "41478/2026",
+      "registrationDate": "2026-12-11",
+      "nextHearingDate": "2026-12-15",
+      "decisionDate": "2026-12-15",
+      "caseDurationDays": 7,
+      "judges": [
+        "Synthetic judges 1",
+        "Synthetic judges 2"
+      ],
+      "petitioners": [
+        "Synthetic petitioners 1"
+      ],
+      "petitionerAdvocates": [
+        "Synthetic petitionerAdvocates 1"
+      ],
+      "respondents": [
+        "Synthetic respondents 1",
+        "Synthetic respondents 2",
+        "Synthetic respondents 3",
+        "Synthetic respondents 4"
+      ],
+      "respondentAdvocates": [
+        "Synthetic respondentAdvocates 1",
+        "Synthetic respondentAdvocates 2",
+        "Synthetic respondentAdvocates 3",
+        "Synthetic respondentAdvocates 4"
+      ],
+      "actsAndSections": "Constitution of India | Articles 226, 227",
+      "caseCategoryFacetPath": "Administrative/Not Specified",
+      "provisions": [
+        {
+          "actUrl": "https://court-record.example.test/metadata-only",
+          "url": "https://court-record.example.test/metadata-only",
+          "actKey": "1950/constitution",
+          "act": "Constitution of India",
+          "unit": "a",
+          "number": "226"
+        },
+        {
+          "actUrl": "https://court-record.example.test/metadata-only",
+          "url": "https://court-record.example.test/metadata-only",
+          "actKey": "1950/constitution",
+          "act": "Constitution of India",
+          "unit": "a",
+          "number": "227"
+        }
+      ],
+      "hasOrders": true,
+      "hasJudgments": true,
+      "orderCount": 1,
+      "interimOrderCount": 0,
+      "judgmentCount": 1,
+      "hearingCount": 2,
+      "iaCount": 2,
+      "taggedMatters": [],
+      "earlierCourtDetails": [],
+      "interlocutoryApplications": [
+        {
+          "regNo": "IA/24476/2026",
+          "remark": "Synthetic remark",
+          "filedBy": "Synthetic filedBy",
+          "filingDate": "2026-12-08",
+          "status": "Disposed"
+        },
+        {
+          "regNo": "IA/25075/2026",
+          "remark": "Synthetic remark",
+          "filedBy": "Synthetic filedBy",
+          "filingDate": "2026-12-15",
+          "status": "Pending"
+        }
+      ],
+      "listingDates": [],
+      "notices": [],
+      "judgmentOrders": [
+        {
+          "orderDate": "2026-12-15",
+          "orderType": "Final Order",
+          "orderUrl": "order-1.pdf"
+        }
+      ],
+      "caveatDetails": []
+    }
+  }
+}

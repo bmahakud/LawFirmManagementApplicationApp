@@ -79,6 +79,7 @@ from django.conf import settings
 
 from .court_form_fields import FIELD_BRIDGE
 from .court_form_layout import field_label, field_slots, fitting_size
+from .court_form_reflow import expanded_field_layout, reflow_fixed_pages
 
 # Dynamically locate the "Court Forms" directory across local Mac and production Linux
 _candidates = [
@@ -1714,7 +1715,22 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
     firm = getattr(case, 'firm', None) if case else (getattr(client, 'firm', None) if client else None)
     user_account = getattr(client, 'user_account', None) if client else None
 
+    from cases.court_import.party_display import case_party_details, complete_names
+    complete_parties = case_party_details(case) if case and getattr(case, 'court_imported', False) else None
+    party_field_keys = {
+        **dict.fromkeys(['p_name', 'plaintiff_name', 'petitioner_name', 'appellant_name', 'complainant_name', 'applicant_name', 'p1_applicant_name', 'p2_applicant_name', 'p3_applicant_name', 'p4_applicant_name'], 'petitioners'),
+        **dict.fromkeys(['d_name', 'defendant_name', 'respondent_name', 'accused_name', 'opposite_party', 'opposite_party_name', 'p1_opposite_party_name', 'p2_opposite_party_name', 'p3_opposite_party_name', 'p4_opposite_party_name'], 'respondents'),
+    }
+
     def _get_val(name):
+        party_key = party_field_keys.get(name)
+        if complete_parties and party_key:
+            explicit = field_values.get(name)
+            if explicit is None:
+                explicit = next((field_values[key] for key, side in party_field_keys.items() if side == party_key and field_values.get(key)), None)
+            if explicit is not None:
+                return '; '.join(complete_names(case, party_key, explicit))
+            return '; '.join(complete_parties[party_key])
         v = field_values.get(name)
         if v is not None:
             return normalize_year(name, v)
@@ -2375,28 +2391,15 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
             return ''
         return ''
 
-    descriptions = {}
-    # Semantic forms use flowing markup, but long entries can still consume an
-    # entire fixed table row. Use the same continuation pages for those values.
+    # Flowing HTML fields wrap within their original table/paragraph.
     if defn.get('is_semantic_form'):
-        semantic_pages = re.split(r'<div\b[^>]+\bid="p\d+"[^>]*>', raw_html)[1:]
-
-        def _semantic_value(name):
-            value = _get_val(name)
-            if is_edit_mode or (len(value) <= 180 and value.count('\n') < 4):
-                return value
-            if name not in descriptions:
-                key = re.compile(rf'(?:name|data-field)=["\']{re.escape(name)}["\']')
-                page = next((index for index, source in enumerate(semantic_pages, 1) if key.search(source)), 1)
-                descriptions[name] = (len(descriptions) + 1, page, value)
-            return f'[{descriptions[name][0]}]'
-
-        raw_html = _populate_semantic_html(raw_html, field_values, _semantic_value, is_edit_mode=is_edit_mode)
+        raw_html = _populate_semantic_html(raw_html, field_values, _get_val, is_edit_mode=is_edit_mode)
         fields = []
 
     # Build injected overlay markup
     fixed_positions = defn.get('fixed_field_positions', False)
     slots = field_slots(raw_html, fields, page_w, page_h, fixed_positions=fixed_positions)
+    expanded_slots, reflow_bands = expanded_field_layout(fields, slots, _get_val) if not is_edit_mode else ({}, {})
     global_styles = []
     global_scripts = [FIELD_BRIDGE] if is_edit_mode else []
     page_elements = {}
@@ -3320,10 +3323,6 @@ def render_form_html(template_name, field_values=None, is_edit_mode=False, form_
         global_styles.append(f'''
 <style>
 {f'@page {{ size: {page_size_rule}; margin: 0; }}' if not defn.get('is_semantic_form') else ''}
-@page court-form-details {{
-    size: {page_size_rule};
-    margin: 55px;
-}}
 body {{
     margin: 0 !important;
     padding: 0 !important;
@@ -3347,18 +3346,10 @@ body {{
     overflow-wrap: break-word;
     padding: 1px 2px;
 }
-.cf-form-details {
-    page: court-form-details;
-    break-before: page;
-    font: 13px/1.4 Arial, 'Noto Sans Devanagari', 'DejaVu Sans', sans-serif;
-}
-.cf-form-details h1 { font-size: 20px; }
-.cf-form-details dt { font-weight: bold; break-after: avoid; }
-.cf-form-details dd, .cf-print-val, .cf-filled {
+.cf-print-val, .cf-filled {
     white-space: pre-wrap;
     overflow-wrap: break-word;
 }
-.cf-form-details dd { margin: 2px 0 12px; }
 .cf-pdf-sig {
     position: absolute;
     z-index: 1000;
@@ -3382,14 +3373,16 @@ body {{
             p_idx = fld.get('page', 0)
             name = fld['name']
             slot = slots.get(name)
-            size = fitting_size(val, slot[2], slot[3], fld['type'] == 'textarea') if slot else None
+            expanded = expanded_slots.get(name)
+            if expanded:
+                slot = expanded
+                size = 12
+            else:
+                size = fitting_size(val, slot[2], slot[3], True) if slot else None
             if size is None:
-                number = len(descriptions) + 1
-                descriptions[name] = (number, p_idx + 1, val)
-                val = f'[{number}]'
-                size = fitting_size(val, slot[2], slot[3], False) if slot else None
-            if size is None:
-                continue
+                # Keep every original field present, including narrow slots.
+                slot = (fld['left'], fld['top'], fld['width'], fld['height'])
+                size = 10
             left, top, width, _ = slot
             pos_style = f"left:{left}px;top:{top}px;width:{width}px;font-size:{size}px;"
             if fixed_positions:
@@ -3452,20 +3445,13 @@ body {{
 <style media="print">
 #p0, #p1, .sheet {max-width: 100% !important; min-height: 0 !important; overflow: visible !important;}
 .cf-print-val, td {min-width: 0; overflow-wrap: break-word;}
-.cf-print-val {display: inline-block; max-width: 100%; font-weight: bold; color: #000;}
+.cf-print-val {display: inline-block; max-width: 100%; height: auto !important; min-height: 1em; white-space: pre-wrap; overflow: visible !important; font-weight: bold; color: #000;}
 .cf-print-val.cf-table-input, .cf-print-val.cf-table-textarea {display: block; width: 100%;}
 table {max-width: 100%; table-layout: fixed;}
 </style>
 </head>''')
-    if descriptions:
-        title = html_lib.escape(template_name)
-        items = ''.join(
-            f'<dt>[{number}] {html_lib.escape(field_label(name))} (form page {page})</dt>'
-            f'<dd>{html_lib.escape(value)}</dd>'
-            for name, (number, page, value) in descriptions.items()
-        )
-        details = f'<section class="cf-form-details"><h1>{title} — continued details</h1><dl>{items}</dl></section>'
-        final_html = final_html.replace('</body>', f'{details}\n</body>')
+    if not is_edit_mode and not defn.get('is_semantic_form'):
+        final_html = reflow_fixed_pages(final_html, reflow_bands, page_w, page_h)
 
     return final_html
 
@@ -3506,7 +3492,8 @@ def generate_pdf_from_html_template(form_obj):
                     raise TimeoutError('Court form PDF generation timed out')
                 status, data = reader.recv()
                 if status == 'success':
-                    return data
+                    from .pdf_paper import a4_pdf
+                    return a4_pdf(data)
                 print(f"WeasyPrint subprocess error: {data}")
                 return None
             finally:
@@ -3520,7 +3507,8 @@ def generate_pdf_from_html_template(form_obj):
             if wp is None:
                 import weasyprint as wp
             pdf_bytes = wp.HTML(string=rendered_html).write_pdf()
-            return pdf_bytes
+            from .pdf_paper import a4_pdf
+            return a4_pdf(pdf_bytes)
     except Exception as e:
         import traceback
         traceback.print_exc()

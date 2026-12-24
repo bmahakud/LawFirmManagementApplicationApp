@@ -8,7 +8,8 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.db import models
 from django.shortcuts import get_object_or_404
-from django.http import HttpResponse
+from django.http import HttpResponse, Http404
+from rest_framework.exceptions import PermissionDenied
 from django.utils import timezone
 
 from .models_templates import CourtFormTemplate, FilledCourtForm, CaseSignature, PersonalizedTemplate
@@ -180,11 +181,7 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
         form = self._supporting_file_form()
         if not form.is_in_filing_pack:
             return Response({'detail': 'This form is already in Supporting Files.'}, status=status.HTTP_400_BAD_REQUEST)
-        if form.generated_pdf:
-            with form.generated_pdf.open('rb') as source:
-                pdf = source.read()
-        else:
-            pdf = generate_court_form_pdf(form)
+        pdf = generate_court_form_pdf(form)
         if not pdf:
             return Response({'detail': 'Could not generate the court form PDF.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         copy = UserDocument.objects.create(
@@ -456,7 +453,6 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
         try:
             from django.shortcuts import get_object_or_404
             from django.http import HttpResponse
-            from django.views.decorators.clickjacking import xframe_options_exempt
             from .services.court_form_html_engine import render_form_html
 
             filled_form = get_object_or_404(self.get_queryset(), id=pk)
@@ -476,9 +472,9 @@ class FilledCourtFormViewSet(viewsets.ModelViewSet):
 
             response = HttpResponse(rendered_html, content_type='text/html; charset=utf-8')
             response['Cache-Control'] = 'private, no-store'
-            response['X-Frame-Options'] = 'ALLOWALL'
-            response.xframe_options_exempt = True
             return response
+        except (Http404, PermissionDenied):
+            raise
         except Exception as e:
             import traceback
             traceback.print_exc()

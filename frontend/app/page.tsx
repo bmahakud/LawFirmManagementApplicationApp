@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import LandingPageClient from './LandingPageClient';
 
-const baseUrl = process.env.NEXT_PUBLIC_LAWFIRM_APP_URL || 'https://antlegal.anthemgt.com';
+const baseUrl = process.env.NEXT_PUBLIC_LAWFIRM_APP_URL || 'http://localhost:3000';
 
 export const metadata: Metadata = {
   title: 'AntLegal | Modern Law Firm Management Suite & AI Operating System',

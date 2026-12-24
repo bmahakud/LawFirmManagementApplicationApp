@@ -153,3 +153,26 @@ test('all-day court dates display the date and never a made-up appointment time'
   assert.equal(event.date.getDate(), 1);
   assert.equal(event.time, 'All day · time not provided');
 });
+
+test('disposed cases and past provider dates never appear as upcoming hearings', () => {
+  const service = load();
+  assert.equal(service.upcomingCourtDate({ status: 'disposed', court_next_hearing_date: '2099-01-01' }, '2026-12-22'), null);
+  assert.equal(service.upcomingCourtDate({ status: 'pending', court_next_hearing_date: '2026-12-15' }, '2026-12-22'), null);
+  assert.equal(service.upcomingCourtDate({ status: 'pending', court_next_hearing_date: '2027-01-01' }, '2026-12-22'), '2027-01-01');
+  assert.equal(service.upcomingCourtDate({ status: 'open', court_next_hearing_date: '2027-01-01',
+    court_import_details: { latest_court_fields: { status: { case_status: 'DISPOSED' } } } }, '2026-12-22'), null);
+});
+test('provider billing and authentication failures provide actionable fallback messages', async () => {
+  for (const code of ['provider_insufficient_credits', 'provider_authentication_failed', 'provider_timeout']) {
+    const service = load(async () => new Response(JSON.stringify({ code }), { status: 503 }));
+    await assert.rejects(service.courtImports.search({ method: 'cnr', cnr_number: 'ODHC010611802025', source_mode: 'provider' }),
+      error => error.code === code && !error.message.includes('The connected provider is unavailable.'));
+  }
+});
+
+test('review-only confirmation omits client and team assignments', async () => {
+  let sent;
+  const service = load(async (url, init) => { sent = JSON.parse(init.body); return new Response(JSON.stringify({ state: 'confirmed' })); });
+  await service.courtImports.confirm('session', { preview_version: 'version', reviewed: true });
+  assert.deepEqual(sent, { preview_version: 'version', reviewed: true });
+});

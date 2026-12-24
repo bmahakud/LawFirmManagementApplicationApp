@@ -19,7 +19,7 @@ class RefreshTests(ConfirmHelpers, APITestCase):
         imported = self.confirm(self.prepare())
         self.assertEqual(imported.status_code, 201)
         self.case = Case.objects.get(pk=imported.data['case_id'])
-        self.updated = self.text.replace('Pending', 'Disposed').replace('2027-01-20', '2027-02-20') + (
+        self.updated = self.text.replace('Pending', 'Open').replace('2027-01-20', '2027-02-20') + (
             '\nJudges: Synthetic Judge A; Synthetic Judge B\n'
             'Hearing History:\n1. 2026-12-17 — Synthetic admission\n'
             'Order Metadata:\n1. 2026-12-17 — Synthetic interim order, document not supplied\n')
@@ -45,7 +45,7 @@ class RefreshTests(ConfirmHelpers, APITestCase):
         result = self.apply(session)
         self.assertEqual(result.status_code, 200)
         self.case.refresh_from_db()
-        self.assertEqual(self.case.status, 'disposed')
+        self.assertEqual(self.case.status, 'open')
         self.assertEqual(self.case.judge_name, 'Synthetic Judge A; Synthetic Judge B')
         self.assertIsNone(self.case.next_hearing_date)
         self.assertEqual(str(self.case.court_next_hearing_date), '2027-02-20')
@@ -65,6 +65,24 @@ class RefreshTests(ConfirmHelpers, APITestCase):
         self.assertEqual(len(source.latest_court_fields['hearing_history']), 1)
         self.assertEqual(len(source.latest_court_fields['orders']), 1)
         self.assertEqual(Case.objects.count(), 1)
+
+    def test_disposed_case_removes_only_the_managed_upcoming_event(self):
+        self.assertEqual(self.apply(self.refresh_session()).status_code, 200)
+        self.assertTrue(CalendarEvent.objects.filter(case=self.case).exists())
+        disposed = self.refresh_session(self.updated.replace('Open', 'Disposed'))
+        result = self.apply(disposed)
+        self.assertEqual(result.status_code, 200)
+        self.assertFalse(CalendarEvent.objects.filter(case=self.case).exists())
+        self.case.refresh_from_db()
+        self.assertEqual(str(self.case.court_next_hearing_date), '2027-02-20')
+
+    def test_active_case_with_past_next_date_has_no_upcoming_event(self):
+        past = (timezone.localdate() - timedelta(days=1)).isoformat()
+        text = self.updated.replace('2027-02-20', past).replace('2026-12-17', '2020-01-01')
+        text = text.replace('2026-12-15', '2020-01-01')
+        response = self.apply(self.refresh_session(text))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(CalendarEvent.objects.filter(case=self.case).exists())
 
     def test_manual_values_assignments_and_documents_preserved(self):
         from documents.models import UserDocument
@@ -189,7 +207,7 @@ class RefreshTests(ConfirmHelpers, APITestCase):
         self.assertEqual(self.search(refresh_case_id=str(self.case.pk)).status_code, 404)
 
     def test_unknown_status_is_preserved_only_in_source(self):
-        session = self.refresh_session(self.updated.replace('Disposed', 'Unrecognized court state'))
+        session = self.refresh_session(self.updated.replace('Open', 'Unrecognized court state'))
         self.assertEqual(self.apply(session).status_code, 200)
         self.case.refresh_from_db()
         self.assertEqual(self.case.status, 'pending')

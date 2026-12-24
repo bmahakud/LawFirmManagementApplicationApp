@@ -71,7 +71,7 @@ export default function DocumentViewer({
     if (!path) return '';
     if (path.startsWith('http')) return path;
     
-    const baseUrl = API_BASE_URL || 'https://antlegal.anthemgt.com';
+    const baseUrl = API_BASE_URL;
     return `${baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl}${path.startsWith('/') ? path : '/' + path}`;
   };
 

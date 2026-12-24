@@ -315,6 +315,45 @@ class PdfAnnotationShareTests(APITestCase):
         self.assertEqual(remapped.workspace_snapshot['nodes'][0]['title'], 'PAGE 5')
         self.assertEqual(remapped.annotations[0]['page'], 5)
 
+    def test_recompiled_pdf_keeps_shared_workspace_and_comment_access(self):
+        from documents.services.pdf_merger import _sync_master_pack_shares
+        self.workspace_snapshot['anchors'][0]['pageNumber'] = 2
+        self.workspace_snapshot['nodes'][0].update(sourcePageNumber=2, x=120, y=240)
+        self.annotation['page'] = 2
+        response = self.create_share([(self.super_admin, 'comment')])
+        self.assertEqual(response.status_code, 201, response.data)
+        share = PdfAnnotationShare.objects.get(pk=response.data['id'])
+        old_file = share.file_name
+        self.document.document_file.save('recompiled.pdf', ContentFile(b'%PDF-1.4 synthetic replacement'))
+        old = [{'id': 'synthetic-source', 'start_page': 2, 'end_page': 2, 'page_count': 1}]
+        new = [{'id': 'synthetic-source', 'start_page': 4, 'end_page': 4, 'page_count': 1}]
+        _sync_master_pack_shares(
+            self.case.pk, share.document_identifier, self.document.document_title,
+            share.file_name, self.document.document_file.name, actor=self.advocate,
+            page_mapping={'2': 4}, new_manifest=new,
+        )
+        share.refresh_from_db()
+        self.assertEqual(share.file_name, self.document.document_file.name)
+        self.assertEqual(share.annotations[0]['page'], 4)
+        self.assertEqual(share.workspace_snapshot['nodes'][0]['sourcePageNumber'], 4)
+        self.assertEqual(share.workspace_snapshot['nodes'][0]['x'], 120)
+        self.assertEqual(share.versions.first().source_file_name, share.file_name)
+        self.assertTrue(share.versions.filter(source_file_name=old_file).exists())
+        revision = share.revision
+        _sync_master_pack_shares(
+            self.case.pk, share.document_identifier, self.document.document_title,
+            share.file_name, share.file_name, actor=self.advocate, new_manifest=new,
+        )
+        share.refresh_from_db()
+        self.assertEqual(share.revision, revision)
+        self.client.force_authenticate(self.super_admin)
+        current = self.client.get(reverse('annotation-share-list'), {**self.selection, 'current': '1'})
+        self.assertEqual(current.data['results'][0]['id'], str(share.pk))
+        self.assertEqual(current.data['results'][0]['access'], 'comment')
+        detail = self.client.get(reverse('annotation-share-detail', args=[share.pk]))
+        self.assertEqual(detail.data['workspace_snapshot']['nodes'][0]['x'], 120)
+        self.assertTrue(detail.data['pdf_revision'])
+
     def test_case_creator_hierarchy_and_explicit_case_draft_access(self):
         from firms.models import Branch
         from cases.access import case_access
@@ -605,3 +644,98 @@ class PdfAnnotationShareTests(APITestCase):
             "revision": rev, "access": "edit", "comment_count": 1, "last_comment_id": comment_id,
         })
         self.assertEqual(still_synced.data, {"changed": False, "revision": rev, "access": "edit"})
+
+    def ensure_draft(self, **values):
+        return self.client.post('/api/documents/annotation-shares/ensure-case-draft/', {**self.selection, **values}, format='json')
+
+    def test_first_open_creates_private_workspace_without_recipients_and_is_idempotent(self):
+        response = self.ensure_draft()
+        self.assertEqual(response.status_code, 200, response.data)
+        share = PdfAnnotationShare.objects.get(pk=response.data['id'])
+        self.assertEqual(share.shared_by_id, self.advocate.pk)
+        self.assertFalse(share.case_access_authorized)
+        self.assertEqual(share.recipients.count(), 0)
+        self.assertEqual(share.versions.count(), 1)
+        self.assertEqual(self.ensure_draft().data['id'], response.data['id'])
+        self.assertEqual(PdfAnnotationShare.objects.count(), 1)
+
+    def test_first_open_preserves_latest_saved_workspace_and_older_private_versions(self):
+        saved = CaseDraftVersion.objects.create(case=self.case, document_identifier=self.selection['document_identifier'],
+            snapshot_data=self.workspace_snapshot, version_number=2, created_by=self.advocate)
+        response = self.ensure_draft()
+        self.assertEqual(response.status_code, 200, response.data)
+        share = PdfAnnotationShare.objects.get(pk=response.data['id'])
+        self.assertEqual(share.workspace_snapshot, self.workspace_snapshot)
+        self.assertTrue(CaseDraftVersion.objects.filter(pk=saved.pk).exists())
+        self.assertTrue(CaseDraftVersion.objects.filter(pk=self.private_version.pk).exists())
+        self.assertEqual(share.versions.first().created_at, saved.created_at)
+
+    def test_first_open_reuses_existing_shared_workspace_and_history(self):
+        existing = self.create_share([(self.super_admin, 'edit')])
+        self.assertEqual(existing.status_code, 201)
+        response = self.ensure_draft()
+        self.assertEqual(response.data['id'], existing.data['id'])
+        self.assertEqual(PdfAnnotationShare.objects.count(), 1)
+        self.assertEqual(PdfAnnotationShare.objects.get(pk=response.data['id']).recipients.count(), 1)
+
+    def test_viewer_first_open_never_becomes_owner_or_gets_history(self):
+        self.client.force_authenticate(self.super_admin)
+        response = self.ensure_draft()
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['access'], 'view')
+        share = PdfAnnotationShare.objects.get(pk=response.data['id'])
+        self.assertEqual(share.shared_by_id, self.advocate.pk)
+        self.assertEqual(self.client.get(f'/api/documents/annotation-shares/{share.pk}/versions/').status_code, 403)
+        self.assertEqual(self.client.put(f'/api/documents/annotation-shares/{share.pk}/workspace/',
+            {'revision': 1, 'workspace_snapshot': {}}, format='json').status_code, 403)
+
+    def test_first_open_denies_outsiders_clients_and_invalid_identifiers(self):
+        self.assertEqual(self.ensure_draft(document_identifier='unrelated').status_code, 404)
+        for actor in (self.outsider, self.client_user):
+            self.client.force_authenticate(actor)
+            self.assertEqual(self.ensure_draft().status_code, 404)
+        self.assertEqual(PdfAnnotationShare.objects.count(), 0)
+
+    def test_first_open_with_no_documents_returns_actionable_empty_state(self):
+        self.document.delete()
+        response = self.ensure_draft(document_identifier=f'doc-master-{self.case.pk}')
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('Add case documents', response.data['detail'])
+        self.assertEqual(PdfAnnotationShare.objects.count(), 0)
+
+    def test_sharing_permissions_update_same_workspace_and_history(self):
+        response = self.ensure_draft()
+        share = PdfAnnotationShare.objects.get(pk=response.data['id'])
+        base = f'/api/documents/annotation-shares/{share.pk}/'
+        result = self.client.put(base + 'workspace/', {'revision': 1, 'workspace_snapshot': self.workspace_snapshot}, format='json')
+        self.assertEqual(result.status_code, 200)
+        result = self.client.put(base + 'recipients/', {'revision': result.data['revision'],
+            'recipients': [{'user_id': str(self.super_admin.pk), 'access': 'edit'}]}, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(self.ensure_draft().data['id'], str(share.pk))
+        self.client.force_authenticate(self.super_admin)
+        self.assertEqual(self.ensure_draft().data['access'], 'edit')
+        self.assertEqual(self.client.get(base + 'versions/').status_code, 200)
+        self.assertEqual(PdfAnnotationShare.objects.count(), 1)
+
+    def test_initial_workspace_does_not_publish_private_undo_stacks(self):
+        previous = CaseDraftVersion.objects.create(case=self.case, document_identifier=self.selection['document_identifier'],
+            snapshot_data={**self.workspace_snapshot, 'historyPast': [{'private': 'old draft'}], 'historyFuture': []})
+        response = self.ensure_draft()
+        self.assertEqual(response.status_code, 200)
+        share = PdfAnnotationShare.objects.get(pk=response.data['id'])
+        self.assertNotIn('historyPast', share.workspace_snapshot)
+        self.assertNotIn('historyFuture', share.workspace_snapshot)
+        previous.refresh_from_db()
+        self.assertIn('historyPast', previous.snapshot_data)
+
+    def test_first_open_compiles_missing_master_from_existing_pdf(self):
+        from .test_shared_history_browser import synthetic_pdf
+        from django.core.files.base import ContentFile
+        self.document.document_file.save('valid-first-open.pdf', ContentFile(synthetic_pdf()), save=True)
+        response = self.ensure_draft(document_identifier=f'doc-master-{self.case.pk}')
+        self.assertEqual(response.status_code, 200, response.data)
+        share = PdfAnnotationShare.objects.get(pk=response.data['id'])
+        self.assertEqual(share.document_identifier, f'doc-master-{self.case.pk}')
+        self.assertTrue(UserDocument.objects.filter(case=self.case, document_title__icontains='Master Case Filing Pack').exists())
+        self.assertEqual(share.recipients.count(), 0)

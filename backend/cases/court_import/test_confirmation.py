@@ -77,6 +77,50 @@ class ConfirmationTests(ConfirmHelpers, APITestCase):
         self.assertEqual(CalendarEvent.objects.count(), 0)
         self.assertEqual(CaseActivity.objects.count(), 2)
 
+    def test_review_only_import_without_client_then_scoped_assignment(self):
+        Client.objects.all().delete()
+        for user in (self.owner, self.admin, self.advocate, self.solo):
+            with self.subTest(role=user.user_type, solo=user.firm_id is None):
+                self.client.force_authenticate(user)
+                session = self.prepare()
+                response = self.client.post(self.base + session['id'] + '/confirm/', {
+                    'preview_version': session['preview_version'], 'reviewed': True,
+                }, format='json')
+                self.assertEqual(response.status_code, 201, response.data)
+                case = Case.objects.get(pk=response.data['case_id'])
+                self.assertIsNone(case.client_id)
+                self.assertIsNone(case.representing)
+                self.assertEqual(case.created_by_id, user.pk)
+                self.assertEqual(Client.objects.count(), 0)
+                self.assertTrue(case.court_imported)
+                self.assertEqual(self.client.get('/api/cases/cases/' + str(case.pk) + '/').status_code, 200)
+                # Release the CNR for the next role's independent scenario.
+                case.delete()
+        self.client.force_authenticate(self.advocate)
+        session = self.prepare()
+        result = self.client.post(self.base + session['id'] + '/confirm/', {
+            'preview_version': session['preview_version'], 'reviewed': True,
+        }, format='json')
+        case = Case.objects.get(pk=result.data['case_id'])
+        own = Client.objects.create(firm=self.firm, assigned_advocate=self.advocate, first_name='Later client')
+        foreign = Client.objects.create(firm=self.other_firm, first_name='Outside client')
+        url = '/api/cases/cases/' + str(case.pk) + '/'
+        self.assertEqual(self.client.patch(url, {'client': str(foreign.pk)}, format='json').status_code, 400)
+        updated = self.client.patch(url, {'client': str(own.pk), 'representing': 'respondent'}, format='json')
+        self.assertEqual(updated.status_code, 200, updated.data)
+        case.refresh_from_db()
+        self.assertEqual(case.client_id, own.pk)
+        self.assertEqual(case.representing, 'respondent')
+        self.assertEqual(case.court_import_provenance.original_court_fields, session['preview'])
+
+    def test_manual_creation_still_requires_client(self):
+        self.client.force_authenticate(self.advocate)
+        result = self.client.post('/api/cases/cases/', {
+            'case_title': 'Manual without client', 'case_type': 'WA', 'client': None,
+        }, format='json')
+        self.assertEqual(result.status_code, 400)
+        self.assertIn('client', result.data)
+
     def test_dates_and_original_complete_parties_preserved(self):
         long_name = 'Synthetic party ' * 40
         session = self.prepare(self.text + '\nPetitioner: ' + long_name + '\nRegistration Number: REG-00001\nRegistration Date: 2025-12-20\nFiling Number: FILE-001')

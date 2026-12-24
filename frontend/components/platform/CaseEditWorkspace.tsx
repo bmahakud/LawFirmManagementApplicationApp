@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import {
   Briefcase, Save, X, Loader2, AlertCircle,
@@ -14,6 +14,7 @@ import { API } from '@/lib/api';
 import { caseRegisterHref, getCaseDirectory, withCaseDirectory } from '@/lib/caseWorkspace';
 import { useTopbarTitle } from './TopbarContext';
 import CaseTypeSelect from './CaseTypeSelect';
+import ImportedCaseEditDialog from './ImportedCaseEditDialog';
 
 // --- Types ---
 interface Option { value: string; label: string }
@@ -65,6 +66,7 @@ const Input = ({ label, required, ...props }: any) => (
     </label>
     <input
       {...props}
+      aria-label={label}
       className="h-11 w-full rounded-xl border border-gray-200 bg-white px-4 text-sm font-medium text-gray-900 outline-none transition-all focus:border-[#311042] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-purple-50 placeholder:text-gray-400"
     />
   </div>
@@ -77,9 +79,10 @@ const Select = ({ label, required, options, ...props }: any) => (
     </label>
     <select
       {...props}
+      aria-label={label}
       className="h-11 w-full appearance-none rounded-xl border border-gray-200 bg-white px-4 text-sm font-medium text-gray-900 outline-none transition-all focus:border-[#311042] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-purple-50"
     >
-      <option value="">Select {label}</option>
+      <option value="">{props.disabled ? 'Not assigned' : `Select ${label}`}</option>
       {options.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
   </div>
@@ -90,6 +93,7 @@ const TextArea = ({ label, ...props }: any) => (
     <label className="text-xs font-semibold text-gray-700">{label}</label>
     <textarea
       {...props}
+      aria-label={label}
       rows={3}
       className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-900 outline-none transition-all focus:border-[#311042] advocate:focus:border-advocate-brand focus:ring-4 focus:ring-purple-50 resize-none placeholder:text-gray-400"
     />
@@ -128,6 +132,12 @@ const SectionCard = ({
   </div>
 );
 
+function importedChoices(data: any) {
+  const row = (id: string | null, label: string) => id ? [{ value: id, label: label || 'Current assignment' }] : [];
+  return { clients: row(data.client, data.client_name), advocates: row(data.assigned_advocate, data.advocate_name),
+    paralegals: row(data.assigned_paralegal, data.paralegal_name), branches: row(data.branch, data.branch_name) };
+}
+
 // --- Main Component ---
 export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
   const router = useRouter();
@@ -138,6 +148,9 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
   const registerHref = caseRegisterHref(viewBase, directory);
 
   const [form, setForm] = useState<any>(null);
+  const original = useRef<Record<string, unknown>>({});
+  const [record, setRecord] = useState<any>(null);
+  const [showImportSettings, setShowImportSettings] = useState(false);
   const [options, setOptions] = useState<any>({ clients: [], advocates: [], paralegals: [], branches: [] });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -152,16 +165,16 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
     const load = async () => {
       try {
         setLoading(true);
-        const [caseRes, opts] = await Promise.all([
-          customFetch(API.CASES.DETAIL(caseId)),
-          fetchDropdownOptions(),
-        ]);
+        const caseRes = await customFetch(API.CASES.DETAIL(caseId));
         const data = await caseRes.json();
         if (!caseRes.ok) throw new Error(data.detail || 'Failed to fetch case.');
+        if (!['manage', 'edit'].includes(data.access)) throw new Error('You need edit access to change this case.');
+        setRecord(data);
+        const opts = data.court_imported ? importedChoices(data) : await fetchDropdownOptions();
 
         const isUnreg = data.is_registered === false;
         const initialStage = data.filing_stage || (data.is_registered ? 'registered' : data.unregistered_no ? 'checking' : 'filing');
-        setForm({
+        const initial = {
           court_imported: Boolean(data.court_imported),
           case_title: data.case_title ?? '',
           case_number: data.case_number ?? '',
@@ -202,9 +215,11 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
           representing: data.representing ?? '',
           cnr_number: data.cnr_number ?? '',
           filing_date: data.filing_date?.split('T')[0] ?? '',
-          next_hearing_date: data.next_hearing_date?.split('T')[0] ?? '',
+          next_hearing_date: data.court_imported && data.next_hearing_date ? (() => { const value = new Date(data.next_hearing_date); return new Date(value.getTime() - value.getTimezoneOffset() * 60000).toISOString().slice(0, 16); })() : data.next_hearing_date?.split('T')[0] ?? '',
           solo_advocate: data.solo_advocate ?? '',
-        });
+        };
+        original.current = initial;
+        setForm(initial);
         setOptions(opts);
       } catch (err: any) {
         setError(err.message);
@@ -242,6 +257,16 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
         }
       });
       payload.description = payload.description || '';
+      if (form.court_imported) {
+        // Keep untouched imported values and date-only source fields intact.
+        // Assignments are changed through the scoped representation dialog.
+        const managed = new Set(['court_imported', 'client', 'assigned_advocate', 'assigned_paralegal', 'branch', 'representing', 'solo_advocate']);
+        for (const key of Object.keys(payload)) {
+          const changed = key === 'is_registered' ? form.filing_stage !== original.current.filing_stage : form[key] !== original.current[key];
+          if (managed.has(key) || !changed) delete payload[key];
+        }
+      }
+
 
       const res = await customFetch(API.CASES.DETAIL(caseId), {
         method: 'PATCH',
@@ -250,7 +275,7 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Failed to update case.');
+      if (!res.ok) throw new Error(data.detail || Object.entries(data).map(([key, value]) => `${key.replaceAll('_', ' ')}: ${Array.isArray(value) ? value.join(' ') : String(value)}`).join(' · ') || 'Failed to update case.');
 
       if (form.category === 'pre_litigation' && data.category === 'court_case') {
         toast.success('Matter moved to Court Cases');
@@ -294,15 +319,32 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
     }
   };
 
-  if (loading || !form) return (
+  if (loading) return (
     <div className="flex items-center justify-center min-h-[60vh]">
       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-800"></div>
     </div>
   );
 
+  const importSettings = showImportSettings && record && <ImportedCaseEditDialog caseData={{ ...record, description: form?.description ?? record.description, priority: form?.priority ?? record.priority, advocate_ref_no: form?.advocate_ref_no ?? record.advocate_ref_no }}
+    onClose={() => setShowImportSettings(false)} onSaved={updated => {
+      setRecord(updated); setOptions(importedChoices(updated));
+      const settings = { client: updated.client || '', representing: updated.representing || '',
+        assigned_advocate: updated.assigned_advocate || '', assigned_paralegal: updated.assigned_paralegal || '',
+        branch: updated.branch || '', opposing_counsel: updated.opposing_counsel || '',
+        advocate_ref_no: updated.advocate_ref_no || '', priority: updated.priority || '', description: updated.description || '' };
+      original.current = { ...original.current, ...settings };
+      setForm((previous: any) => ({ ...previous, ...settings }));
+      setShowImportSettings(false); toast.success('Case settings saved successfully!');
+    }} />;
+  if (!form) return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">{error || 'This case is unavailable.'}</div>;
+  if (record?.court_imported && !record.import_setup_complete) return <section className="rounded-xl border border-slate-200 bg-white p-6">
+    <h1 className="font-semibold">Complete import settings</h1><p className="mt-2 text-sm text-slate-600">Confirm the represented party and client before editing full case details.</p>
+    <button type="button" onClick={() => setShowImportSettings(true)} className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">Complete import settings</button>{importSettings}
+  </section>;
+
   return (
     <div className="w-full">
-
+      {importSettings}
       {/* Breadcrumbs */}
       <div className="mb-3 flex flex-wrap items-center text-sm text-gray-500 advocate:workspace-text-inset">
         <span className="hover:text-gray-900 cursor-pointer" onClick={() => router.push(registerHref)}>Cases</span>
@@ -362,6 +404,10 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
           </div>
         )}
 
+        {form.court_imported && <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-slate-700">
+          Edit the case details below. The original eCourts record remains preserved.
+          <button type="button" onClick={() => setShowImportSettings(true)} className="ml-3 font-semibold underline">Client &amp; team settings</button>
+        </div>}
         {/* --- FORM SECTIONS (Modular Clean Cards) --- */}
         <div className="space-y-6">
 
@@ -514,8 +560,8 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 <Select label="Category" required disabled={form.filing_stage !== 'filing'}
                   value={form.filing_stage === 'filing' ? form.category : 'court_case'} onChange={(e: any) => setForm({ ...form, category: e.target.value })} options={[{ value: 'court_case', label: 'Court Case' }, { value: 'pre_litigation', label: 'Pre-litigation' }]} />
-                <Select label="Process Stage" required value={form.stage} onChange={(e: any) => setForm({ ...form, stage: e.target.value })} options={[{ value: 'case_filing', label: 'Case Filing' }, { value: 'notice', label: 'Notice' }, { value: 'evidence', label: 'Evidence' }, { value: 'arguments', label: 'Arguments' }, { value: 'judgment', label: 'Judgment' }]} />
-                <Select label="Status" required value={form.status} onChange={(e: any) => setForm({ ...form, status: e.target.value })} options={[{ value: 'open', label: 'Open' }, { value: 'in_progress', label: 'In Progress' }, { value: 'closed', label: 'Closed' }]} />
+                <Select label="Process Stage" required={!form.court_imported} value={form.stage} onChange={(e: any) => setForm({ ...form, stage: e.target.value })} options={form.court_imported ? ['initial_consultation', 'document_collection', 'case_research', 'notice_drafting', 'negotiation', 'case_filing', 'hearing', 'evidence', 'judgment', 'appeal', 'execution', 'closed'].map(value => ({ value, label: value.replaceAll('_', ' ') })) : [{ value: 'case_filing', label: 'Case Filing' }, { value: 'notice', label: 'Notice' }, { value: 'evidence', label: 'Evidence' }, { value: 'arguments', label: 'Arguments' }, { value: 'judgment', label: 'Judgment' }]} />
+                <Select label="Status" required value={form.status} onChange={(e: any) => setForm({ ...form, status: e.target.value })} options={form.court_imported ? ['pending', 'open', 'in_progress', 'on_hold', 'closed', 'won', 'lost', 'pre_litigation', 'running', 'disposed', 'created', 'filed', 'evidence', 'hearing', 'judgment'].map(value => ({ value, label: value.replaceAll('_', ' ') })) : [{ value: 'open', label: 'Open' }, { value: 'in_progress', label: 'In Progress' }, { value: 'closed', label: 'Closed' }]} />
                 <Select label="Priority" required value={form.priority} onChange={(e: any) => setForm({ ...form, priority: e.target.value })} options={[{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }]} />
               </div>
 
@@ -535,11 +581,11 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
             icon={Users}
           >
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              <Select label="Client" required value={form.client} onChange={(e: any) => setForm({ ...form, client: e.target.value })} options={options.clients} />
+              <Select label="Client" disabled={Boolean(form.court_imported)} required={!form.court_imported} value={form.client} onChange={(e: any) => setForm({ ...form, client: e.target.value })} options={options.clients} />
               <Input label="Petitioner Name" value={form.petitioner_name} onChange={(e: any) => setForm({ ...form, petitioner_name: e.target.value })} placeholder="e.g. Saroj Das" />
               <Input label="Respondent Name" value={form.respondent_name} onChange={(e: any) => setForm({ ...form, respondent_name: e.target.value })} placeholder="e.g. State of Odisha & Others" />
               <Input label="Opposing Counsel" value={form.opposing_counsel} onChange={(e: any) => setForm({ ...form, opposing_counsel: e.target.value })} placeholder="e.g. Adv. R.K. Mohapatra" />
-              <Select label="Representing" required value={form.representing} onChange={(e: any) => setForm({ ...form, representing: e.target.value })} options={[{ value: 'petitioner', label: 'Petitioner' }, { value: 'respondent', label: 'Respondent' }]} />
+              <Select label="Representing" disabled={Boolean(form.court_imported)} required={!form.court_imported} value={form.representing} onChange={(e: any) => setForm({ ...form, representing: e.target.value })} options={[{ value: 'petitioner', label: 'Petitioner' }, { value: 'respondent', label: 'Respondent' }]} />
             </div>
           </SectionCard>
 
@@ -554,10 +600,10 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
               <Input label="Court No." required value={form.court_no} onChange={(e: any) => setForm({ ...form, court_no: e.target.value })} placeholder="e.g. Courtroom 3" />
               <Input label="Judge Name" value={form.judge_name} onChange={(e: any) => setForm({ ...form, judge_name: e.target.value })} placeholder="e.g. Hon'ble Justice S. Mishra" />
               <Input label="District" value={form.district} onChange={(e: any) => setForm({ ...form, district: e.target.value })} placeholder="e.g. Cuttack" />
-              <Select label="State" value={form.state} onChange={(e: any) => setForm({ ...form, state: e.target.value })} options={STATE_OPTIONS.map(s => ({ value: s, label: s }))} />
+              <Select label="State" value={form.state} onChange={(e: any) => setForm({ ...form, state: e.target.value })} options={[...STATE_OPTIONS, ...(form.state && !STATE_OPTIONS.includes(form.state) ? [form.state] : [])].map(s => ({ value: s, label: s }))} />
               <Input label="CNR Number" value={form.cnr_number} onChange={(e: any) => setForm({ ...form, cnr_number: e.target.value })} placeholder="e.g. ORHC010023452026" />
               <Input label="Filing Date" type="date" value={form.filing_date} onChange={(e: any) => setForm({ ...form, filing_date: e.target.value })} />
-              <Input label="Next Hearing Date" type="date" value={form.next_hearing_date} onChange={(e: any) => setForm({ ...form, next_hearing_date: e.target.value })} />
+              <Input label={form.court_imported ? "Manual Next Hearing (date and time)" : "Next Hearing Date"} type={form.court_imported ? "datetime-local" : "date"} value={form.next_hearing_date} onChange={(e: any) => setForm({ ...form, next_hearing_date: e.target.value })} />
             </div>
           </SectionCard>
 
@@ -568,10 +614,10 @@ export function CaseEditWorkspace({ viewBase }: { viewBase: string }) {
             icon={User}
           >
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <Select label="Branch" required value={form.branch} onChange={(e: any) => setForm({ ...form, branch: e.target.value })} options={options.branches} />
-              <Select label="Assigned Advocate" required value={form.assigned_advocate} onChange={(e: any) => setForm({ ...form, assigned_advocate: e.target.value })} options={options.advocates} />
-              <Select label="Assigned Paralegal" value={form.assigned_paralegal} onChange={(e: any) => setForm({ ...form, assigned_paralegal: e.target.value })} options={options.paralegals} />
-              <Select label="Solo Advocate" value={form.solo_advocate} onChange={(e: any) => setForm({ ...form, solo_advocate: e.target.value })} options={options.advocates} />
+              <Select label="Branch" disabled={Boolean(form.court_imported)} required={!form.court_imported} value={form.branch} onChange={(e: any) => setForm({ ...form, branch: e.target.value })} options={options.branches} />
+              <Select label="Assigned Advocate" disabled={Boolean(form.court_imported)} required={!form.court_imported} value={form.assigned_advocate} onChange={(e: any) => setForm({ ...form, assigned_advocate: e.target.value })} options={options.advocates} />
+              <Select label="Assigned Paralegal" disabled={Boolean(form.court_imported)} value={form.assigned_paralegal} onChange={(e: any) => setForm({ ...form, assigned_paralegal: e.target.value })} options={options.paralegals} />
+              <Select label="Solo Advocate" disabled={Boolean(form.court_imported)} value={form.solo_advocate} onChange={(e: any) => setForm({ ...form, solo_advocate: e.target.value })} options={options.advocates} />
             </div>
           </SectionCard>
 

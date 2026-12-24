@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
+import { a4PageLayout } from '@/lib/pdf-paper';
 import { toast } from 'react-hot-toast';
 
 interface OutlineItem {
@@ -57,7 +58,7 @@ export default function CustomPDFViewer({
   isMasterPdf = false,
   canEditBookmarks = false,
   showPageLabels = false,
-  initialZoomMode = 'fit-width',
+  initialZoomMode = 'fit-page',
   initialSidebarOpen = true,
   onBookmarksUpdated
 }: CustomPDFViewerProps) {
@@ -943,7 +944,7 @@ export default function CustomPDFViewer({
       try {
         capturePageAnchor();
         const page1 = await pdfDoc.getPage(1);
-        const vp = page1.getViewport({ scale: 1, rotation });
+        const vp = a4PageLayout(page1, 1, rotation);
         const container = scrollContainerRef.current;
         const availableWidth = container.clientWidth - 48;
         const availableHeight = container.clientHeight - 48;
@@ -2547,7 +2548,7 @@ const PDFPageCanvas = React.forwardRef<HTMLDivElement, PDFPageCanvasProps>(
           .getPage(pageNum)
           .then((page: any) => {
             if (!isMounted) return;
-            const vp = page.getViewport({ scale: 1, rotation });
+            const vp = a4PageLayout(page, 1, rotation);
             setPageDims({ width: vp.width, height: vp.height });
           })
           .catch(() => { });
@@ -2607,17 +2608,18 @@ const PDFPageCanvas = React.forwardRef<HTMLDivElement, PDFPageCanvasProps>(
           const canvas = canvasRef.current;
           if (!canvas) return;
 
-          const viewport = page.getViewport({ scale, rotation });
+          const paper = a4PageLayout(page, scale, rotation);
+          const viewport = paper.viewport;
           const outputScale = window.devicePixelRatio || 1;
 
-          canvas.width = Math.floor(viewport.width * outputScale);
-          canvas.height = Math.floor(viewport.height * outputScale);
-          canvas.style.width = `${Math.floor(viewport.width)}px`;
-          canvas.style.height = `${Math.floor(viewport.height)}px`;
+          canvas.width = Math.floor(paper.width * outputScale);
+          canvas.height = Math.floor(paper.height * outputScale);
+          canvas.style.width = `${Math.floor(paper.width)}px`;
+          canvas.style.height = `${Math.floor(paper.height)}px`;
           canvas.style.backgroundColor = '#ffffff';
 
           // Sync exact dimensions
-          setPageDims({ width: viewport.width / scale, height: viewport.height / scale });
+          setPageDims({ width: paper.width / scale, height: paper.height / scale });
 
           // Standard 2D context with pure white canvas fill to eliminate any black background/borders
           const ctx = canvas.getContext('2d');
@@ -2635,6 +2637,7 @@ const PDFPageCanvas = React.forwardRef<HTMLDivElement, PDFPageCanvasProps>(
           const renderContext = {
             canvasContext: ctx,
             viewport,
+            transform: [1, 0, 0, 1, paper.x, paper.y],
             background: 'rgb(255, 255, 255)'
           };
 
@@ -2653,6 +2656,8 @@ const PDFPageCanvas = React.forwardRef<HTMLDivElement, PDFPageCanvasProps>(
             const textDiv = textLayerRef.current;
             if (textDiv) {
               textDiv.innerHTML = '';
+              textDiv.style.left = `${paper.x}px`;
+              textDiv.style.top = `${paper.y}px`;
               textDiv.style.width = `${Math.floor(viewport.width)}px`;
               textDiv.style.height = `${Math.floor(viewport.height)}px`;
 
@@ -2789,12 +2794,13 @@ function ThumbnailItem({ pdfDoc, pageNum, rotation = 0, isCurrent, onClick, cont
         .getPage(pageNum)
         .then((page: any) => {
           if (!isMounted || !page || page.destroyed || !page._transport?.messageHandler) return;
-          const vp = page.getViewport({ scale: 0.25, rotation });
+          const paper = a4PageLayout(page, 0.25, rotation);
+          const vp = paper.viewport;
           const canvas = canvasRef.current;
           if (!canvas) return;
 
-          canvas.width = Math.floor(vp.width);
-          canvas.height = Math.floor(vp.height);
+          canvas.width = Math.floor(paper.width);
+          canvas.height = Math.floor(paper.height);
           canvas.style.backgroundColor = '#ffffff';
           const ctx = canvas.getContext('2d');
           if (!ctx) return;
@@ -2808,7 +2814,7 @@ function ThumbnailItem({ pdfDoc, pageNum, rotation = 0, isCurrent, onClick, cont
             } catch (e) {}
           }
 
-          const task = page.render({ canvasContext: ctx, viewport: vp, background: 'rgb(255, 255, 255)' });
+          const task = page.render({ canvasContext: ctx, viewport: vp, transform: [1, 0, 0, 1, paper.x, paper.y], background: 'rgb(255, 255, 255)' });
           renderTaskRef.current = task;
 
           task.promise

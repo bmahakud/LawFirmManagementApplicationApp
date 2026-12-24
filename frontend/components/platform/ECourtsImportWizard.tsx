@@ -1,11 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type FormEvent, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import ECourtsImportAssignments from './ECourtsImportAssignments';
 import { AlertCircle, ArrowRight, Building2, Check, ExternalLink, FileText, Gavel, Loader2, RefreshCw, Search, ShieldCheck, Users, X } from 'lucide-react';
 import { buildCourtSearch, conflictMessage, courtDate, courtImports, CourtImportApiError, OFFICIAL_ECOURTS_URL, ORISSA_HIGH_COURT, previewWarnings,
-  type CourtImportSession, type CourtPreview, type SearchMethod, type SearchSource, type CourtAssignment, type CourtConfirm, type CourtRefreshConfirm, type CourtRefreshTarget } from '@/lib/ecourts-import';
+  type CourtImportSession, type CourtPreview, type SearchMethod, type SearchSource, type CourtConfirm, type CourtRefreshConfirm, type CourtRefreshTarget } from '@/lib/ecourts-import';
 import './ecourts-import.css';
 
 function Value({ value }: { value: string | string[] | null | undefined }) {
@@ -45,6 +44,7 @@ function Preview({ preview, previous }: { preview: CourtPreview; previous: boole
         <Detail label="Filing number" value={ids.filing_number} /><Detail label="Filing date" value={courtDate(ids.filing_date)} />
         <Detail label="Diary number" value={ids.diary_number} /><Detail label="Acts" value={preview.provisions.acts} /><Detail label="Sections" value={preview.provisions.sections} />
         <Detail label="Available hearing history" value={preview.hearing_history} /><Detail label="Available order metadata" value={preview.orders} />
+        <Detail label="Filed document metadata" value={preview.filed_documents} /><Detail label="Interlocutory applications" value={preview.interlocutory_applications} />
         <Detail label="Source" value={preview.source_mode === 'pasted_plain_text' ? 'Pasted court record' : 'Connected provider'} />
       </dl>
       {preview.missing_fields.length > 0 && <p className="eci-muted">Missing: {preview.missing_fields.map(field => field.split('.').pop()?.replace(/_/g, ' ')).join(', ')}.</p>}
@@ -72,11 +72,8 @@ export default function ECourtsImportWizard({ accent, viewBase, refreshTarget, o
   const [rejected, setRejected] = useState<CourtPreview | null>(null);
   const [expired, setExpired] = useState(false);
   const [forbidden, setForbidden] = useState(false);
-  const [assignment, setAssignment] = useState<CourtAssignment>({ client_id: '', representing: '', assigned_advocate_id: '', assigned_paralegal_id: '', branch_id: '', internal_reference: '' });
   const [reviewed, setReviewed] = useState(false);
-  const [choicesReady, setChoicesReady] = useState(false);
   const [frozenConfirmation, setFrozenConfirmation] = useState<CourtConfirm | CourtRefreshConfirm | null>(null);
-  const changeAssignment = useCallback((update: SetStateAction<CourtAssignment>) => { setAssignment(update); setReviewed(false); }, []);
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -129,8 +126,17 @@ export default function ECourtsImportWizard({ accent, viewBase, refreshTarget, o
     void perform('Searching court records…', async signal => {
       const criteria = buildCourtSearch(method, useManual ? 'pasted_plain_text' : source, fields);
       const result = await courtImports.search({ ...criteria, ...(refreshTarget ? { refresh_case_id: refreshTarget.id } : {}) }, signal);
-      setSession(result); setManual(result.search?.mode !== 'candidates' || !result.search.candidates.length);
-      setCandidate(''); setRejected(null); setExpired(false); setNotice('');
+      setSession(result);
+      const candidates = result.search?.candidates || [];
+      if (criteria.method === 'cnr' && candidates.length === 1) {
+        const captured = await courtImports.capture(result.id, { candidate_id: candidates[0].id, permitted_use_confirmed: true }, signal);
+        setSession({ ...captured, search: result.search });
+        setManual(false); setCandidate(candidates[0].id); setReviewed(false);
+      } else {
+        setSession(result); setManual(result.search?.mode !== 'candidates' || !candidates.length);
+        setCandidate('');
+      }
+      setRejected(null); setExpired(false); setNotice('');
     });
   }
 
@@ -146,20 +152,18 @@ export default function ECourtsImportWizard({ accent, viewBase, refreshTarget, o
   const preview = session?.preview;
   const stage = !session ? 0 : preview ? 2 : 1;
   const canCapture = !busy && !expired && !forbidden && consent && (manual ? text.trim().length > 0 && text.length <= 100000 : !!candidate);
-  const canConfirm = !busy && !forbidden && (!!frozenConfirmation || (!!preview?.accepted && !expired && !rejected && session?.persistence_enabled && !!session.preview_version && !session.duplicate_cnr && !session.confirmation_blockers?.length && reviewed && (refreshTarget ? !!session.refresh && !session.refresh.case_changed : choicesReady && !!assignment.client_id && !!assignment.representing)));
+  const canConfirm = !busy && !forbidden && (!!frozenConfirmation || (!!preview?.accepted && !expired && !rejected && session?.persistence_enabled && !!session.preview_version && !session.duplicate_cnr && !session.confirmation_blockers?.length && reviewed && (refreshTarget ? !!session.refresh && !session.refresh.case_changed : true)));
   const update = (key: keyof typeof fields, value: string) => setFields(previous => ({ ...previous, [key]: value }));
 
   function confirmImport() {
     if (!session || !canConfirm) return;
-    const payload = frozenConfirmation || (refreshTarget ? { preview_version: session.preview_version!, reviewed: true } : { preview_version: session.preview_version!, reviewed: true,
-      ...assignment, assigned_advocate_id: assignment.assigned_advocate_id || null,
-      assigned_paralegal_id: assignment.assigned_paralegal_id || null, branch_id: assignment.branch_id || null });
+    const payload = frozenConfirmation || { preview_version: session.preview_version!, reviewed: true };
     setFrozenConfirmation(payload);
     void perform(refreshTarget ? 'Applying court changes…' : 'Importing case…', async signal => {
       try {
         const result = refreshTarget ? await courtImports.applyRefresh(session.id, payload, signal) : await courtImports.confirm(session.id, payload as CourtConfirm, signal);
         if (!/^[0-9a-f-]{36}$/i.test(result.case_id)) throw new Error('The import result could not be opened. Retry to recover the saved case.');
-        dialog.current?.close(); onClose(); if (refreshTarget) refreshTarget.onUpdated(); else router.push(`${viewBase}/${result.case_id}`);
+        dialog.current?.close(); onClose(); if (refreshTarget) refreshTarget.onUpdated(); else router.push(`${viewBase}?category=imported`);
       } catch (failure) {
         if (failure instanceof CourtImportApiError && [400, 401, 403, 404, 409, 410, 422].includes(failure.status)) {
           setFrozenConfirmation(null); setReviewed(false);
@@ -205,7 +209,7 @@ export default function ECourtsImportWizard({ accent, viewBase, refreshTarget, o
           <div className="eci-search-summary"><div><span className="eci-eyebrow">Selected search</span><strong>{session.criteria.cnr_number || [session.criteria.case_type, session.criteria.case_number, session.criteria.year].join(' / ')}</strong></div><button type="button" className="eci-text-button" disabled={!!busy} onClick={() => void close(true)}>{expired ? 'Start new search' : 'Change search'}</button></div>
           {session.duplicate_cnr === true && <div role="alert" className="eci-notice"><AlertCircle size={18} /><div><strong>This CNR already exists in your firm or solo case register.</strong><p>Review your existing cases before importing. No case has been created.</p></div></div>}
           {!session.duplicate_check_complete && <p className="eci-muted">Duplicate checking will be available when the record provides a CNR.</p>}
-          {!expired && !frozenConfirmation && <form onSubmit={capture} className="eci-capture eci-card">
+          {!expired && !frozenConfirmation && (!preview || manual) && <form onSubmit={capture} className="eci-capture eci-card">
             <div className="eci-section-heading"><div><h2>{preview ? 'Replace captured record' : 'Capture the selected record'}</h2><p>{manual ? 'Open the official site, complete any required CAPTCHA yourself, then paste one selected record.' : 'Select one returned case to prepare its preview.'}</p></div>
               <a href={OFFICIAL_ECOURTS_URL} target="_blank" rel="noopener noreferrer" className="eci-text-button">Official eCourts site<ExternalLink size={14} /></a></div>
             {session.search?.mode === 'candidates' && <div className="eci-methods"><button type="button" aria-pressed={!manual} onClick={() => { setManual(false); setConsent(false); }} disabled={!!busy}>Provider candidates</button><button type="button" aria-pressed={manual} onClick={() => { setManual(true); setConsent(false); }} disabled={!!busy}>Paste record instead</button></div>}
@@ -218,14 +222,13 @@ export default function ECourtsImportWizard({ accent, viewBase, refreshTarget, o
           {preview && <><div className="eci-review-bar"><span>{rejected ? 'Previous accepted record' : 'Review captured details'}</span><button type="button" className="eci-text-button" disabled={!!busy || expired || !!frozenConfirmation} onClick={() => void perform('Refreshing preview…', async signal => { const result = await courtImports.preview(session.id, signal); if (result.preview_version !== session.preview_version) setReviewed(false); setSession({ ...result, search: session.search }); setNotice('Accepted preview refreshed.'); })}><RefreshCw size={14} />Refresh preview</button></div><Preview preview={preview} previous={!!rejected} /></>}
           {preview && session.persistence_enabled && !expired && <>
             {!!session.confirmation_blockers?.length && <div className="eci-notice" role="alert">{session.confirmation_blockers.join(' ')}</div>}
-            {!refreshTarget && <ECourtsImportAssignments value={assignment} onChange={changeAssignment} onReady={setChoicesReady} disabled={!!busy || !!frozenConfirmation} />}
             {refreshTarget && session.refresh && <section className="eci-card" aria-label="Court changes"><h2>Review changes before applying</h2><p className="eci-muted">Manual fields, documents and assignments are preserved. Missing court values do not erase existing values.</p>{session.refresh.case_changed && <p role="alert">This case changed since the refresh started. Start a new search and review again.</p>}<table className="w-full text-sm"><thead><tr><th>Field</th><th>Current</th><th>Court record</th><th>Action</th></tr></thead><tbody>{session.refresh.changes.map(change => <tr key={change.field}><td>{change.field.replace(/^court_/, '').replace(/_/g, ' ')}</td><td>{change.before || 'Not provided'}</td><td>{change.after || 'Not provided'}</td><td>{change.apply ? 'Update' : change.reason === 'manual_value_preserved' ? 'Keep manual value' : 'Keep current value'}</td></tr>)}</tbody></table><p className="eci-muted">{session.refresh.calendar_note}</p></section>}
-            <label className="eci-consent"><input type="checkbox" aria-label="I reviewed this case preview and its assignments" checked={reviewed} onChange={event => setReviewed(event.target.checked)} disabled={!!busy || !!rejected || !!frozenConfirmation} /><span>{refreshTarget ? 'I reviewed these court changes. Apply the eligible changes to this existing case.' : 'I reviewed this case preview, its source warnings, client and team assignments. Import this record into my case register.'}</span></label>
+            <label className="eci-consent"><input type="checkbox" aria-label="I reviewed this case preview" checked={reviewed} onChange={event => setReviewed(event.target.checked)} disabled={!!busy || !!rejected || !!frozenConfirmation} /><span>{refreshTarget ? 'I reviewed these court changes. Apply the eligible changes to this existing case.' : 'I reviewed this case preview and have permission to import it into my case register.'}</span></label>
           </>}
           {frozenConfirmation && <div role="status" className="eci-notice">Confirmation is in progress or its outcome is not yet known. Retry the same {refreshTarget ? 'refresh' : 'import'} request to recover its result; do not change the reviewed details.</div>}
         </>}
       </main>
-      <footer className="eci-footer"><p><ShieldCheck size={16} />{refreshTarget ? 'Apply reviewed court fields and synchronize the date-only hearing in the calendar.' : 'Import after reviewing the record and selecting a client. Hearing dates are preserved without calendar events.'}</p><div><button type="button" className="eci-secondary" disabled={!!busy || !!frozenConfirmation} onClick={() => void close()}>{session ? 'Cancel import' : 'Close'}</button><button type="button" className="eci-primary" disabled={!canConfirm} onClick={confirmImport}><Check size={14} />{frozenConfirmation ? (refreshTarget ? 'Retry refresh' : 'Retry import') : (refreshTarget ? 'Apply changes' : 'Import case')}</button></div></footer>
+      <footer className="eci-footer"><p><ShieldCheck size={16} />{refreshTarget ? 'Apply reviewed court fields and synchronize the date-only hearing in the calendar.' : 'Import the reviewed record now. Add client and team details afterward. Hearing dates are preserved without calendar events.'}</p><div><button type="button" className="eci-secondary" disabled={!!busy || !!frozenConfirmation} onClick={() => void close()}>{session ? 'Cancel import' : 'Close'}</button><button type="button" className="eci-primary" disabled={!canConfirm} onClick={confirmImport}><Check size={14} />{frozenConfirmation ? (refreshTarget ? 'Retry refresh' : 'Retry import') : (refreshTarget ? 'Apply changes' : 'Import case')}</button></div></footer>
     </div>
   </dialog>;
 }

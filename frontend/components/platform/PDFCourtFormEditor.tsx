@@ -3,6 +3,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useId } from 'react';
 import { customFetch } from '@/lib/fetch';
 import { API, API_BASE_URL } from '@/lib/api';
+import { loadCourtFormHtml } from '@/lib/court-form-html';
 import {
   FileText, Plus, Search, X, Save, Loader2, Eye,
   Download, Share2, CheckCircle, Edit, ArrowLeft, RefreshCw,
@@ -14,7 +15,7 @@ import { toast } from 'react-hot-toast';
 import { motion } from 'framer-motion';
 import SignaturePad from './SignaturePad';
 import { DEFAULT_COURT_FORM_TEMPLATES } from '@/lib/courtFormTemplates';
-import CustomPDFViewer from './CustomPDFViewer';
+import CourtFormPDFPreview from './CourtFormPDFPreview';
 import CaseDocumentTable from './CaseDocumentTable';
 import { useCaseNavigationGuard } from './CaseNavigationGuard';
 
@@ -312,6 +313,23 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
   const [filledForms, setFilledForms] = useState<FilledCourtForm[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState<CourtFormTemplate | null>(null);
   const [selectedForm, setSelectedForm] = useState<FilledCourtForm | null>(null);
+  const [formDocument, setFormDocument] = useState<{ id: string; html: string } | null>(null);
+  const [formDocumentError, setFormDocumentError] = useState('');
+  const [formDocumentRetry, setFormDocumentRetry] = useState(0);
+
+  useEffect(() => {
+    setFormDocument(null); setFormDocumentError('');
+    if (view !== 'edit' || !selectedForm?.id) return;
+    const controller = new AbortController();
+    const id = selectedForm.id;
+    void loadCourtFormHtml(id, window.location.origin, controller.signal).then(html => {
+      if (!controller.signal.aborted) setFormDocument({ id, html });
+    }).catch(error => {
+      if (!controller.signal.aborted) setFormDocumentError(error instanceof Error ? error.message : 'The court form could not be loaded. Please try again.');
+    });
+    return () => controller.abort();
+  }, [view, selectedForm?.id, caseId, formDocumentRetry]);
+
   const [loading, setLoading] = useState(true);
 
   useLayoutEffect(() => {
@@ -601,7 +619,8 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
 
   const sendToForm = (message: object) => {
     const iframe = iframeRef.current;
-    iframe?.contentWindow?.postMessage(message, new URL(iframe.src).origin);
+    // Sandboxed srcDoc has an opaque origin; address only this iframe window.
+    iframe?.contentWindow?.postMessage(message, '*');
   };
 
   const readFormValues = async () => {
@@ -640,7 +659,7 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
   useEffect(() => {
     const handleWindowMessage = (event: MessageEvent) => {
       const iframe = iframeRef.current;
-      if (!iframe || event.source !== iframe.contentWindow || event.origin !== new URL(iframe.src).origin) return;
+      if (!iframe || event.source !== iframe.contentWindow || event.origin !== 'null') return;
       if (event.data?.type === 'COURT_FORM_FIELDS') {
         setFormFields(event.data.fields);
         const incoming = event.data.values || {};
@@ -2343,12 +2362,11 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                 className="w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200 shadow-sm"
                 style={{ height: 'var(--preview-height, 80dvh)', minHeight: 'min(24rem, 65dvh)' }}
               >
-                <CustomPDFViewer
+                <CourtFormPDFPreview
                   key={`custom-pdf-${selectedForm.id}`}
-                  url={`${API_BASE_URL}${API.DOCUMENTS.FILLED_COURT_FORMS.PDF(selectedForm.id, selectedForm.updated_at || '')}`}
+                  formId={selectedForm.id}
+                  revision={selectedForm.updated_at || ''}
                   title={`${selectedTemplate?.name || selectedForm?.template_name || 'Court Form'} Preview`}
-                  initialZoomMode="fit-page"
-                  initialSidebarOpen={typeof window !== 'undefined' && window.innerWidth >= 1024}
                 />
               </div>
             ) : (
@@ -2642,12 +2660,13 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                 : 'p-4 sm:p-8'}`}
             >
               {selectedForm ? (
-                <iframe
+                formDocument?.id === selectedForm.id ? <iframe
                   ref={iframeRef}
                   inert={saving}
                   onLoad={() => sendToForm({ type: 'GET_COURT_FORM_FIELDS' })}
                   key={`iframe-edit-${selectedForm.id}`}
-                  src={`${API_BASE_URL}${API.DOCUMENTS.FILLED_COURT_FORMS.DOCX_HTML(selectedForm.id)}`}
+                  srcDoc={formDocument.html}
+                  sandbox="allow-scripts allow-modals"
                   className="mx-auto shrink-0 rounded-lg border-0 bg-white shadow-2xl"
                   style={{
                     width: pageDimensions.width,
@@ -2656,7 +2675,9 @@ export default function PDFCourtFormEditor({ caseId, clientId, role, accent = '#
                     zoom: paperZoom
                   }}
                   title={selectedTemplate.name}
-                />
+                /> : <div className="flex min-h-80 w-full flex-col items-center justify-center gap-3 rounded-lg bg-white p-6 text-center text-sm text-slate-600">
+                  {formDocumentError ? <><p role="alert">{formDocumentError}</p><button type="button" onClick={() => setFormDocumentRetry(value => value + 1)} className="rounded-lg border border-slate-200 px-4 py-2 font-semibold">Retry court form</button></> : <p role="status">Loading court form…</p>}
+                </div>
               ) : (
                 <div
                   id="a4-document-container-edit"

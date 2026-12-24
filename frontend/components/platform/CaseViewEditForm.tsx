@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { useTopbarTitle } from './TopbarContext';
 import { useCaseNavigation, useCaseNavigationGuard } from './CaseNavigationGuard';
 import CaseTypeSelect from './CaseTypeSelect';
+import { CaseEditWorkspace } from './CaseEditWorkspace';
 
 // ─── types ───────────────────────────────────────────────────────────────────
 interface Option { value: string; label: string }
@@ -446,7 +447,7 @@ export function CaseViewForm({
 // ═══════════════════════════════════════════════════════════════════════════
 // CaseEditForm — editable PATCH form with mandatory field indicators
 // ═══════════════════════════════════════════════════════════════════════════
-export function CaseEditForm({ viewBase }: { viewBase: string }) {
+export function CaseEditForm({ viewBase, showPageHeading = false }: { viewBase: string; showPageHeading?: boolean }) {
   const router = useRouter();
   const params = useParams();
   const caseId = params?.caseId as string;
@@ -456,6 +457,7 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
   const { confirmNavigation } = useCaseNavigation();
 
   const [form, setForm] = useState<any>(null);
+  const [isImportedCase, setIsImportedCase] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [options, setOptions] = useState<{ clients: Option[]; advocates: Option[]; paralegals: Option[]; branches: Option[] }>({
     clients: [],
@@ -479,12 +481,11 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
     const loadAll = async () => {
       try {
         setLoading(true);
-        const [caseRes, opts] = await Promise.all([
-          customFetch(API.CASES.DETAIL(caseId)),
-          fetchDropdownOptions(),
-        ]);
+        const caseRes = await customFetch(API.CASES.DETAIL(caseId));
         const data = await caseRes.json();
         if (!caseRes.ok) throw new Error(data.detail || 'Failed to fetch case.');
+        if (data.court_imported) { setIsImportedCase(true); return; }
+        const opts = await fetchDropdownOptions();
 
         setHasChanges(false);
         setForm({
@@ -628,6 +629,7 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
     }
   };
 
+  if (isImportedCase) return <CaseEditWorkspace viewBase={viewBase} />;
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center p-20 workspace-card">
@@ -668,7 +670,11 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
     </label>
   );
 
-  return (
+  return (<>
+    {showPageHeading && <div className="workspace-panel flex flex-col gap-1">
+      <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Edit Case</h1>
+      <p className="text-sm text-gray-500">Update matter details, assignments, and case status.</p>
+    </div>}
     <div className="max-w-5xl mx-auto pb-20 workspace-stack">
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -1115,6 +1121,6 @@ export function CaseEditForm({ viewBase }: { viewBase: string }) {
           </div>
         </div>
       )}
-    </div>
+    </div></>
   );
 }

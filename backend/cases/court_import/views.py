@@ -18,6 +18,7 @@ from .models import CourtImportSession
 from .parser import normalize_cnr, preview_case_text
 from .permissions import CanPreviewCourtImport
 from .providers import ManualCourtProvider, ProviderUnavailable, get_provider
+from .ecourtsindia import ECourtsIndiaError
 from .serializers import CaptureSerializer, ConfirmSerializer, RefreshSerializer, EmptySerializer, ProviderCaptureSerializer, ProviderResultSerializer, SearchSerializer
 from .confirmation import create_imported_case, fingerprint, ImportConflict, preview_blockers
 from .selections import selection_querysets
@@ -115,6 +116,8 @@ class CourtImportViewSet(viewsets.GenericViewSet):
                 raise ProviderUnavailable()
             # Serialize again to apply output allowlists to nested provider values.
             search_result = ProviderResultSerializer(result.validated_data).data
+        except ECourtsIndiaError as exc:
+            return Response({'code': exc.code, 'detail': exc.detail, 'fallback': 'pasted_plain_text'}, status=exc.status)
         except Exception:
             return Response({'code': 'provider_unavailable',
                              'detail': 'Provider access is unavailable. Pasted court records remain supported.',
@@ -126,6 +129,7 @@ class CourtImportViewSet(viewsets.GenericViewSet):
                 **criteria,
                 '_provider': type(provider).__module__ + '.' + type(provider).__qualname__,
                 '_candidate_ids': [candidate['id'] for candidate in search_result['candidates']],
+                **({'_provider_capture': provider.prepared_capture} if getattr(provider, 'prepared_capture', None) else {}),
                 **({'_refresh_base': revision(target)} if target else {}),
             },
             expires_at=timezone.now() + timedelta(minutes=30),
@@ -147,6 +151,7 @@ class CourtImportViewSet(viewsets.GenericViewSet):
                 return expired
             criteria = session.criteria
             source_mode = 'pasted_plain_text'
+            provider_preview = None
             if 'candidate_id' in serializer.validated_data:
                 candidate_id = serializer.validated_data['candidate_id']
                 if candidate_id not in criteria.get('_candidate_ids', []):
@@ -157,11 +162,16 @@ class CourtImportViewSet(viewsets.GenericViewSet):
                     if provider_name != criteria.get('_provider'):
                         raise ProviderUnavailable()
                     public_criteria = {k: v for k, v in criteria.items() if not k.startswith('_')}
+                    if criteria.get('_provider_capture'):
+                        public_criteria['_provider_capture'] = criteria['_provider_capture']
                     captured = ProviderCaptureSerializer(data=provider.capture(public_criteria, candidate_id))
                     if not captured.is_valid():
                         raise ProviderUnavailable()
-                    text = captured.validated_data['text']
+                    text = captured.validated_data.get('text')
+                    provider_preview = captured.validated_data.get('preview')
                     source_mode = 'configured_provider'
+                except ECourtsIndiaError as exc:
+                    return Response({'code': exc.code, 'detail': exc.detail, 'fallback': 'pasted_plain_text'}, status=exc.status)
                 except Exception:
                     return Response({'code': 'provider_unavailable', 'fallback': 'pasted_plain_text'}, status=503)
             else:
@@ -170,7 +180,12 @@ class CourtImportViewSet(viewsets.GenericViewSet):
                 'expected_case_type': criteria['case_type'], 'expected_case_number': criteria['case_number'],
                 'expected_year': criteria['year'],
             })
-            preview = preview_case_text(text, **expected)
+            preview = provider_preview if provider_preview is not None else preview_case_text(text, **expected)
+            if provider_preview is not None and (
+                criteria['method'] != 'cnr'
+                or preview.get('identifiers', {}).get('cnr_number') != criteria.get('cnr_number')
+            ):
+                return Response({'code': 'identifier_mismatch'}, status=422)
             if source_mode == 'configured_provider':
                 preview['source_mode'] = source_mode
                 preview['warnings'] = [warning for warning in preview['warnings']

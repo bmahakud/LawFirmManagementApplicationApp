@@ -147,7 +147,7 @@ async function main() {
     await open(test);
     await test.page.getByRole('textbox', { name: 'CNR number', exact: true }).fill('odhc-01 0611802025');
     await test.page.getByRole('button', { name: 'Find case', exact: true }).click();
-    await test.page.getByRole('heading', { name: 'Capture the selected record' }).waitFor();
+    await test.page.locator('dialog .eci-capture, dialog .eci-preview').first().waitFor();
   }
   async function captureManual(test) {
     await test.page.getByRole('textbox', { name: 'Court record text', exact: true }).fill('CNR: ODHC010611802025\nCase Number: WA/1502/2025\nPetitioner: Synthetic test input');
@@ -161,10 +161,8 @@ async function main() {
   }
   async function readyToConfirm(test) {
     await searchCnr(test); await captureManual(test);
-    await test.page.getByRole('combobox', { name: 'Existing client', exact: true }).selectOption('00000000-0000-4000-8000-000000000031');
-    await test.page.getByRole('combobox', { name: 'Representing party', exact: true }).selectOption('petitioner');
     assert.equal(await test.page.getByRole('button', { name: 'Import case', exact: true }).isDisabled(), true);
-    await test.page.getByRole('checkbox', { name: 'I reviewed this case preview and its assignments', exact: true }).check();
+    await test.page.getByRole('checkbox', { name: 'I reviewed this case preview', exact: true }).check();
     await test.page.waitForFunction(() => Array.from(document.querySelectorAll('button')).some(button => button.textContent?.trim() === 'Import case' && !button.disabled));
   }
   try {
@@ -240,15 +238,10 @@ async function main() {
       const test = await setup('admin', 'provider');
       await searchCnr(test);
       await test.page.screenshot({ path: path.join(artifactDir, '06-provider-candidates.png') });
-      await test.page.getByRole('radio', { name: /OFFLINE SYNTHETIC CASE/ }).check();
-      await test.page.getByRole('checkbox').check();
-      await test.page.getByRole('button', { name: 'Prepare preview', exact: true }).click();
       await test.page.getByRole('region', { name: 'Accepted case preview', exact: true }).waitFor();
-      await test.page.getByRole('button', { name: 'Paste record instead', exact: true }).click();
-      await test.page.getByRole('textbox', { name: 'Court record text', exact: true }).waitFor();
       assert.equal(test.calls.some(call => call.body?.candidate_id === 'offline-candidate'), true);
       await test.page.screenshot({ path: path.join(artifactDir, '05-provider-capture.png') });
-      await finish(test, 'provider candidate capture and pasted replacement remain available');
+      await finish(test, 'single CNR provider result automatically opens its preview');
     }
     {
       const test = await setup('advocate', 'unavailable');
@@ -314,18 +307,19 @@ async function main() {
       const test = await setup(role, 'confirm-success');
       await readyToConfirm(test);
       if (role === 'advocate') {
-        await test.page.getByRole('region', { name: 'Import client and assignments', exact: true }).scrollIntoViewIfNeeded();
+        await test.page.getByRole('region', { name: 'Accepted case preview', exact: true }).scrollIntoViewIfNeeded();
         await test.page.screenshot({ path: path.join(artifactDir, '07-reviewed-confirmation.png') });
       }
       await test.page.getByRole('button', { name: 'Import case', exact: true }).click();
-      await test.page.waitForURL('**/cases/00000000-0000-4000-8000-000000000021', { timeout: 90000 });
+      await test.page.waitForURL('**/cases?category=imported', { timeout: 90000 });
+      await test.page.goto(test.page.url().split('?')[0] + '/00000000-0000-4000-8000-000000000021');
       await test.page.getByText('Imported court record · original source details', { exact: true }).waitFor();
       await test.page.getByText('20 Jan 2027 (court date only)', { exact: true }).first().waitFor();
       const requests = test.calls.filter(call => call.pathname.endsWith('/confirm/'));
       assert.equal(requests.length, 1);
       assert.equal(requests[0].body.reviewed, true);
       assert.equal(requests[0].body.preview_version, '00000000-0000-4000-8000-000000000041');
-      assert.equal(requests[0].body.client_id, '00000000-0000-4000-8000-000000000031');
+      assert.equal(requests[0].body.client_id, undefined);
       if (role === 'advocate') {
         await test.page.evaluate(() => {
           const banner = document.createElement('div');
@@ -359,7 +353,7 @@ async function main() {
       await test.page.getByRole('button', { name: 'Import case', exact: true }).click();
       await test.page.getByText(scenario === 'confirm-stale' ? 'The preview or confirmation changed. Refresh and review before importing.' : 'This CNR already exists in your case register. No additional case was created.', { exact: true }).waitFor();
       assert.equal(await test.page.getByRole('button', { name: 'Import case', exact: true }).isDisabled(), true);
-      assert.equal(await test.page.getByRole('checkbox', { name: 'I reviewed this case preview and its assignments', exact: true }).isChecked(), false);
+      assert.equal(await test.page.getByRole('checkbox', { name: 'I reviewed this case preview', exact: true }).isChecked(), false);
       await finish(test, scenario + ' stops import and requires renewed review');
     }
     {

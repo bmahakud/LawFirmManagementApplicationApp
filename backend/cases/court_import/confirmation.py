@@ -3,6 +3,7 @@ import json
 from django.utils import timezone
 
 from rest_framework.exceptions import APIException, ValidationError
+from core.serializers import ClientField
 from cases.serializers import CaseSerializer, CaseCNRConflict
 from cases.creation import create_case_for_user
 from .models import CaseCourtProvenance, CaseCourtIdentity
@@ -26,6 +27,8 @@ class ImportExpired(APIException):
 
 
 class ImportedCaseSerializer(CaseSerializer):
+    client = ClientField(required=False, allow_null=True)
+
     def create(self, validated_data):
         return super().create({**validated_data, **self.context['court_import_fields']})
 
@@ -77,7 +80,7 @@ def create_imported_case(user, session, data, request):
         text = '; '.join(values or [])
         return text if len(text) <= limit else text[:limit - 1] + '…'
     payload = {
-        'client': str(selection['client'].pk), 'representing': data['representing'],
+        'client': str(selection['client'].pk) if selection['client'] else None, 'representing': data['representing'],
         'assigned_advocate': str(selection['assigned_advocate'].pk) if selection['assigned_advocate'] else None,
         'assigned_paralegal': str(selection['assigned_paralegal'].pk) if selection['assigned_paralegal'] else None,
         'branch': str(selection['branch'].pk) if selection['branch'] else None,
@@ -94,8 +97,10 @@ def create_imported_case(user, session, data, request):
     }
     if ids.get('filing_number') and len(ids['filing_number']) > 150:
         raise ValidationError({'filing_number': 'The source filing number exceeds the supported field length.'})
+    from .mapping import compatible_fields
+    mapped_fields, mapping_issues = compatible_fields(preview)
     serializer = ImportedCaseSerializer(data=payload, context={'request': request, 'court_import_fields': {
-        'court_imported': True, 'court_filing_number': ids.get('filing_number'),
+        **mapped_fields, 'court_imported': True, 'court_filing_number': ids.get('filing_number'),
         'court_registration_date': ids.get('registration_date'),
         'court_previous_hearing_date': preview['hearing_dates'].get('previous_hearing_date'),
         'court_next_hearing_date': preview['hearing_dates'].get('next_hearing_date'),
@@ -109,7 +114,8 @@ def create_imported_case(user, session, data, request):
         source_information={'provider': session.criteria.get('_provider') if preview['source_mode'] == 'configured_provider' else None,
                             'source_url': None, 'user_attestation': preview.get('source_attestation'),
                             'search': {k: v for k, v in session.criteria.items() if not k.startswith('_')}},
-        captured_at=session.captured_at, preview_version=session.preview_version)
+        captured_at=session.captured_at, preview_version=session.preview_version,
+        refresh_metadata={'mapping_issues': mapping_issues})
     if session.expires_at <= timezone.now():
         raise ImportExpired()
     session.confirmed_case = case

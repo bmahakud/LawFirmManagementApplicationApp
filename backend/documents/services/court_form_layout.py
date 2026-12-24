@@ -118,7 +118,7 @@ def field_slots(source, fields, page_width, page_height, *, fixed_positions=Fals
 
 
 def fitting_size(value, width, height, multiline):
-    """Find a readable field size. Overflow is printed on a continuation page."""
+    """Find a readable field size within a slot; return None when it needs reflow."""
     for size in (12, 11, 10):
         capacity = int((height - 2) / (size * 1.15))
         if capacity < 1:

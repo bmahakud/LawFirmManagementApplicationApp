@@ -23,7 +23,14 @@ def get_provider():
     path = getattr(settings, 'COURT_IMPORT_PROVIDER',
                    'cases.court_import.providers.ManualCourtProvider')
     try:
+        if getattr(settings, 'ECOURTSINDIA_ENABLED', False) and path == 'cases.court_import.providers.ManualCourtProvider':
+            from .ecourtsindia import ECourtsIndiaProvider
+            return ECourtsIndiaProvider()
         provider_class = import_string(path)
+        if path == 'cases.court_import.ecourtsindia.ECourtsIndiaProvider':
+            if not getattr(settings, 'ECOURTSINDIA_ENABLED', False):
+                raise ProviderUnavailable()
+            return provider_class()
         # Unknown adapters are treated as live, never implicitly trusted as free.
         if getattr(provider_class, 'requires_live_access', True):
             if not (getattr(settings, 'COURT_IMPORT_PROVIDER_ACCESS_VERIFIED', False) is True

@@ -79,7 +79,7 @@ class Case(models.Model):
         related_name='solo_cases',
         help_text="Set when case is created by an advocate not under any law firm"
     )
-    client = models.ForeignKey('clients.Client', on_delete=models.CASCADE, related_name='cases')
+    client = models.ForeignKey('clients.Client', on_delete=models.CASCADE, related_name='cases', null=True, blank=True)
     
     assigned_advocate = models.ForeignKey(
         'accounts.CustomUser', 
@@ -187,6 +187,10 @@ class Case(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        constraints = [
+            models.CheckConstraint(check=models.Q(client__isnull=False) | models.Q(court_imported=True),
+                                   name='case_client_required_unless_imported'),
+        ]
 
     def __str__(self):
         return f"{self.case_title or self.case_number} ({self.case_number})"

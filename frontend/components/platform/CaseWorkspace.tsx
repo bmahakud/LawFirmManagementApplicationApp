@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
+import ImportedCaseEditDialog from './ImportedCaseEditDialog';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   Briefcase, Gavel, FileText, ClipboardList,
@@ -17,7 +18,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
-import { courtDate } from '@/lib/ecourts-import';
+import { courtDate, upcomingCourtDate } from '@/lib/ecourts-import';
 import { useTopbarTitle } from './TopbarContext';
 import DocumentManager from './DocumentManager';
 import CourtImportSourceDetails, { type CourtSourceDetails } from './CourtImportSourceDetails';
@@ -46,6 +47,8 @@ interface CaseHearing {
 interface CaseData {
   access?: "manage" | "edit" | "comment" | "view" | null;
   court_imported?: boolean;
+  party_details?: { petitioners: string[]; respondents: string[]; opposing_counsel: string[] };
+  import_setup_complete?: boolean;
   court_import_details?: CourtSourceDetails | null;
   id: string;
   case_title: string;
@@ -101,7 +104,7 @@ const formatCurrency = (value: string | number) => {
 };
 
 const formatNextHearing = (record: CaseData) => record.next_hearing_date ? formatDate(record.next_hearing_date)
-  : record.court_next_hearing_date ? `${courtDate(record.court_next_hearing_date)} (court date only)` : '—';
+  : upcomingCourtDate(record) ? `${courtDate(record.court_next_hearing_date)} (court date only)` : '—';
 
 const formatTitleCase = (str: string) => {
   if (!str) return '—';
@@ -308,9 +311,9 @@ function CaseOverviewDetails({ caseData, compact, showRecordDetails, onUpdateDet
     <section aria-label="Parties" className={card}>
       <CardHeader title="Parties" icon={Users} />
       <dl className={compact ? overviewFields : 'grid gap-3'}>
-        <Field label="Petitioner" value={caseData.petitioner_name} />
-        <Field label="Respondent" value={caseData.respondent_name} />
-        <Field label="Opposing Counsel" value={caseData.opposing_counsel} />
+        <Field label="Petitioner" value={caseData.party_details?.petitioners?.length ? <ul className="space-y-1">{caseData.party_details.petitioners.map((name, index) => <li key={index} className="whitespace-pre-wrap [overflow-wrap:anywhere]">{name}</li>)}</ul> : caseData.petitioner_name} />
+        <Field label="Respondent" value={caseData.party_details?.respondents?.length ? <ul className="space-y-1">{caseData.party_details.respondents.map((name, index) => <li key={index} className="whitespace-pre-wrap [overflow-wrap:anywhere]">{name}</li>)}</ul> : caseData.respondent_name} />
+        <Field label="Opposing Counsel" value={caseData.party_details?.opposing_counsel?.length ? <ul className="space-y-1">{caseData.party_details.opposing_counsel.map((name, index) => <li key={index} className="whitespace-pre-wrap [overflow-wrap:anywhere]">{name}</li>)}</ul> : caseData.opposing_counsel} />
         <Field label="Representing" value={formatTitleCase(caseData.representing)} />
       </dl>
     </section>
@@ -655,7 +658,7 @@ export function CaseWorkspace({
       petitioner_name: caseData.petitioner_name || (caseData.court_imported ? '' : caseData.client_name) || '',
       respondent_name: caseData.respondent_name || '',
       opposing_counsel: caseData.opposing_counsel || '',
-      representing: caseData.representing || 'petitioner',
+      representing: caseData.representing || (caseData.court_imported ? '' : 'petitioner'),
       description: caseData.description || '',
     });
 
@@ -682,12 +685,10 @@ export function CaseWorkspace({
 
     try {
       const payload: any = { ...detailsForm };
-      payload.advocate_ref_no = caseData?.court_imported ? detailsForm.advocate_ref_no || null : detailsForm.advocate_ref_no || detailsForm.case_number;
-      payload.case_number = caseData?.court_imported ? detailsForm.case_number : detailsForm.advocate_ref_no || detailsForm.case_number;
+      payload.advocate_ref_no = detailsForm.advocate_ref_no || detailsForm.case_number;
+      payload.case_number = detailsForm.advocate_ref_no || detailsForm.case_number;
       payload.is_registered = detailsForm.filing_stage === 'registered';
-      if (caseData?.court_imported) {
-        payload.registration_number = caseData.registration_number || null;
-      } else if (detailsForm.filing_stage === 'registered') {
+      if (detailsForm.filing_stage === 'registered') {
         payload.registration_number = detailsForm.registered_case_no || '';
       } else if (detailsForm.filing_stage === 'checking') {
         payload.registration_number = detailsForm.unregistered_no || '';
@@ -696,7 +697,7 @@ export function CaseWorkspace({
       }
 
       Object.keys(payload).forEach((k) => {
-        if (payload[k] === '' && !(caseData?.court_imported && ['case_number', 'case_type', 'description'].includes(k))) payload[k] = null;
+        if (payload[k] === '') payload[k] = null;
       });
 
       const res = await customFetch(API.CASES.DETAIL(caseId), {
@@ -817,9 +818,13 @@ export function CaseWorkspace({
 
   const editCaseButton = (caseData.access === 'manage' || caseData.access === 'edit') && (<div className="flex flex-wrap items-center gap-2">
     {caseData.court_imported && caseData.cnr_number && importPortalAllowed(viewBase) && <ECourtsImportLauncher accent={accent} viewBase={viewBase} refreshTarget={{ id: caseId, cnr: caseData.cnr_number, onUpdated: () => setCourtRefreshRevision(value => value + 1) }} />}
+    {caseData.court_imported && caseData.import_setup_complete && <button type="button" onClick={() => setShowDetailsModal(true)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold">Client &amp; team settings</button>}
     <button
       type="button"
-      onClick={() => router.push(withCaseDirectory(`${casePath}/edit`, caseDirectory))}
+      onClick={() => {
+        if (caseData.court_imported && !caseData.import_setup_complete) setShowDetailsModal(true);
+        else router.push(withCaseDirectory(`${casePath}/edit`, caseDirectory));
+      }}
       className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
       style={{ backgroundColor: accent }}
     >
@@ -1315,7 +1320,7 @@ export function CaseWorkspace({
               <div>
                 <h2 className="text-lg font-semibold text-slate-900">Hearings</h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  {caseData.next_hearing_date || caseData.court_next_hearing_date ? `Next hearing · ${formatNextHearing(caseData)}` : 'No upcoming hearing scheduled'}
+                  {caseData.next_hearing_date || upcomingCourtDate(caseData) ? `Next hearing · ${formatNextHearing(caseData)}` : 'No upcoming hearing scheduled'}
                 </p>
               </div>
               <Link
@@ -1348,7 +1353,11 @@ export function CaseWorkspace({
       </div>
 
       {/* ─── REQUIRED CASE DETAILS PROMPT MODAL ─── */}
-      {showDetailsModal && caseData && (
+      {showDetailsModal && caseData?.court_imported && <ImportedCaseEditDialog caseData={caseData}
+        onClose={() => setShowDetailsModal(false)} onSaved={updated => {
+          setCaseData(updated); setShowDetailsModal(false); toast.success('Case details saved successfully!');
+        }} />}
+      {showDetailsModal && caseData && !caseData.court_imported && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full my-8 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
@@ -1402,7 +1411,7 @@ export function CaseWorkspace({
                   </label>
                   <input
                     type="text"
-                    required
+                    required={!caseData.court_imported}
                     value={detailsForm.court_name}
                     onChange={(e) => setDetailsForm({ ...detailsForm, court_name: e.target.value })}
                     placeholder="e.g. High Court of Orissa, Cuttack or District & Sessions Court"
@@ -1480,7 +1489,7 @@ export function CaseWorkspace({
                 <div>
                   <CaseTypeSelect
                     label="Case Type *"
-                    required
+                    required={!caseData.court_imported}
                     value={detailsForm.case_type}
                     onChange={(val) => setDetailsForm({ ...detailsForm, case_type: val })}
                   />
@@ -1627,7 +1636,7 @@ export function CaseWorkspace({
                     </label>
                     <input
                       type="date"
-                      required
+                      required={!caseData.court_imported}
                       value={detailsForm.filing_date}
                       onChange={(e) => setDetailsForm({ ...detailsForm, filing_date: e.target.value })}
                       className="w-full h-11 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 bg-white"
@@ -1705,6 +1714,7 @@ export function CaseWorkspace({
                       onChange={(e) => setDetailsForm({ ...detailsForm, representing: e.target.value })}
                       className="w-full h-11 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 bg-white cursor-pointer"
                     >
+                      {caseData.court_imported && <option value="">Assign later</option>}
                       <option value="petitioner">Petitioner / Complainant</option>
                       <option value="respondent">Respondent / Accused</option>
                     </select>

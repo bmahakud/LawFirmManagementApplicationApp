@@ -151,3 +151,8 @@ Inline naming verification: the 26-test isolated PostgreSQL and real four-user b
 The selected timeline row now contains “Restore this version”, the stale-version warning and the restore confirmation/cancel controls, directly below its naming form. These controls remain outside the naming form so restoring cannot submit a rename. The comparison section only shows change details. The browser test scopes restoration and confirmation to the selected row and verifies that no restore control remains in the comparison section. DocuMind TypeScript and whitespace checks passed.
 
 Inline restoration verification: all 26 local PostgreSQL/browser tests passed, including actual restore confirmation from the selected row. The updated screenshot was visually inspected.
+
+
+## Single AntLegal case drafting UI — 24 December 2026
+
+Case drafting now initializes the server-backed shared viewer on its first opening, before recipients are added. `DocuMindIntegration` no longer renders the normal/private viewer or its separate case-history bridge. Sharing and reopening retain the same viewer, workspace and shared history. Existing shared drafts are reused; the latest matching saved case workspace seeds a missing draft. Earlier private history records remain retained as a private archive, rather than being automatically published. Owner-only browser-work recovery creates a new accepted shared version and does not silently overwrite server work. See [the implementation and verification report](UNIFIED_CASE_DRAFT_WORKSPACE.md).
