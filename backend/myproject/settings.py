@@ -166,8 +166,9 @@ AWS_LOCATION = os.getenv("AWS_LOCATION", "")
 AWS_DEFAULT_ACL = os.getenv("AWS_DEFAULT_ACL", "")
 AWS_S3_REGION_NAME = os.getenv("AWS_S3_REGION_NAME", "")
 AWS_S3_FILE_OVERWRITE = os.getenv("AWS_S3_FILE_OVERWRITE", "False").lower() == "true"
-AWS_QUERYSTRING_AUTH = os.getenv("AWS_QUERYSTRING_AUTH", "False").lower() == "true"
-AWS_S3_VERIFY = os.getenv("AWS_S3_VERIFY", "False").lower() == "true"
+AWS_QUERYSTRING_AUTH = os.getenv("AWS_QUERYSTRING_AUTH", "True").lower() == "true"
+AWS_QUERYSTRING_EXPIRE = int(os.getenv("AWS_QUERYSTRING_EXPIRE", "60"))
+AWS_S3_VERIFY = os.getenv("AWS_S3_VERIFY", "True").lower() == "true"
 AWS_S3_ADDRESSING_STYLE = os.getenv("AWS_S3_ADDRESSING_STYLE", "")
 AWS_S3_SIGNATURE_VERSION = os.getenv("AWS_S3_SIGNATURE_VERSION", "")
 

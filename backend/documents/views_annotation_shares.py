@@ -2,13 +2,14 @@ from hashlib import sha256
 from pathlib import PurePosixPath
 from uuid import UUID
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.files.storage import default_storage
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef, Q
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -558,6 +559,10 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
     def pdf(self, request, pk=None):
         share = self._get_share(pk)
         _pdf_source(share.case, share.document_identifier)
+        if getattr(settings, "ALWAYS_UPLOAD_FILES_TO_AWS", False):
+            response = HttpResponseRedirect(default_storage.url(share.file_name))
+            response["Cache-Control"] = "private, no-store"
+            return response
         try:
             file = default_storage.open(share.file_name, "rb")
         except FileNotFoundError:

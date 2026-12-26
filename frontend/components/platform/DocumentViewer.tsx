@@ -33,6 +33,9 @@ export default function DocumentViewer({
 }: DocumentViewerProps) {
   const [loadError, setLoadError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadProgress, setLoadProgress] = useState<number | null>(0);
+  const [loadedBytes, setLoadedBytes] = useState(0);
+  const [totalBytes, setTotalBytes] = useState<number | null>(null);
   const [blobUrl, setBlobUrl] = useState<string>('');
   const prevBlobUrlRef = useRef<string>('');
   const [isDownloading, setIsDownloading] = useState(false);
@@ -85,17 +88,30 @@ export default function DocumentViewer({
     }
 
     let isMounted = true;
+    const controller = new AbortController();
 
     const fetchPdfBlob = async () => {
       try {
         setIsLoading(true);
+        setLoadError(false);
+        setLoadProgress(0);
+        setLoadedBytes(0);
+        setTotalBytes(null);
         let response;
         if (safeUrl.startsWith('/api/') || safeUrl.startsWith('api/')) {
-          response = await customFetch(safeUrl);
+          response = await customFetch(safeUrl, { signal: controller.signal });
         } else {
-          response = await fetch(fullUrl, { 
+          const isSameOrigin = (() => {
+            try {
+              return new URL(fullUrl, window.location.origin).origin === window.location.origin;
+            } catch {
+              return false;
+            }
+          })();
+          response = await fetch(fullUrl, {
             method: 'GET',
-            credentials: 'include'
+            credentials: isSameOrigin ? 'include' : 'omit',
+            signal: controller.signal,
           });
         }
         
@@ -118,8 +134,51 @@ export default function DocumentViewer({
             return;
           }
         }
-        
-        const blob = await response.blob();
+
+        const contentLengthHeader = response.headers.get('content-length');
+        const parsedTotal = contentLengthHeader ? parseInt(contentLengthHeader, 10) : NaN;
+        const total = Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : null;
+        if (isMounted) {
+          setTotalBytes(total);
+          if (!total) setLoadProgress(null);
+        }
+
+        let blob: Blob;
+        if (response.body) {
+          const reader = response.body.getReader();
+          const chunks: BlobPart[] = [];
+          let received = 0;
+          let lastUpdate = 0;
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) {
+              chunks.push(value);
+              received += value.byteLength;
+              const now = performance.now();
+              if (isMounted && (now - lastUpdate > 60 || (total && received >= total))) {
+                lastUpdate = now;
+                setLoadedBytes(received);
+                if (total) {
+                  setLoadProgress(Math.min(100, Math.round((received / total) * 100)));
+                }
+              }
+            }
+          }
+          if (isMounted) {
+            setLoadedBytes(received);
+            if (total) setLoadProgress(100);
+          }
+          blob = new Blob(chunks, { type: contentType || 'application/pdf' });
+        } else {
+          blob = await response.blob();
+          if (isMounted) {
+            setLoadedBytes(blob.size);
+            setLoadProgress(100);
+          }
+        }
+
         if (isMounted) {
           const u = URL.createObjectURL(blob);
           if (prevBlobUrlRef.current && prevBlobUrlRef.current !== u) {
@@ -129,7 +188,8 @@ export default function DocumentViewer({
           setBlobUrl(u);
           setIsLoading(false);
         }
-      } catch (err) {
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
         console.error('Error fetching PDF document:', err);
         if (isMounted) {
           setLoadError(true);
@@ -142,6 +202,7 @@ export default function DocumentViewer({
     
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, [fullUrl, safeUrl, isPDF]);
 
@@ -320,28 +381,85 @@ export default function DocumentViewer({
     }
 
     if (isPDF) {
-      const pdfTargetUrl = blobUrl || fullUrl;
+      const pdfTargetUrl = blobUrl;
       const isInitialLoading = isLoading && !blobUrl;
       const isRefreshing = isLoading && Boolean(blobUrl);
+      const formatMb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      const percent = loadProgress ?? 0;
 
       return (
         <div className="w-full h-full relative flex-1 min-h-0 flex flex-col overflow-hidden">
           {/* Initial Cold Loading */}
           {isInitialLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-white/60 backdrop-blur-[2px] z-10">
-              <div className="text-center">
-                <Loader2 className="h-7 w-7 animate-spin text-black mx-auto" />
-                <p className="mt-3 text-xs text-black font-medium">Loading PDF document...</p>
+            <div className="absolute inset-0 flex items-center justify-center bg-white/80 backdrop-blur-[2px] z-10 p-6">
+              <div className="w-full max-w-sm rounded-2xl border border-advocate-brand-border/80 bg-white p-6 shadow-lg">
+                <div className="flex items-center gap-3">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-advocate-brand-border/70 bg-advocate-brand-surface text-advocate-brand">
+                    <FileText className="size-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-gray-900" title={title}>
+                      {title || 'Loading PDF document'}
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      {loadProgress !== null
+                        ? totalBytes
+                          ? `${formatMb(loadedBytes)} of ${formatMb(totalBytes)}`
+                          : 'Preparing document...'
+                        : loadedBytes > 0
+                          ? `Downloaded ${formatMb(loadedBytes)}...`
+                          : 'Loading PDF document...'}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-sm font-bold tabular-nums text-advocate-brand">
+                    {loadProgress !== null ? `${percent}%` : '...'}
+                  </span>
+                </div>
+
+                <div
+                  className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-advocate-brand-surface"
+                  role="progressbar"
+                  aria-label="Loading PDF document"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={loadProgress !== null ? percent : undefined}
+                >
+                  {loadProgress !== null ? (
+                    <div
+                      className="h-full rounded-full bg-advocate-brand transition-[width] duration-150 ease-out"
+                      style={{ width: `${Math.max(4, percent)}%` }}
+                    />
+                  ) : (
+                    <div className="h-full w-2/5 rounded-full bg-advocate-brand animate-pulse" />
+                  )}
+                </div>
               </div>
             </div>
           )}
 
           {/* Refreshing Overlay: Little blur so contents stay visible */}
           {isRefreshing && (
-            <div className="absolute inset-0 flex items-center justify-center bg-white/20 backdrop-blur-[2px] z-30 transition-all pointer-events-none">
-              <div className="px-4 py-2 bg-white/95 backdrop-blur-sm border border-zinc-200 rounded-full shadow-lg flex items-center gap-2.5">
-                <Loader2 className="h-4 w-4 animate-spin text-black" />
-                <span className="text-xs font-semibold text-black">Updating document...</span>
+            <div className="absolute inset-0 flex items-center justify-center bg-white/25 backdrop-blur-[2px] z-30 transition-all pointer-events-none">
+              <div className="min-w-[220px] px-4 py-2.5 bg-white/95 backdrop-blur-sm border border-advocate-brand-border/80 rounded-xl shadow-lg">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-advocate-brand" />
+                    <span className="text-xs font-semibold text-gray-900">Updating document...</span>
+                  </div>
+                  {loadProgress !== null && (
+                    <span className="text-xs font-bold tabular-nums text-advocate-brand">{percent}%</span>
+                  )}
+                </div>
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-advocate-brand-surface">
+                  {loadProgress !== null ? (
+                    <div
+                      className="h-full rounded-full bg-advocate-brand transition-[width] duration-150 ease-out"
+                      style={{ width: `${Math.max(4, percent)}%` }}
+                    />
+                  ) : (
+                    <div className="h-full w-2/5 rounded-full bg-advocate-brand animate-pulse" />
+                  )}
+                </div>
               </div>
             </div>
           )}
