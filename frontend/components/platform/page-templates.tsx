@@ -2649,8 +2649,11 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
   }
 
   const rawFileUrl = doc.file_url || doc.document_file || '';
+  const isPresignedUrl = /[?&]X-Amz-Signature=/i.test(rawFileUrl);
   const fileUrl = rawFileUrl
-    ? `${rawFileUrl}${rawFileUrl.includes('?') ? '&' : '?'}v=${encodeURIComponent(doc.updated_at || doc._cacheBust || Date.now())}`
+    ? isPresignedUrl
+      ? rawFileUrl
+      : `${rawFileUrl}${rawFileUrl.includes('?') ? '&' : '?'}v=${encodeURIComponent(doc.updated_at || doc._cacheBust || Date.now())}`
     : '';
 
   const handleDownload = async () => {
