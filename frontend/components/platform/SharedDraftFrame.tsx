@@ -13,6 +13,12 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
   const router = useRouter();
   const [src, setSrc] = useState('');
   const [manage, setManage] = useState(false);
+  const [pdfLoad, setPdfLoad] = useState<{
+    active: boolean;
+    percent: number | null;
+    loadedBytes: number;
+    totalBytes: number | null;
+  }>({ active: false, percent: 0, loadedBytes: 0, totalBytes: null });
   const frame = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
@@ -96,9 +102,65 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
             break;
           }
           case 'pdf': {
-            const pdf = await shareRequest(shares.PDF(reviewId), init);
-            const bytes = await pdf.arrayBuffer();
-            reply({ result: bytes }, [bytes]);
+            if (!controller.signal.aborted) {
+              setPdfLoad({ active: true, percent: 0, loadedBytes: 0, totalBytes: null });
+            }
+            try {
+              const pdf = await shareRequest(shares.PDF(reviewId), init);
+              const contentLengthHeader = pdf.headers.get('content-length');
+              const parsedTotal = contentLengthHeader ? parseInt(contentLengthHeader, 10) : NaN;
+              const total = Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : null;
+              if (!controller.signal.aborted) {
+                setPdfLoad({ active: true, percent: total ? 0 : null, loadedBytes: 0, totalBytes: total });
+              }
+
+              let bytes: ArrayBuffer;
+              if (pdf.body) {
+                const reader = pdf.body.getReader();
+                const chunks: Uint8Array[] = [];
+                let received = 0;
+                let lastUpdate = 0;
+
+                while (true) {
+                  const { done, value } = await reader.read();
+                  if (done) break;
+                  if (value) {
+                    chunks.push(value);
+                    received += value.byteLength;
+                    const now = performance.now();
+                    if (!controller.signal.aborted && (now - lastUpdate > 60 || (total && received >= total))) {
+                      lastUpdate = now;
+                      setPdfLoad({
+                        active: true,
+                        percent: total ? Math.min(100, Math.round((received / total) * 100)) : null,
+                        loadedBytes: received,
+                        totalBytes: total,
+                      });
+                    }
+                  }
+                }
+
+                const merged = new Uint8Array(received);
+                let offset = 0;
+                for (const chunk of chunks) {
+                  merged.set(chunk, offset);
+                  offset += chunk.byteLength;
+                }
+                bytes = merged.buffer;
+              } else {
+                bytes = await pdf.arrayBuffer();
+              }
+
+              if (!controller.signal.aborted) {
+                setPdfLoad({ active: false, percent: 100, loadedBytes: bytes.byteLength, totalBytes: bytes.byteLength });
+              }
+              reply({ result: bytes }, [bytes]);
+            } catch (err) {
+              if (!controller.signal.aborted) {
+                setPdfLoad({ active: false, percent: 0, loadedBytes: 0, totalBytes: null });
+              }
+              throw err;
+            }
             break;
           }
           case 'comments':
@@ -187,18 +249,61 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
     };
   }, [reviewId, ownerCaseId, router]);
 
+  const formatMb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+
   return (
     <>
-      {src ? (
-        <iframe
-          ref={frame}
-          src={src}
-          title="DocuMind shared draft"
-          className={`min-h-0 w-full flex-1 bg-white ${ownerCaseId ? '' : 'rounded-xl border border-gray-200'}`}
-          sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals"
-          allowFullScreen
-        />
-      ) : <p className="p-4 text-sm" role="status">Opening DocuMind…</p>}
+      <div className="relative flex min-h-0 w-full flex-1 flex-col">
+        {src ? (
+          <iframe
+            ref={frame}
+            src={src}
+            title="DocuMind shared draft"
+            className={`min-h-0 w-full flex-1 bg-white ${ownerCaseId ? '' : 'rounded-xl border border-gray-200'}`}
+            sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals"
+            allowFullScreen
+          />
+        ) : <p className="p-4 text-sm" role="status">Opening DocuMind…</p>}
+
+        {pdfLoad.active && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/85 p-6 backdrop-blur-[2px]">
+            <div className="w-full max-w-sm rounded-2xl border border-advocate-brand-border/80 bg-white p-6 shadow-lg">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-gray-900">Loading LiquidText draft…</p>
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    {pdfLoad.totalBytes
+                      ? `${formatMb(pdfLoad.loadedBytes)} of ${formatMb(pdfLoad.totalBytes)}`
+                      : pdfLoad.loadedBytes > 0
+                        ? `Downloaded ${formatMb(pdfLoad.loadedBytes)}…`
+                        : 'Preparing document…'}
+                  </p>
+                </div>
+                <span className="shrink-0 text-sm font-bold tabular-nums text-advocate-brand">
+                  {pdfLoad.percent !== null ? `${pdfLoad.percent}%` : '…'}
+                </span>
+              </div>
+              <div
+                className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-advocate-brand-surface"
+                role="progressbar"
+                aria-label="Loading LiquidText draft"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={pdfLoad.percent !== null ? pdfLoad.percent : undefined}
+              >
+                {pdfLoad.percent !== null ? (
+                  <div
+                    className="h-full rounded-full bg-advocate-brand transition-[width] duration-150 ease-out"
+                    style={{ width: `${Math.max(4, pdfLoad.percent)}%` }}
+                  />
+                ) : (
+                  <div className="h-full w-2/5 rounded-full bg-advocate-brand animate-pulse" />
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
       {manage && <AnnotationShareDialog manageId={reviewId} onClose={() => {
         setManage(false);
         frame.current?.contentWindow?.postMessage({ type: 'DOCU_MIND_SHARED_REFRESH' }, new URL(resolveDocuMindUrl()).origin);
