@@ -167,6 +167,7 @@ AWS_DEFAULT_ACL = os.getenv("AWS_DEFAULT_ACL", "")
 AWS_S3_REGION_NAME = os.getenv("AWS_S3_REGION_NAME", "")
 AWS_S3_FILE_OVERWRITE = os.getenv("AWS_S3_FILE_OVERWRITE", "False").lower() == "true"
 AWS_QUERYSTRING_AUTH = os.getenv("AWS_QUERYSTRING_AUTH", "True").lower() == "true"
+DRAFT_EXCERPT_URL_TTL_SECONDS = int(os.getenv("DRAFT_EXCERPT_URL_TTL_SECONDS", "900"))
 AWS_QUERYSTRING_EXPIRE = int(os.getenv("AWS_QUERYSTRING_EXPIRE", "60"))
 AWS_S3_VERIFY = os.getenv("AWS_S3_VERIFY", "True").lower() == "true"
 AWS_S3_ADDRESSING_STYLE = os.getenv("AWS_S3_ADDRESSING_STYLE", "")

@@ -739,3 +739,39 @@ class PdfAnnotationShareTests(APITestCase):
         self.assertEqual(share.document_identifier, f'doc-master-{self.case.pk}')
         self.assertTrue(UserDocument.objects.filter(case=self.case, document_title__icontains='Master Case Filing Pack').exists())
         self.assertEqual(share.recipients.count(), 0)
+
+    def test_excerpt_urls_are_renewed_without_changing_saved_snapshots(self):
+        from unittest.mock import patch
+        expired = f'https://storage.invalid/media/draft_versions/excerpts/{self.case.pk}/abcdef012345.png?X-Amz-Expires=60&old=1'
+        self.workspace_snapshot['nodes'][0]['imageUrl'] = expired
+        with patch('documents.excerpt_assets.default_storage.url', return_value='https://storage.invalid/fresh.png?token=synthetic') as signing:
+            response = self.create_share([(self.client_user, 'view')])
+            self.assertEqual(response.status_code, 201, response.data)
+            self.assertEqual(response.data['workspace_snapshot']['nodes'][0]['imageUrl'], expired)
+            self.assertEqual(response.data['excerpt_urls'][expired], 'https://storage.invalid/fresh.png?token=synthetic')
+            signing.assert_called_with(f'draft_versions/excerpts/{self.case.pk}/abcdef012345.png', expire=900)
+        share = PdfAnnotationShare.objects.get(pk=response.data['id'])
+        self.assertEqual(share.workspace_snapshot['nodes'][0]['imageUrl'], expired)
+        self.client.force_authenticate(self.client_user)
+        endpoint = reverse('annotation-share-excerpt-asset', args=[share.pk])
+        with patch('documents.excerpt_assets.default_storage.url', return_value='https://storage.invalid/renewed.png'):
+            renewed = self.client.post(endpoint, {'image_url': expired}, format='json')
+        self.assertEqual(renewed.status_code, 200, renewed.data)
+        self.assertEqual(renewed['Cache-Control'], 'private, no-store')
+        self.assertEqual(renewed.data['url'], 'https://storage.invalid/renewed.png')
+        share.refresh_from_db()
+        self.assertEqual(share.revision, response.data['revision'])
+        self.assertEqual(share.workspace_snapshot['nodes'][0]['imageUrl'], expired)
+
+    def test_excerpt_renewal_rejects_cross_case_unknown_and_unauthorized_requests(self):
+        response = self.create_share([(self.client_user, 'view')])
+        endpoint = reverse('annotation-share-excerpt-asset', args=[response.data['id']])
+        self.client.force_authenticate(self.client_user)
+        for value in ['https://storage.invalid/private.png', f'https://storage.invalid/draft_versions/excerpts/{self.case.pk}/../secret.png', 'http://[broken']:
+            self.assertEqual(self.client.post(endpoint, {'image_url': value}, format='json').status_code, 400)
+        unknown = f'https://storage.invalid/draft_versions/excerpts/{self.case.pk}/unknown.png'
+        self.assertEqual(self.client.post(endpoint, {'image_url': unknown}, format='json').status_code, 404)
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.post(endpoint, {'image_url': unknown}, format='json').status_code, 404)
+        self.client.force_authenticate(None)
+        self.assertIn(self.client.post(endpoint, {'image_url': unknown}, format='json').status_code, (401, 403))

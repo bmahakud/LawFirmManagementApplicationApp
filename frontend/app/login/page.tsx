@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { DM_Sans, DM_Serif_Display } from 'next/font/google';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   User,
@@ -20,6 +21,10 @@ import {
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
 import { PasswordInput } from '@/components/platform/ui';
+
+// Build-time self-hosting avoids a runtime Google Fonts stylesheet/waterfall.
+const loginSans = DM_Sans({ subsets: ['latin'], display: 'swap', preload: false, variable: '--font-login-sans' });
+const loginSerif = DM_Serif_Display({ subsets: ['latin'], weight: '400', style: ['normal', 'italic'], display: 'swap', preload: false, variable: '--font-login-serif' });
 
 export default function LoginPage() {
   const router = useRouter();
@@ -152,20 +157,27 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="h-dvh w-full flex bg-white font-['DM_Sans',sans-serif] overflow-hidden">
+    <div className={`${loginSans.variable} ${loginSerif.variable} login-page h-dvh w-full flex bg-white overflow-hidden`}>
       <style jsx global>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@400;500;600;700&display=swap');
-        .font-serif { font-family: 'DM Serif Display', serif; }
+        .login-page { font-family: var(--font-login-sans), sans-serif; }
+        .login-page .font-serif { font-family: var(--font-login-serif), serif; }
+        .login-showcase { background-color: #0e2340; }
+        /* Do not fetch decorative artwork when this panel is hidden on mobile. */
+        @media (min-width: 1024px) {
+          .login-showcase {
+            background-image: url('/login-artwork/court-768.99c9c7f92d9c.webp');
+            background-size: cover;
+            background-position: center;
+          }
+        }
+        @media (min-width: 1536px), (min-width: 1024px) and (min-resolution: 2dppx) {
+          .login-showcase { background-image: url('/login-artwork/court-1536.2228abe659ec.webp'); }
+        }
       `}</style>
 
       {/* LEFT SIDE: Brand & Showcase */}
       <div
-        className="hidden lg:flex lg:w-1/2 relative flex-col justify-between p-6 xl:p-10 2xl:p-12 text-white h-full overflow-hidden"
-        style={{
-          background: "url('/courtlogin.png')",
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-        }}
+        className="login-showcase hidden lg:flex lg:w-1/2 relative flex-col justify-between p-6 xl:p-10 2xl:p-12 text-white h-full overflow-hidden"
       >
         {/* Logo Area */}
         <motion.div
@@ -173,7 +185,7 @@ export default function LoginPage() {
           animate={{ opacity: 1, y: 0 }}
           className="relative z-10 shrink-0"
         >
-          <Link href="/" className="flex items-center gap-3 group">
+          <Link prefetch={false} href="/" className="flex items-center gap-3 group">
             <div className="w-9 h-9 bg-[#c9a96e] rounded-lg flex items-center justify-center shadow-lg transition-transform group-hover:scale-105">
               <Scale className="w-4.5 h-4.5 text-[#0e2340]" />
             </div>
@@ -326,6 +338,7 @@ export default function LoginPage() {
                         Password
                       </label>
                       <Link
+                        prefetch={false}
                         href="/forgot-password"
                         className="text-[11px] sm:text-xs font-medium text-[#c9a96e] hover:text-[#0e2340] transition-colors"
                       >
@@ -438,7 +451,7 @@ export default function LoginPage() {
               </div>
               <p className="text-xs font-medium text-gray-500">
                 New here? {' '}
-                <Link href="/register" className="text-[#c9a96e] hover:text-[#0e2340] font-semibold transition-colors">Create Account</Link>
+                <Link prefetch={false} href="/register" className="text-[#c9a96e] hover:text-[#0e2340] font-semibold transition-colors">Create Account</Link>
               </p>
             </div>
 
@@ -447,7 +460,7 @@ export default function LoginPage() {
               <ShieldCheck className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" strokeWidth={1.5} />
               <p className="text-[11px] sm:text-xs text-gray-500 leading-relaxed">
                 Protected by industry-standard encryption.<br />
-                By signing in, you agree to our <Link href="/terms" className="text-[#c9a96e] hover:underline">Terms</Link> and <Link href="/privacy" className="text-[#c9a96e] hover:underline">Privacy Policy</Link>.
+                By signing in, you agree to our <Link prefetch={false} href="/terms" className="text-[#c9a96e] hover:underline">Terms</Link> and <Link prefetch={false} href="/privacy" className="text-[#c9a96e] hover:underline">Privacy Policy</Link>.
               </p>
             </div>
 

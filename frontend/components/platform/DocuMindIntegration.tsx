@@ -42,6 +42,11 @@ export function DocuMindIntegration({ caseId }: {
   }, [caseId, retry]);
   if (draft?.caseId === caseId) return <SharedCaseDraft caseId={caseId} reviewId={draft.id} />;
   return <div className="flex min-h-72 flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-    {error ? <><p role="alert">{error}</p><button type="button" onClick={() => setRetry(value => value + 1)} className="rounded-lg border border-slate-200 px-4 py-2">Retry opening draft</button></> : <p role="status">Opening drafting workspace…</p>}
+    {error ? <><p role="alert">{error}</p><button type="button" onClick={() => setRetry(value => value + 1)} className="rounded-lg border border-slate-200 px-4 py-2">Retry opening draft</button></> : <>
+      <p role="status">Opening drafting workspace…</p>
+      <div role="progressbar" aria-label="Preparing drafting workspace" aria-valuemin={0} aria-valuemax={100} className="h-2 w-full max-w-sm overflow-hidden rounded-full bg-slate-100">
+        <div className="h-full w-2/5 animate-pulse rounded-full bg-advocate-brand" />
+      </div>
+    </>}
   </div>;
 }

@@ -49,6 +49,12 @@ class CaseDraftVersionSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'created_at', 'updated_at', 'created_by', 'created_by_name', 'pdf_url']
 
+    def to_representation(self, instance):
+        from .excerpt_assets import refresh_excerpt_urls
+        result = super().to_representation(instance)
+        result['snapshot_data'] = refresh_excerpt_urls(result.get('snapshot_data'), instance.case_id, self.context.get('request'))
+        return result
+
     def to_internal_value(self, data):
         cleaned_data = _sanitize_null_bytes(data)
         return super().to_internal_value(cleaned_data)

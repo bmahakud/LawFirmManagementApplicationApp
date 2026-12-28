@@ -186,6 +186,7 @@ export const API = {
           : `/api/documents/annotation-shares/${encodeURIComponent(id)}/sync/`,
       SEEN: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/seen/`,
       PDF: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/pdf/`,
+      EXCERPT_URL: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/excerpt-url/`,
       ELIGIBLE_RECIPIENTS: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/eligible-recipients/`,
       RECIPIENTS: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/recipients/`,
       ANNOTATIONS: (id: string) => `/api/documents/annotation-shares/${encodeURIComponent(id)}/annotations/`,

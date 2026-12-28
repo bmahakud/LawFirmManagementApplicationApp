@@ -25,6 +25,7 @@ from cases.models import Case
 from cases.access import case_access, default_cases, owned_cases, visible_cases
 from clients.models import Client
 
+from .excerpt_assets import excerpt_transport_urls, excerpt_name, excerpt_url, refresh_excerpt_urls, snapshot_excerpt_names
 from .models import FilledCourtForm, UserDocument
 from .models_annotation_shares import PdfAnnotationRecipient, PdfAnnotationShare
 from .serializers_annotation_shares import (
@@ -191,6 +192,7 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
             **self._summary(share),
             "annotations": share.annotations,
             "workspace_snapshot": share.workspace_snapshot or {},
+            "excerpt_urls": excerpt_transport_urls(share.workspace_snapshot, share.case_id, self.request),
             "revision": share.revision,
             "pdf_revision": sha256(share.file_name.encode()).hexdigest(),
             'last_saved_at': latest.created_at if latest else share.updated_at,
@@ -571,6 +573,22 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
         response["Cache-Control"] = "private, no-store"
         return response
 
+    @action(detail=True, methods=['post'], url_path='excerpt-url')
+    def excerpt_asset(self, request, pk=None):
+        share = self._get_share(pk)
+        name = excerpt_name(request.data.get('image_url'), share.case_id)
+        if not name:
+            raise ValidationError({'image_url': 'Choose a picture excerpt from this draft.'})
+        allowed = name in snapshot_excerpt_names(share.workspace_snapshot, share.case_id)
+        if not allowed and self._access(share) in ('manage', 'edit'):
+            allowed = any(name in snapshot_excerpt_names(snapshot, share.case_id)
+                          for snapshot in share.versions.values_list('snapshot_data', flat=True).iterator())
+        if not allowed:
+            raise NotFound('This picture excerpt is unavailable in this draft.')
+        response = Response({'url': excerpt_url(name, request)})
+        response['Cache-Control'] = 'private, no-store'
+        return response
+
     def _save_revision(self, share, fields):
         baseline(share)
         share.revision += 1
@@ -708,7 +726,9 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
     def version_detail(self, request, pk=None, version_id=None):
         share = self._get_share(pk)
         history_access(self, share)
-        return Response({**version_data(get_object_or_404(share.versions, pk=version_id), detail=True), 'current_revision': share.revision})
+        result = {**version_data(get_object_or_404(share.versions, pk=version_id), detail=True), 'current_revision': share.revision}
+        result['snapshot_data'] = refresh_excerpt_urls(result.get('snapshot_data'), share.case_id, request)
+        return Response(result)
 
     @action(detail=True, methods=['post'], url_path=r'versions/(?P<version_id>[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})/name')
     @transaction.atomic

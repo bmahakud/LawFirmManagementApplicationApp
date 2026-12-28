@@ -13,16 +13,27 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
   const router = useRouter();
   const [src, setSrc] = useState('');
   const [manage, setManage] = useState(false);
+  const [renderingPdf, setRenderingPdf] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [retryEpoch, setRetryEpoch] = useState(0);
   const [pdfLoad, setPdfLoad] = useState<{
     active: boolean;
     percent: number | null;
     loadedBytes: number;
     totalBytes: number | null;
-  }>({ active: false, percent: 0, loadedBytes: 0, totalBytes: null });
+  }>({ active: true, percent: 0, loadedBytes: 0, totalBytes: null });
   const frame = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
+    setPdfLoad({ active: true, percent: null, loadedBytes: 0, totalBytes: null });
+    setRenderingPdf(false);
+    setLoadError('');
+    const deadline = window.setTimeout(() => {
+      controller.abort();
+      setPdfLoad(current => ({ ...current, active: false }));
+      setLoadError('The draft is taking too long to load. Check your connection and retry.');
+    }, 180000);
     const endpoint = new URL(resolveDocuMindUrl());
     const origin = endpoint.origin;
     endpoint.pathname = `${endpoint.pathname.replace(/\/$/, '')}/shared/${encodeURIComponent(reviewId)}`;
@@ -52,6 +63,13 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
     const receive = async (event: MessageEvent) => {
       if (event.origin !== origin || event.source !== frame.current?.contentWindow) return;
       const message = event.data;
+      if (message?.type === 'DOCU_MIND_SHARED_READY' || message?.type === 'DOCU_MIND_SHARED_LOAD_ERROR') {
+        window.clearTimeout(deadline);
+        setPdfLoad(current => ({ ...current, active: false }));
+        setRenderingPdf(false);
+        setLoadError(message.type === 'DOCU_MIND_SHARED_LOAD_ERROR' ? 'The draft could not be loaded. Please retry.' : '');
+        return;
+      }
       if (message?.type !== 'DOCU_MIND_SHARED_REQUEST' || typeof message.requestId !== 'string') return;
       const reply = (response: object, transfers: Transferable[] = []) => {
         if (!controller.signal.aborted) frame.current?.contentWindow?.postMessage({
@@ -152,7 +170,8 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
               }
 
               if (!controller.signal.aborted) {
-                setPdfLoad({ active: false, percent: 100, loadedBytes: bytes.byteLength, totalBytes: bytes.byteLength });
+                setRenderingPdf(true);
+                setPdfLoad({ active: true, percent: null, loadedBytes: bytes.byteLength, totalBytes: bytes.byteLength });
               }
               reply({ result: bytes }, [bytes]);
             } catch (err) {
@@ -163,6 +182,9 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
             }
             break;
           }
+          case 'excerptUrl':
+            reply({ result: await getShareData(shares.EXCERPT_URL(reviewId), { ...init, method: 'POST', body: JSON.stringify({ image_url: message.data?.image_url }) }) });
+            break;
           case 'comments':
             reply({ result: await getShareData(shares.COMMENTS(reviewId), init) });
             break;
@@ -240,6 +262,7 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
     document.addEventListener('visibilitychange', refresh);
     setSrc(endpoint.href);
     return () => {
+      window.clearTimeout(deadline);
       controller.abort();
       channel?.removeEventListener('message', onChannel);
       channel?.close();
@@ -247,7 +270,7 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [reviewId, ownerCaseId, router]);
+  }, [reviewId, ownerCaseId, router, retryEpoch]);
 
   const formatMb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
@@ -256,6 +279,7 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
       <div className="relative flex min-h-0 w-full flex-1 flex-col">
         {src ? (
           <iframe
+            key={retryEpoch}
             ref={frame}
             src={src}
             title="DocuMind shared draft"
@@ -265,6 +289,9 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
           />
         ) : <p className="p-4 text-sm" role="status">Opening DocuMind…</p>}
 
+        {loadError && <div role="alert" className="absolute inset-x-4 top-4 z-30 rounded-xl border border-red-200 bg-white p-4 text-sm">
+          {loadError} <button type="button" onClick={() => setRetryEpoch(value => value + 1)}>Retry draft</button>
+        </div>}
         {pdfLoad.active && (
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/85 p-6 backdrop-blur-[2px]">
             <div className="w-full max-w-sm rounded-2xl border border-advocate-brand-border/80 bg-white p-6 shadow-lg">
@@ -272,7 +299,7 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-gray-900">Loading LiquidText draft…</p>
                   <p className="mt-0.5 text-xs text-gray-500">
-                    {pdfLoad.totalBytes
+                    {renderingPdf ? 'PDF downloaded. Preparing pages and workspace…' : pdfLoad.totalBytes
                       ? `${formatMb(pdfLoad.loadedBytes)} of ${formatMb(pdfLoad.totalBytes)}`
                       : pdfLoad.loadedBytes > 0
                         ? `Downloaded ${formatMb(pdfLoad.loadedBytes)}…`
