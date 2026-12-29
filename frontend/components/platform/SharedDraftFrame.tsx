@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import AnnotationShareDialog from './AnnotationShareDialog';
 import { resolveDocuMindUrl } from '@/lib/documind-url';
 import { API } from '@/lib/api';
+import { loadSharedDraftPdf } from '@/lib/shared-draft-pdf';
 import { draftNotificationsChanged, getShareData, openSharedDraftLink, shareRequest, ShareRequestError, type ShareDetail } from '@/lib/annotation-shares';
 
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -124,50 +125,17 @@ export default function SharedDraftFrame({ reviewId, ownerCaseId }: { reviewId: 
               setPdfLoad({ active: true, percent: 0, loadedBytes: 0, totalBytes: null });
             }
             try {
-              const pdf = await shareRequest(shares.PDF(reviewId), init);
-              const contentLengthHeader = pdf.headers.get('content-length');
-              const parsedTotal = contentLengthHeader ? parseInt(contentLengthHeader, 10) : NaN;
-              const total = Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : null;
-              if (!controller.signal.aborted) {
-                setPdfLoad({ active: true, percent: total ? 0 : null, loadedBytes: 0, totalBytes: total });
-              }
-
-              let bytes: ArrayBuffer;
-              if (pdf.body) {
-                const reader = pdf.body.getReader();
-                const chunks: Uint8Array[] = [];
-                let received = 0;
-                let lastUpdate = 0;
-
-                while (true) {
-                  const { done, value } = await reader.read();
-                  if (done) break;
-                  if (value) {
-                    chunks.push(value);
-                    received += value.byteLength;
-                    const now = performance.now();
-                    if (!controller.signal.aborted && (now - lastUpdate > 60 || (total && received >= total))) {
-                      lastUpdate = now;
-                      setPdfLoad({
-                        active: true,
-                        percent: total ? Math.min(100, Math.round((received / total) * 100)) : null,
-                        loadedBytes: received,
-                        totalBytes: total,
-                      });
-                    }
-                  }
-                }
-
-                const merged = new Uint8Array(received);
-                let offset = 0;
-                for (const chunk of chunks) {
-                  merged.set(chunk, offset);
-                  offset += chunk.byteLength;
-                }
-                bytes = merged.buffer;
-              } else {
-                bytes = await pdf.arrayBuffer();
-              }
+              const bytes = await loadSharedDraftPdf(reviewId, {
+                signal: controller.signal,
+                caseId: ownerCaseId,
+                onDetail: acceptDetail,
+                onProgress: ({ loaded, total }) => {
+                  if (!controller.signal.aborted) setPdfLoad({
+                    active: true, loadedBytes: loaded, totalBytes: total,
+                    percent: total ? Math.min(100, Math.round(loaded / total * 100)) : null,
+                  });
+                },
+              });
 
               if (!controller.signal.aborted) {
                 setRenderingPdf(true);

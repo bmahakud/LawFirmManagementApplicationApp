@@ -64,6 +64,7 @@ export type ShareSummary = {
 };
 
 export type ShareDetail = ShareSummary & {
+  pdf_revision?: string;
   annotations: Annotation[];
   workspace_snapshot?: Record<string, any>;
   revision: number;
