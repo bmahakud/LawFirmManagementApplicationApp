@@ -58,3 +58,7 @@ backend/htmlcov/
 Thumbs.db
 *.tar.gz
 frontend/next-env.d.ts
+
+# Machine-specific environment files and private local backups
+/.env
+/frontend/.env.local.backup
