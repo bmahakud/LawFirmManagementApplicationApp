@@ -22,7 +22,7 @@ from rest_framework import serializers
 from accounts.models import UserFirmRole
 from audit.models import AuditLog
 from cases.models import Case
-from cases.access import case_access, default_cases, owned_cases, visible_cases
+from cases.access import case_access, default_case_access, owned_cases, visible_cases
 from clients.models import Client
 
 from .excerpt_assets import excerpt_transport_urls, excerpt_name, excerpt_url, refresh_excerpt_urls, snapshot_excerpt_names
@@ -248,7 +248,9 @@ class PdfAnnotationShareViewSet(viewsets.GenericViewSet):
             candidate['granted_access'] = access_by_user.get(candidate['id'])
             if not candidate.get('needs_account'):
                 candidate_user = get_user_model().objects.get(pk=candidate['id'])
-                candidate['default_access'] = 'view' if default_cases(candidate_user).filter(pk=case.pk).exists() else None
+                candidate['default_access'] = default_case_access(candidate_user, case)
+                candidate['effective_access'] = case_access(candidate_user, case)
+                candidate['access_source'] = 'assignment' if candidate['default_access'] == 'edit' else 'hierarchy' if candidate['default_access'] == 'view' else None
         return candidates
 
     def _save_recipients(self, share, recipients):

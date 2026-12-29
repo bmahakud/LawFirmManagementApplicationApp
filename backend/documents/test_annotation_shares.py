@@ -775,3 +775,44 @@ class PdfAnnotationShareTests(APITestCase):
         self.assertEqual(self.client.post(endpoint, {'image_url': unknown}, format='json').status_code, 404)
         self.client.force_authenticate(None)
         self.assertIn(self.client.post(endpoint, {'image_url': unknown}, format='json').status_code, (401, 403))
+
+    def test_assigned_advocate_is_listed_with_default_edit_access(self):
+        from cases.access import case_access
+        self.case.created_by = self.firm_admin
+        self.case.creator_role = 'admin'
+        self.case.save(update_fields=['created_by', 'creator_role'])
+        self.client.force_authenticate(self.firm_admin)
+        result = self.client.get(reverse('annotation-share-candidates'), self.selection)
+        self.assertEqual(result.status_code, 200, result.data)
+        people = {person['id']: person for person in result.data}
+        assigned = people[str(self.advocate.pk)]
+        self.assertEqual(assigned['default_access'], 'edit')
+        self.assertEqual(assigned['effective_access'], case_access(self.advocate, self.case))
+        self.assertEqual(assigned['access_source'], 'assignment')
+        self.assertIsNone(assigned['granted_access'])
+        self.assertEqual(people[str(self.super_admin.pk)]['default_access'], 'view')
+        self.assertIsNone(people[str(self.client_user.pk)]['default_access'])
+        self.assertIsNone(people[str(self.unassigned.pk)]['default_access'])
+        # A historical lower explicit grant must not hide assignment-based editing.
+        response = self.create_share([(self.advocate, 'view')])
+        self.assertEqual(response.status_code, 201, response.data)
+        result = self.client.get(reverse('annotation-share-candidates'), self.selection)
+        assigned = next(person for person in result.data if person['id'] == str(self.advocate.pk))
+        self.assertEqual(assigned['granted_access'], 'view')
+        self.assertEqual(assigned['effective_access'], 'edit')
+        self.client.force_authenticate(self.advocate)
+        detail = self.client.get(reverse('annotation-share-detail', args=[response.data['id']]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data['access'], 'edit')
+
+    def test_assignment_access_list_updates_after_reassignment(self):
+        self.case.created_by = self.firm_admin
+        self.case.creator_role = 'admin'
+        self.case.assigned_advocate = self.unassigned
+        self.case.save(update_fields=['created_by', 'creator_role', 'assigned_advocate'])
+        self.client.force_authenticate(self.firm_admin)
+        result = self.client.get(reverse('annotation-share-candidates'), self.selection)
+        people = {person['id']: person for person in result.data}
+        self.assertEqual(people[str(self.unassigned.pk)]['default_access'], 'edit')
+        self.assertIsNone(people[str(self.advocate.pk)]['default_access'])
+        self.assertIsNone(people[str(self.advocate.pk)]['effective_access'])

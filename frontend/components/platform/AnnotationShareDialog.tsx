@@ -100,7 +100,7 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
   const recipients = [...people, ...(share?.recipients ?? []).filter(person => !people.some(candidate => candidate.id === person.id))];
   const lookup = new Map(recipients.map(person => [person.id, person]));
   const query = search.trim().toLowerCase();
-  const choices = people.filter(person => !selected[person.id]
+  const choices = people.filter(person => !person.default_access && !selected[person.id]
     && (scope === 'all' || (scope === 'case' && person.is_case_person) || (scope === 'firm' && person.is_firm_member))
     && `${person.name} ${person.email} ${person.contact_email ?? ''} ${roleLabel(person.role)}`.toLowerCase().includes(query));
   const existing = share?.recipients ?? [];
@@ -294,6 +294,17 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
                       <span className="block break-all text-xs text-gray-700">{share?.owner_email || owner.email}</span></span>
                     <span className="shrink-0 text-xs font-medium text-gray-700">Owner</span>
                   </li>
+                  {people.filter(person => person.default_access === 'edit').map(person => (
+                    <li key={person.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold">{person.name}</span>
+                        <span className="block break-all text-xs text-gray-700">{person.email}</span>
+                        <span className="text-xs text-gray-500">Edit access from case assignment</span>
+                      </span>
+                      <span className="shrink-0 text-xs font-medium text-gray-700">Can edit (default)</span>
+                      {selected[person.id] && <button type="button" className={button} onClick={() => setAccess(person.id, '')}>Use assignment access</button>}
+                    </li>
+                  ))}
                   {people.filter(person => person.default_access === 'view' && !selected[person.id]).map(person => (
                     <li key={person.id} className="flex items-center justify-between gap-2 py-2.5">
                       <span className="min-w-0"><span className="block text-sm font-semibold">{person.name}</span><span className="text-xs text-gray-500">View access from firm hierarchy</span></span>
@@ -306,7 +317,7 @@ export default function AnnotationShareDialog({ caseId, source, manageId, onClos
                   ))}
                   {Object.entries(selected).map(([id, access]) => {
                     const person = lookup.get(id);
-                    if (!person) return null;
+                    if (!person || ('default_access' in person && person.default_access === 'edit')) return null;
                     const eligible = people.some(candidate => candidate.id === id);
                     return <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                       <span className="min-w-0 flex-1">

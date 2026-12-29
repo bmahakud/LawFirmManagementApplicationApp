@@ -31,6 +31,8 @@ export type SharePerson = {
   needs_account?: boolean;
   granted_access?: Access | null;
   default_access?: Access | null;
+  effective_access?: Access | null;
+  access_source?: 'assignment' | 'hierarchy' | null;
   role: string;
   is_case_person: boolean;
   is_firm_member: boolean;

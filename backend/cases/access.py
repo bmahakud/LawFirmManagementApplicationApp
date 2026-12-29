@@ -84,17 +84,25 @@ def editable_cases(user):
     return Case.objects.filter(Q(pk__in=owned_cases(user)) | Q(pk__in=assigned_cases(user)) | Q(pk__in=granted_cases(user, ('edit',))))
 
 
-def case_access(user, case):
+def default_case_access(user, case):
+    """Permissions supplied by ownership, assignment or hierarchy, without sharing grants."""
     if owned_cases(user).filter(pk=case.pk).exists():
         return 'manage'
     if assigned_cases(user).filter(pk=case.pk).exists():
         return 'edit'
+    if default_cases(user).filter(pk=case.pk).exists():
+        return 'view'
+    return None
+
+
+def case_access(user, case):
+    default = default_case_access(user, case)
+    if default in ('manage', 'edit'):
+        return default
     for role in ('edit', 'comment', 'view'):
         if granted_cases(user, (role,)).filter(pk=case.pk).exists():
             return role
-    if assigned_cases(user).filter(pk=case.pk).exists() or default_cases(user).filter(pk=case.pk).exists():
-        return 'view'
-    return None
+    return default
 
 
 def require_case_edit(user, case):

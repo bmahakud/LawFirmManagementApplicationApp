@@ -38,3 +38,11 @@ Results: 39 backend tests passed, TypeScript checks passed, Next.js production b
 4. Confirm an unrelated advocate and a user from another firm cannot open those leads/cases.
 
 Assigned-advocate editing follow-up: the Case API returns `access: edit` for the active assigned advocate, enabling the existing Edit Case, document editing and draft controls. Reassignment and revoked membership remove this default editing access. Other users retain their existing hierarchy/share permissions. No migration or frontend endpoint change.
+
+## Sharing-panel consistency
+
+The sharing candidate API previously derived `default_access` only from hierarchical viewing rules. Consequently, an assigned advocate could already edit the case/draft while remaining absent from People with access. Case access and candidate metadata now reuse `default_case_access`; candidates also expose effective access and its source.
+
+The dialog automatically lists assigned advocates as **Can edit (default)**, labels the assignment source, and excludes existing default-access users from the add-person picker. A historical lower explicit grant does not display a misleading lower permission or duplicate the user. An optional “Use assignment access” action removes the redundant explicit grant while preserving assignment-based editing. Super Admin hierarchy viewing and explicit client-sharing requirements remain intact.
+
+Validation: 40 focused backend tests passed (`documents.test_annotation_shares`, `clients.test_lead_roles`); TypeScript passed; two actual-component Chrome browser scenarios passed, using synthetic API fixtures (without/with a historical view grant). No API URL additions, dependencies or database migrations. Production was not modified.
