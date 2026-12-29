@@ -4,7 +4,7 @@ The existing access filter omitted explicit advocate assignments on cases create
 
 ## Changes
 
-- Active advocates can view cases explicitly assigned to them in their active firm. Ownership and permission-management rights remain with the creator; editing requires ownership or an explicit edit grant. Unassigned private cases and other tenants remain excluded.
+- Active advocates can view and edit cases explicitly assigned to them in their active firm. Ownership and permission-management rights remain with the creator; the active assigned advocate also receives edit access, without ownership/deletion/sharing-management rights. Unassigned private cases and other tenants remain excluded.
 - Super Admin CRM route and navigation reuse the existing CRM pipeline. Admin CRM continues using the same component.
 - `GET /api/leads/assignment-options/` supplies authorized handlers and existing clients.
 - Super Admin: self or active firm advocates. Admin: self or active advocates from their assigned branch. Advocate: self only.
@@ -36,3 +36,5 @@ Results: 39 backend tests passed, TypeScript checks passed, Next.js production b
 2. Open Super Admin CRM and add leads assigned to self and an advocate.
 3. As Admin, confirm CRM handler choices contain self and branch advocates, excluding other branches. Save and convert a lead; confirm its handler/branch and its visibility to the assigned advocate.
 4. Confirm an unrelated advocate and a user from another firm cannot open those leads/cases.
+
+Assigned-advocate editing follow-up: the Case API returns `access: edit` for the active assigned advocate, enabling the existing Edit Case, document editing and draft controls. Reassignment and revoked membership remove this default editing access. Other users retain their existing hierarchy/share permissions. No migration or frontend endpoint change.

@@ -67,7 +67,7 @@ def granted_cases(user, levels=('view', 'comment', 'edit')):
 
 
 def assigned_cases(user):
-    """Explicit assignments make cases visible; editing still follows owner/share permissions."""
+    """An active assigned advocate can edit; ownership and sharing control stay with the creator."""
     if user.user_type != 'advocate':
         return Case.objects.none()
     memberships = UserFirmRole.objects.filter(user=user, firm_id=user.firm_id)
@@ -81,12 +81,14 @@ def visible_cases(user):
 
 
 def editable_cases(user):
-    return Case.objects.filter(Q(pk__in=owned_cases(user)) | Q(pk__in=granted_cases(user, ('edit',))))
+    return Case.objects.filter(Q(pk__in=owned_cases(user)) | Q(pk__in=assigned_cases(user)) | Q(pk__in=granted_cases(user, ('edit',))))
 
 
 def case_access(user, case):
     if owned_cases(user).filter(pk=case.pk).exists():
         return 'manage'
+    if assigned_cases(user).filter(pk=case.pk).exists():
+        return 'edit'
     for role in ('edit', 'comment', 'view'):
         if granted_cases(user, (role,)).filter(pk=case.pk).exists():
             return role

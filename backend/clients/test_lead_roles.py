@@ -41,8 +41,8 @@ class LeadRoleTests(TestCase):
             case = Case.objects.create(firm=self.firm, client=self.record, created_by=creator,
                                        creator_role=creator.user_type, assigned_advocate=self.adv, case_type='Civil')
             self.assertTrue(visible_cases(self.adv).filter(pk=case.pk).exists())
-            self.assertFalse(editable_cases(self.adv).filter(pk=case.pk).exists())
-            self.assertEqual(case_access(self.adv, case), 'view')
+            self.assertTrue(editable_cases(self.adv).filter(pk=case.pk).exists())
+            self.assertEqual(case_access(self.adv, case), 'edit')
             self.assertEqual(case_access(creator, case), 'manage')
             self.assertFalse(visible_cases(self.adv_b).filter(pk=case.pk).exists())
 
@@ -106,3 +106,30 @@ class LeadRoleTests(TestCase):
         Client.objects.create(firm=self.firm, first_name='Other', last_name='Branch', assigned_advocate=self.adv_b)
         response = self.request(self.admin, 'assignment_options', method='get')
         self.assertEqual([p['id'] for p in response.data['clients']], [str(self.record.pk)])
+
+    def test_assigned_advocate_can_patch_case_but_cannot_delete_it(self):
+        from cases.views import CaseViewSet
+        case = Case.objects.create(firm=self.firm, client=self.record, created_by=self.owner,
+                                   creator_role='super_admin', assigned_advocate=self.adv, case_type='Civil')
+        request = APIRequestFactory().patch('/api/cases/cases/', {'description':'Updated by assigned advocate'}, format='json')
+        force_authenticate(request, self.adv)
+        response = CaseViewSet.as_view({'patch':'partial_update'})(request, pk=case.pk)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['access'], 'edit')
+        case.refresh_from_db()
+        self.assertEqual(case.description, 'Updated by assigned advocate')
+        self.assertEqual(case.created_by, self.owner)
+        request = APIRequestFactory().delete('/api/cases/cases/')
+        force_authenticate(request, self.adv)
+        response = CaseViewSet.as_view({'delete':'destroy'})(request, pk=case.pk)
+        self.assertEqual(response.status_code, 403, response.data)
+        self.assertTrue(Case.objects.filter(pk=case.pk).exists())
+
+    def test_reassignment_removes_previous_advocate_edit_access(self):
+        case = Case.objects.create(firm=self.firm, client=self.record, created_by=self.owner,
+                                   creator_role='super_admin', assigned_advocate=self.adv, case_type='Civil')
+        case.assigned_advocate = self.adv_b
+        case.save()
+        self.assertFalse(editable_cases(self.adv).filter(pk=case.pk).exists())
+        self.assertIsNone(case_access(self.adv, case))
+        self.assertEqual(case_access(self.adv_b, case), 'edit')
