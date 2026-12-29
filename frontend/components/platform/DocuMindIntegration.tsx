@@ -21,8 +21,8 @@ export function SharedCaseDraft({ caseId, reviewId }: {
 
 // Both first opening and subsequent visits use the same server-backed viewer.
 // Preparing the workspace creates no recipients and grants no new permissions.
-export function DocuMindIntegration({ caseId }: {
-  caseId: string; initialDraftUrl?: string | null; fillWorkspace?: boolean; openSharedInCase?: boolean;
+export function DocuMindIntegration({ caseId, reviewId }: {
+  caseId: string; reviewId?: string; initialDraftUrl?: string | null; fillWorkspace?: boolean; openSharedInCase?: boolean;
   caseAccess?: 'manage' | 'edit' | 'comment' | 'view' | null;
 }) {
   const [draft, setDraft] = useState<{ caseId: string; id: string }>();
@@ -31,6 +31,10 @@ export function DocuMindIntegration({ caseId }: {
   useEffect(() => {
     const controller = new AbortController();
     setError('');
+    if (reviewId) {
+      setDraft({ caseId, id: reviewId });
+      return () => controller.abort();
+    }
     void getShareData<ShareSummary>(API.DOCUMENTS.ANNOTATION_SHARES.ENSURE_CASE_DRAFT, {
       method: 'POST', signal: controller.signal, body: JSON.stringify({ case_id: caseId }),
     }).then(result => {
@@ -39,7 +43,7 @@ export function DocuMindIntegration({ caseId }: {
       if (!controller.signal.aborted) setError(cause instanceof ShareRequestError ? cause.message : 'Could not open the drafting workspace. Try again.');
     });
     return () => controller.abort();
-  }, [caseId, retry]);
+  }, [caseId, retry, reviewId]);
   if (draft?.caseId === caseId) return <SharedCaseDraft caseId={caseId} reviewId={draft.id} />;
   return <div className="flex min-h-72 flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
     {error ? <><p role="alert">{error}</p><button type="button" onClick={() => setRetry(value => value + 1)} className="rounded-lg border border-slate-200 px-4 py-2">Retry opening draft</button></> : <>

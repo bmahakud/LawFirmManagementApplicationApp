@@ -28,7 +28,7 @@ import { importPortalAllowed } from '@/lib/ecourts-import';
 import DocumentVerificationSystem from './DocumentVerificationSystem';
 import PDFCourtFormEditor from './PDFCourtFormEditor';
 import PersonalizedTemplatesManager from './PersonalizedTemplatesManager';
-import { DocuMindIntegration, SharedCaseDraft } from './DocuMindIntegration';
+import { DocuMindIntegration } from './DocuMindIntegration';
 import CaseTypeSelect from './CaseTypeSelect';
 import CaseBillingPanel from './CaseBillingPanel';
 import { useCaseNavigation } from './CaseNavigationGuard';
@@ -573,11 +573,11 @@ export function CaseWorkspace({
   });
   const activeTab = focusedWorkspace ? getCaseWorkspaceSection(searchParams) : legacyTab;
   const docSubTab = focusedWorkspace ? getCaseDocumentSection(searchParams) : legacyDocumentSection;
-  const [openedDrafting, setOpenedDrafting] = useState(false);
+  const [openedDrafting, setOpenedDrafting] = useState<string | null>(null);
 
   useEffect(() => {
-    if (focusedWorkspace && activeTab === 'Drafting') setOpenedDrafting(true);
-  }, [focusedWorkspace, activeTab]);
+    if (activeTab === 'Drafting') setOpenedDrafting(caseId);
+  }, [caseId, activeTab]);
 
   useLayoutEffect(() => {
     if (focusedWorkspace) workspaceRef.current?.closest('[data-case-workspace-scroll]')?.scrollTo({ top: 0 });
@@ -1295,7 +1295,7 @@ export function CaseWorkspace({
           </div>
         )}
 
-        {(activeTab === 'Drafting' || (focusedWorkspace && openedDrafting)) && (
+        {(activeTab === 'Drafting' || openedDrafting === caseId) && (
           <div hidden={activeTab !== 'Drafting'} className="workspace-stack">
             {isSuperAdmin && caseData.drafts?.length > 0 && (
               <details className="workspace-panel">
@@ -1308,20 +1308,13 @@ export function CaseWorkspace({
               </details>
             )}
             <div className="rounded-xl bg-white shadow-sm">
-              {sharedDraftId && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(sharedDraftId) ? (
-                <SharedCaseDraft
-                  caseId={caseId}
-                  reviewId={sharedDraftId}
-                  libraryHref={withCaseDirectory(caseWorkspaceHref(casePath, 'Drafting'), caseDirectory)}
-                />
-              ) : (
-                <DocuMindIntegration
-                  caseId={caseId}
-                  fillWorkspace={focusedWorkspace}
-                  openSharedInCase={true}
-                  caseAccess={caseData.access}
-                />
-              )}
+              <DocuMindIntegration
+                caseId={caseId}
+                reviewId={sharedDraftId && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(sharedDraftId) ? sharedDraftId : undefined}
+                fillWorkspace={focusedWorkspace}
+                openSharedInCase={true}
+                caseAccess={caseData.access}
+              />
             </div>
           </div>
         )}
