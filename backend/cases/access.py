@@ -66,8 +66,18 @@ def granted_cases(user, levels=('view', 'comment', 'edit')):
     return Case.objects.filter(eligible).annotate(has_case_grant=Exists(grants)).filter(has_case_grant=True)
 
 
+def assigned_cases(user):
+    """Explicit assignments make cases visible; editing still follows owner/share permissions."""
+    if user.user_type != 'advocate':
+        return Case.objects.none()
+    memberships = UserFirmRole.objects.filter(user=user, firm_id=user.firm_id)
+    if memberships.exists() and not memberships.filter(is_active=True, user_type='advocate').exists():
+        return Case.objects.none()
+    return Case.objects.filter(firm_id=user.firm_id, assigned_advocate=user)
+
+
 def visible_cases(user):
-    return Case.objects.filter(Q(pk__in=default_cases(user)) | Q(pk__in=granted_cases(user)))
+    return Case.objects.filter(Q(pk__in=default_cases(user)) | Q(pk__in=assigned_cases(user)) | Q(pk__in=granted_cases(user)))
 
 
 def editable_cases(user):
@@ -80,7 +90,7 @@ def case_access(user, case):
     for role in ('edit', 'comment', 'view'):
         if granted_cases(user, (role,)).filter(pk=case.pk).exists():
             return role
-    if default_cases(user).filter(pk=case.pk).exists():
+    if assigned_cases(user).filter(pk=case.pk).exists() or default_cases(user).filter(pk=case.pk).exists():
         return 'view'
     return None
 

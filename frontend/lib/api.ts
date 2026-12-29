@@ -20,6 +20,9 @@ export const API_BASE_URL = resolveApiBaseUrl();
  * Production requests use the configured API URL or current origin.
  */
 export const API = {
+  AVATARS: {
+    FIRM: (name: string) => `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=0e2340&color=fff`,
+  },
   AUTH: {
     LOGIN_USERNAME_PASSWORD: "/api/auth/login_username_password/",
     LOGOUT: "/api/auth/logout/",
@@ -224,6 +227,7 @@ export const API = {
     CLIENT_CASES: (uuid: string) => `/api/clients/${uuid}/cases/`
   },
   LEADS: {
+    ASSIGNMENT_OPTIONS: "/api/leads/assignment-options/",
     LIST: "/api/leads/",
     CREATE: "/api/leads/",
     DETAIL: (id: string) => `/api/leads/${id}/`,

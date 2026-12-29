@@ -7,7 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity, Briefcase, Calendar, ChevronDown, CreditCard, Crown, FilePenLine, FileText, Landmark, LayoutDashboard,
   LogOut, PanelLeftClose, PanelLeftOpen, PieChart, Scale, Settings, Store, UserCheck, Users, Wallet, X,
-  type LucideIcon,
+  Target, type LucideIcon,
 } from 'lucide-react';
 import { useTopbar } from '@/components/platform/TopbarContext';
 import { customFetch } from '@/lib/fetch';
@@ -19,6 +19,7 @@ const mainLinks = [
   { label: 'Dashboard', path: '/super-admin/dashboard', icon: LayoutDashboard },
   { label: 'Calendar', path: '/super-admin/calendar', icon: Calendar },
   { label: 'Cases', path: '/super-admin/cases', icon: Briefcase },
+  { label: 'CRM & Leads', path: '/super-admin/crm', icon: Target },
   { label: 'Court Portals', path: '/super-admin/court-portals', icon: Landmark },
   { label: 'Shared Drafts', path: '/shared-annotations', icon: FilePenLine },
   { label: 'Activity Log', path: '/super-admin/audit', icon: Activity },

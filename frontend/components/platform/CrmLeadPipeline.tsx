@@ -10,7 +10,8 @@ import {
   Tag, ArrowUpRight, ShieldCheck, Sparkles, AlertTriangle, GripVertical, Pencil
 } from 'lucide-react';
 import { customFetch } from '@/lib/fetch';
-import { API, API_BASE_URL } from '@/lib/api';
+import { fetchAllPages } from '@/lib/fetch-all-pages';
+import { API } from '@/lib/api';
 import { toast } from 'react-hot-toast';
 import CaseTypeSelect from './CaseTypeSelect';
 
@@ -134,6 +135,10 @@ export default function CrmLeadPipeline({
   const router = useRouter();
 
   // Data states
+  const [assignees, setAssignees] = useState<Array<{id: string; name: string; is_self: boolean}>>([]);
+  const [leadAssignee, setLeadAssignee] = useState('');
+  const [assignmentError, setAssignmentError] = useState('');
+
   const [leads, setLeads] = useState<CrmLead[]>([]);
   const [stats, setStats] = useState<PipelineStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -218,15 +223,11 @@ export default function CrmLeadPipeline({
       setLoading(true);
       setError(null);
 
-      const [leadsRes, statsRes] = await Promise.all([
-        customFetch(API.LEADS.LIST),
+      const [list, statsRes] = await Promise.all([
+        fetchAllPages<CrmLead>(API.LEADS.LIST),
         customFetch(API.LEADS.PIPELINE_STATS)
       ]);
 
-      if (!leadsRes.ok) throw new Error('Failed to load CRM leads');
-
-      const leadsData = await leadsRes.json();
-      const list = Array.isArray(leadsData) ? leadsData : (leadsData.results || []);
       setLeads(list);
 
       if (statsRes.ok) {
@@ -249,10 +250,10 @@ export default function CrmLeadPipeline({
   const loadClientsForModal = async () => {
     try {
       setClientsLoading(true);
-      const res = await customFetch(API.CLIENTS.MY_CLIENTS);
+      const res = await customFetch(API.LEADS.ASSIGNMENT_OPTIONS);
+      if (!res.ok) throw new Error("Could not load authorized clients");
       const data = await res.json();
-      const list = Array.isArray(data) ? data : (data.results || []);
-      setClientsList(list);
+      setClientsList(data.clients || []);
     } catch (err) {
       console.error('Error fetching clients for lead modal', err);
     } finally {
@@ -264,6 +265,16 @@ export default function CrmLeadPipeline({
     const stage = typeof initialStage === 'string' ? (initialStage as CrmLead['status']) : 'new';
     setNewLeadForm((prev) => ({ ...prev, status: stage }));
     setShowNewLeadModal(true);
+    setAssignmentError('');
+    setAssignees([]);
+    setLeadAssignee('');
+    customFetch(API.LEADS.ASSIGNMENT_OPTIONS).then(async res => {
+      if (!res.ok) throw new Error('Could not load authorized lead handlers. Please reopen this form.');
+      const data = await res.json();
+      setAssignees(data.assignees || []);
+      setLeadAssignee(data.assignees?.find((person: {is_self: boolean}) => person.is_self)?.id || '');
+    }).catch(err => setAssignmentError(err.message));
+
     if (clientsList.length === 0) {
       loadClientsForModal();
     }
@@ -288,6 +299,11 @@ export default function CrmLeadPipeline({
       }
     }
 
+    if (userRole !== 'advocate' && !leadAssignee) {
+      toast.error('Please select a lead handler');
+      return;
+    }
+
     if (!newLeadForm.title.trim()) {
       toast.error('Matter title is required');
       return;
@@ -296,6 +312,7 @@ export default function CrmLeadPipeline({
     try {
       setNewLeadSubmitting(true);
       const payload: any = {
+        ...(userRole !== 'advocate' ? {assigned_advocate: leadAssignee} : {}),
         title: newLeadForm.title.trim(),
         category: newLeadForm.category,
         case_type: newLeadForm.case_type,
@@ -1530,6 +1547,19 @@ export default function CrmLeadPipeline({
                 </div>
               )}
 
+              {userRole !== 'advocate' && (
+                <div>
+                  <label htmlFor="crm-lead-handler" className="block text-xs font-bold text-slate-700 mb-1.5">Lead handler *</label>
+                  <select id="crm-lead-handler" required value={leadAssignee} onChange={e => setLeadAssignee(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm">
+                    <option value="">Select yourself or an advocate</option>
+                    {assignees.map(person => <option key={person.id} value={person.id}>{person.name}{person.is_self ? ' (you)' : ''}</option>)}
+                  </select>
+                  <p className="mt-1 text-xs text-slate-500">{userRole === 'firm-admin' ? 'Yourself or an advocate from your branch.' : 'Yourself or an advocate from your firm.'}</p>
+                  {assignmentError && <p role="alert" className="text-sm text-red-600">{assignmentError}</p>}
+                </div>
+              )}
+
               {/* MATTER DETAILS */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
@@ -1831,7 +1861,20 @@ export default function CrmLeadPipeline({
                   </div>
                 </div>
 
-                {/* MATTER DETAILS */}
+                {userRole !== 'advocate' && (
+                <div>
+                  <label htmlFor="crm-lead-handler" className="block text-xs font-bold text-slate-700 mb-1.5">Lead handler *</label>
+                  <select id="crm-lead-handler" required value={leadAssignee} onChange={e => setLeadAssignee(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm">
+                    <option value="">Select yourself or an advocate</option>
+                    {assignees.map(person => <option key={person.id} value={person.id}>{person.name}{person.is_self ? ' (you)' : ''}</option>)}
+                  </select>
+                  <p className="mt-1 text-xs text-slate-500">{userRole === 'firm-admin' ? 'Yourself or an advocate from your branch.' : 'Yourself or an advocate from your firm.'}</p>
+                  {assignmentError && <p role="alert" className="text-sm text-red-600">{assignmentError}</p>}
+                </div>
+              )}
+
+              {/* MATTER DETAILS */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                     Matter Title / Subject *

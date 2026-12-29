@@ -106,6 +106,9 @@ class ClientSerializer(serializers.ModelSerializer):
 
 
 class LeadSerializer(serializers.ModelSerializer):
+    # Super Admins/Admins may explicitly assign themselves as lead handlers.
+    assigned_advocate = serializers.PrimaryKeyRelatedField(queryset=CustomUser.objects.filter(is_active=True), required=False, allow_null=True)
+
     client = serializers.PrimaryKeyRelatedField(queryset=Client.objects.all(), required=False, allow_null=True)
     client_name = serializers.SerializerMethodField()
     client_phone = serializers.SerializerMethodField()

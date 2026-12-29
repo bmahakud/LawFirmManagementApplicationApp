@@ -532,16 +532,13 @@ class LeadViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        if user.user_type == 'platform_owner':
-            qs = Lead.objects.all()
-        elif user.user_type == 'client':
-            qs = Lead.objects.filter(client__user_account=user)
-        elif user.user_type == 'advocate':
-            qs = Lead.objects.filter(
-                Q(firm=user.firm) | Q(assigned_advocate=user)
-            ).distinct()
+        from .lead_scope import lead_assignees
+        if user.user_type == 'super_admin' and user.firm_id and lead_assignees(user).exists():
+            qs = Lead.objects.filter(firm_id=user.firm_id)
+        elif user.user_type in ('admin', 'advocate'):
+            qs = Lead.objects.filter(firm_id=user.firm_id, assigned_advocate__in=lead_assignees(user))
         else:
-            qs = Lead.objects.filter(firm=user.firm)
+            qs = Lead.objects.none()
 
         status_param = self.request.query_params.get('status')
         if status_param:
@@ -556,6 +553,25 @@ class LeadViewSet(viewsets.ModelViewSet):
             qs = qs.filter(category=category)
 
         return qs.select_related('client', 'assigned_advocate', 'converted_case')
+
+    @action(detail=False, methods=['get'], url_path='assignment-options')
+    def assignment_options(self, request):
+        from .lead_scope import lead_assignees
+        people = lead_assignees(request.user)
+        clients = Client.objects.filter(firm_id=request.user.firm_id)
+        if request.user.user_type != 'super_admin':
+            clients = clients.filter(assigned_advocate__in=people)
+        if not people.exists():
+            clients = clients.none()
+        return Response({'assignees': [
+            {'id': str(person.pk), 'name': person.get_full_name() or person.username,
+             'is_self': person.pk == request.user.pk}
+            for person in people.order_by('first_name', 'pk')
+        ], 'clients': [
+            {'id': str(client.pk), 'full_name': client.get_full_name(),
+             'phone_number': client.phone_number, 'email': client.email}
+            for client in clients.order_by('first_name', 'pk')
+        ]})
 
     def perform_create(self, serializer):
         user = self.request.user
@@ -576,9 +592,10 @@ class LeadViewSet(viewsets.ModelViewSet):
         elif not prospect_name and not prospect_phone:
             raise PermissionDenied("Either select an existing client or enter the prospect client name and phone number.")
 
-        assigned_advocate = client.assigned_advocate if client else None
-        if user.user_type == 'advocate':
-            assigned_advocate = user
+        from .lead_scope import validate_lead_assignment
+        assigned_advocate = serializer.validated_data.get('assigned_advocate') or user
+        validate_lead_assignment(user, assigned_advocate, client)
+        firm = user.firm
 
         serializer.save(
             firm=firm,
@@ -594,6 +611,11 @@ class LeadViewSet(viewsets.ModelViewSet):
         if lead.status == 'converted' or lead.converted_case:
             raise PermissionDenied("Finalized leads cannot be edited because an official case file has already been opened.")
         
+        from .lead_scope import validate_lead_assignment
+        validate_lead_assignment(self.request.user,
+                                 serializer.validated_data.get('assigned_advocate', lead.assigned_advocate),
+                                 serializer.validated_data.get('client', lead.client))
+
         prospect_name = self.request.data.get('prospect_name')
         prospect_phone = self.request.data.get('prospect_phone')
         prospect_email = self.request.data.get('prospect_email')
@@ -656,6 +678,16 @@ class LeadViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        from .lead_scope import validate_lead_assignment
+        from accounts.models import UserFirmRole
+        assignee = validate_lead_assignment(request.user, lead.assigned_advocate or request.user, lead.client)
+        memberships = UserFirmRole.objects.filter(user=assignee, firm_id=lead.firm_id, is_active=True)
+        branch_ids = list(memberships.exclude(branch_id=None).values_list('branch_id', flat=True).distinct())
+        if request.user.user_type == 'admin':
+            branch_ids = list(UserFirmRole.objects.filter(user=request.user, firm_id=lead.firm_id,
+                              is_active=True, user_type='admin').exclude(branch_id=None).values_list('branch_id', flat=True))
+        assigned_branch_id = branch_ids[0] if len(branch_ids) == 1 else None
+
         data = request.data
         case_title = data.get('case_title') or lead.title
         case_type = data.get('case_type') or lead.case_type or 'General Legal Matter'
@@ -716,7 +748,8 @@ class LeadViewSet(viewsets.ModelViewSet):
                 created_by=request.user, creator_role=request.user.user_type,
                 firm=lead.firm or (client.firm if client else None),
                 client=client,
-                assigned_advocate=lead.assigned_advocate or (request.user if request.user.user_type == 'advocate' else None),
+                branch_id=assigned_branch_id,
+                assigned_advocate=assignee,
                 solo_advocate=request.user if (not lead.firm and request.user.user_type == 'advocate') else None,
                 status='open',
                 **metadata,

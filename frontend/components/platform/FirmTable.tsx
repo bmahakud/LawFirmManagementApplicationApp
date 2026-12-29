@@ -183,7 +183,7 @@ export default function FirmTable() {
                             alt={firm.firm_name}
                             className="w-full h-full object-cover"
                             onError={(e) => {
-                              (e.target as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(firm.firm_name)}&background=0e2340&color=fff`;
+                              (e.target as HTMLImageElement).src = API.AVATARS.FIRM(firm.firm_name);
                             }}
                           />
                         </div>
