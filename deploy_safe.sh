@@ -24,14 +24,11 @@ print_success() { echo -e "${GREEN}✓ $1${NC}"; }
 print_error() { echo -e "${RED}✗ $1${NC}"; }
 print_warning() { echo -e "${YELLOW}⚠ $1${NC}"; }
 
-# Function to rollback on failure
+# A code reset cannot roll back database migrations. Preserve the checkout and
+# backups on failure so recovery does not discard migration history.
 rollback() {
-    print_error "Deployment failed! Rolling back..."
-    cd "$PROJECT_DIR"
-    git reset --hard HEAD@{1}
-    cd "$BACKEND_DIR"
-    sudo systemctl restart gunicorn
-    print_warning "Rolled back to previous version"
+    print_error "Deployment stopped. Review the failing command; no automatic Git reset was performed."
+    print_warning "Backup location: $BACKUP_DIR"
     exit 1
 }
 
@@ -49,7 +46,7 @@ print_success "Backup created at $BACKUP_DIR"
 print_warning "Pulling latest code..."
 cd "$PROJECT_DIR"
 git fetch origin
-git pull origin main
+python3 deploy/update_code.py --repo "$PROJECT_DIR" --target origin/main
 print_success "Code updated"
 
 # Step 3: Activate virtual environment
@@ -70,6 +67,7 @@ print_success "Django checks passed"
 
 # Step 6: Run migrations (with dry-run first)
 print_warning "Checking for migrations..."
+python manage.py makemigrations --check --dry-run
 python manage.py migrate --plan
 read -p "Apply migrations? (y/n) " -n 1 -r
 echo

@@ -9,9 +9,8 @@ REPO_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
 
 echo "=== Pulling Latest Changes ==="
 cd "$REPO_DIR"
-# Remove conflicting untracked files if any
-rm -f frontend/next-env.d.ts
-git pull origin main
+git fetch origin
+python3 deploy/update_code.py --repo "$REPO_DIR" --target origin/main
 
 echo "=== Updating Backend ==="
 if [ ! -d "$REPO_DIR/backend" ]; then
@@ -21,6 +20,7 @@ fi
 cd "$REPO_DIR/backend"
 source venv/bin/activate
 pip install -r requirements.txt
+python3 manage.py makemigrations --check --dry-run
 python3 manage.py migrate
 python3 manage.py collectstatic --no-input
 sudo systemctl restart gunicorn

@@ -6,7 +6,22 @@ on:
       - main
 
 jobs:
+  migration-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Reject missing migrations
+        run: python backend/manage.py makemigrations --check --dry-run --settings=myproject.settings_test
+      - name: Verify document migration graph
+        run: python backend/manage.py test documents.test_migration_history --settings=myproject.settings_test --noinput
+
   deploy:
+    needs: migration-check
     runs-on: ubuntu-latest
 
     steps:
@@ -22,19 +37,22 @@ jobs:
 
       - name: Deploy to Server
         run: |
-          ssh sammy@${{ secrets.SERVER_IP }} "cd /home/sammy/LawFirmManagementApplicationApp && \
-          git pull origin main && \
-          echo '=== Updating Backend ===' && \
-          source backend/venv/bin/activate && \
-          pip install -r backend/requirements.txt && \
-          python3 backend/manage.py migrate && \
-          python3 backend/manage.py collectstatic --no-input && \
-          deactivate && \
-          echo '=== Updating Frontend ===' && \
-          cd frontend && \
-          npm install && \
-          npm run build && \
-          pm2 restart lawfirm-frontend && \
-          echo '=== Restarting Backend ===' && \
-          sudo systemctl restart gunicorn && \
-          echo '=== Deployment Complete! ==='"
+          ssh sammy@${{ secrets.SERVER_IP }} 'bash -se' <<'REMOTE'
+          cd /home/sammy/LawFirmManagementApplicationApp
+          git fetch origin
+          update_script=$(mktemp)
+          trap 'rm -f "$update_script"' EXIT
+          git show origin/main:deploy/update_code.py > "$update_script"
+          python3 "$update_script" --repo . --target origin/main
+          source backend/venv/bin/activate
+          pip install -r backend/requirements.txt
+          python3 backend/manage.py makemigrations --check --dry-run
+          python3 backend/manage.py migrate
+          python3 backend/manage.py collectstatic --no-input
+          deactivate
+          cd frontend
+          npm install
+          npm run build
+          pm2 restart lawfirm-frontend
+          sudo systemctl restart gunicorn
+          REMOTE
