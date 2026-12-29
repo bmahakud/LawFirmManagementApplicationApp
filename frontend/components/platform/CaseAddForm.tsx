@@ -6,6 +6,7 @@ import { Briefcase, Gavel, User, Users, Store, AlertCircle, Loader2, CheckCircle
 import { motion, AnimatePresence } from 'framer-motion';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
+import { requiredCaseMetadata, manualCaseNumbers } from '@/lib/case-metadata';
 import { getDirectoryForCategory, withCaseDirectory } from '@/lib/caseWorkspace';
 import { Panel, classNames } from './ui';
 import CaseTypeSelect from './CaseTypeSelect';
@@ -274,6 +275,15 @@ export default function CaseAddForm({
         missing.push("Advocate Case Ref No");
         hasError = true;
       }
+    } else if (currentStep === 1) {
+      const errors = requiredCaseMetadata(form);
+      for (const field of ['court_name', 'filing_date'] as const) {
+        if (errors[field]) {
+          newErrors[field] = [errors[field]];
+          missing.push(field === 'court_name' ? 'Court Name' : 'Filing Date');
+          hasError = true;
+        }
+      }
     } else if (currentStep === 2) {
       if (!form.client) {
         newErrors.client = ["Client is required."];
@@ -333,23 +343,10 @@ export default function CaseAddForm({
       // Ensure description is an optional string (never null)
       payload.description = payload.description || payload.case_summary || '';
 
-      // Synchronize 3 numbers
-      if (!payload.advocate_ref_no && payload.case_number) {
-        payload.advocate_ref_no = payload.case_number;
-      }
-      if (!payload.case_number && payload.advocate_ref_no) {
-        payload.case_number = payload.advocate_ref_no;
-      }
-
-      // Newly created cases ALWAYS start at Stage 1: When Filing (Advocate Ref No)
-      payload.filing_stage = 'filing';
-      payload.is_registered = false;
+      // The same lifecycle mapping is used when completing a CRM case.
+      Object.assign(payload, manualCaseNumbers({ ...form, filing_stage: 'filing' }));
       payload.unregistered_no = null;
       payload.registered_case_no = null;
-      payload.registration_number = null;
-      payload.advocate_ref_no = (form.advocate_ref_no || form.case_number || '').trim();
-      payload.case_number = payload.advocate_ref_no;
-      payload.case_no = payload.advocate_ref_no;
       payload.case_year = (form.case_year || currentYear).trim();
 
       if (payload.estimated_value === '' || payload.estimated_value === null) {
@@ -639,10 +636,11 @@ export default function CaseAddForm({
             <Panel title="Court Information" subtitle="Legal jurisdiction, timeline, and presiding bench.">
               <div className="space-y-5">
                 <div className="flex flex-col gap-1.5">
-                  <FieldLabel>Court Name</FieldLabel>
+                  <FieldLabel required>Court Name</FieldLabel>
                   <div className="relative group">
                     <Building2 className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
+                      aria-invalid={!!fieldErrors.court_name}
                       value={form.court_name}
                       onChange={e => set('court_name', e.target.value)}
                       placeholder="e.g. High Court of Orissa, Cuttack"
@@ -651,15 +649,18 @@ export default function CaseAddForm({
                   </div>
                 </div>
 
+                {fieldErrors.court_name && <p role="alert" className="text-sm text-red-600">{fieldErrors.court_name[0]}</p>}
                 <div className="grid md:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Filing Date</FieldLabel>
+                    <FieldLabel required>Filing Date</FieldLabel>
                     <input
                       type="date"
+                      aria-invalid={!!fieldErrors.filing_date}
                       value={form.filing_date}
                       onChange={e => set('filing_date', e.target.value)}
                       className="h-11 w-full rounded-xl border border-gray-100 bg-gray-50/50 px-4 text-sm font-semibold text-gray-900 outline-none focus:bg-white focus:border-[#0e2340] advocate:focus:border-advocate-brand transition-all"
                     />
+                  {fieldErrors.filing_date && <p role="alert" className="text-sm text-red-600">{fieldErrors.filing_date[0]}</p>}
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <FieldLabel>Court / Hall No.</FieldLabel>

@@ -1,5 +1,6 @@
 'use client';
 
+import { clearDocumentSessionCache } from '@/lib/document-session-cache';
 import DraftNotifications from '@/components/platform/DraftNotifications';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -30,6 +31,7 @@ export default function ParalegalTopbar() {
     } catch (e) {
       console.error('Logout failed on backend:', e);
     } finally {
+      clearDocumentSessionCache();
       localStorage.removeItem('auth_token');
       localStorage.removeItem('user_details');
       if (typeof setIsProfileOpen === 'function') setIsProfileOpen(false);

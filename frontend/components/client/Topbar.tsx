@@ -1,5 +1,6 @@
 'use client';
 
+import { clearDocumentSessionCache } from '@/lib/document-session-cache';
 import DraftNotifications from '@/components/platform/DraftNotifications';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -89,6 +90,7 @@ export default function ClientTopbar() {
 
   const handleLogout = async () => {
     try { await customFetch(API.AUTH.LOGOUT, { method: 'POST' }); } catch (_) {}
+    clearDocumentSessionCache();
     localStorage.removeItem('auth_token');
     localStorage.removeItem('user_details');
     setIsProfileOpen(false);

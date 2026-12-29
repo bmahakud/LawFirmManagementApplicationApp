@@ -1,5 +1,6 @@
 'use client';
 
+import { clearDocumentSessionCache } from '@/lib/document-session-cache';
 import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -76,6 +77,7 @@ export default function Sidebar() {
     } catch (error) {
       console.error('Logout error:', error);
     } finally {
+      clearDocumentSessionCache();
       localStorage.removeItem('auth_token');
       localStorage.removeItem('user_details');
       router.push('/login');

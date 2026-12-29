@@ -1,5 +1,6 @@
 'use client';
 
+import { clearDocumentSessionCache } from '@/lib/document-session-cache';
 import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -97,6 +98,7 @@ export default function SuperAdminSidebar() {
     } catch (e) {
       console.error('Logout failed on backend:', e);
     } finally {
+      clearDocumentSessionCache();
       localStorage.removeItem('auth_token');
       localStorage.removeItem('user_details');
       closeSidebar();

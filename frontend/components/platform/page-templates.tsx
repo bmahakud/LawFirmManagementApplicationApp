@@ -1,5 +1,6 @@
 'use client';
 
+import { downloadCachedDocument } from '@/lib/document-session-cache';
 import { fetchAllPages } from '@/lib/fetch-all-pages';
 import UserProfileOverview from './UserProfileOverview';
 import ECourtsImportLauncher from './ECourtsImportLauncher';
@@ -2660,6 +2661,7 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
     try {
       setDownloading(true);
       const filename = doc.document_title || 'document';
+      if (downloadCachedDocument(fileUrl.startsWith('/') ? `${API_BASE_URL}${fileUrl}` : fileUrl, doc.updated_at || doc._cacheBust, targetCaseId, filename)) return;
       const proxyUrl = API.DOCUMENTS.PROXY_DOWNLOAD(fileUrl, filename);
 
       // Trigger the download through the proxy
@@ -2735,6 +2737,7 @@ export function DocumentDetailPage({ accent, roleTitle, documentId }: AccentProp
         <DocumentViewer
           key={doc.id}
           url={fileUrl}
+          cacheRevision={doc.updated_at || doc._cacheBust}
           title={doc.document_title}
           caseId={targetCaseId}
           caseTitle={doc?.case_title}

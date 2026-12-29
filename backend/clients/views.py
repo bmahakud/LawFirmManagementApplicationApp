@@ -671,6 +671,26 @@ class LeadViewSet(viewsets.ModelViewSet):
         respondent_name = data.get('respondent_name') or lead.opposing_party
         petitioner_name = data.get('petitioner_name') or (lead.client.get_full_name() if lead.client else (lead.prospect_name or 'Client'))
 
+        # Reuse manual-case serializer types; assignments remain server controlled.
+        from cases.serializers import CaseSerializer
+        metadata_fields = (
+            'case_number', 'advocate_ref_no', 'unregistered_no', 'registered_case_no',
+            'case_no', 'case_year', 'filing_stage', 'registration_number',
+            'cnr_number', 'filing_date', 'next_hearing_date', 'representing',
+            'priority', 'stage', 'description', 'case_summary',
+        )
+        metadata_input = {key: data[key] for key in metadata_fields if key in data}
+        metadata_input.update(case_title=case_title, case_type=case_type, category=category,
+                              court_name=court_name, court_no=court_no, judge_name=judge_name,
+                              district=district, state=state, petitioner_name=petitioner_name,
+                              respondent_name=respondent_name, opposing_counsel=opposing_counsel)
+        metadata_serializer = CaseSerializer(data=metadata_input, partial=True, context={'request': request})
+        metadata_serializer.is_valid(raise_exception=True)
+        metadata = dict(metadata_serializer.validated_data)
+        metadata.setdefault('stage', 'case_filing')
+        metadata.setdefault('description', lead.brief_summary)
+        metadata.setdefault('case_summary', lead.intake_notes or lead.brief_summary)
+
         with transaction.atomic():
             client = lead.client
             # If lead was an unregistered prospect, automatically create official Client record!
@@ -698,21 +718,8 @@ class LeadViewSet(viewsets.ModelViewSet):
                 client=client,
                 assigned_advocate=lead.assigned_advocate or (request.user if request.user.user_type == 'advocate' else None),
                 solo_advocate=request.user if (not lead.firm and request.user.user_type == 'advocate') else None,
-                case_title=case_title,
-                case_type=case_type,
-                category=category,
                 status='open',
-                stage='initial_consultation',
-                petitioner_name=petitioner_name or (client.get_full_name() if client else ''),
-                respondent_name=respondent_name,
-                opposing_counsel=opposing_counsel,
-                court_name=court_name,
-                court_no=court_no,
-                judge_name=judge_name,
-                district=district,
-                state=state,
-                description=lead.brief_summary,
-                case_summary=lead.intake_notes or lead.brief_summary,
+                **metadata,
                 billing_type=billing_type,
                 total_fee=total_fee if total_fee != '' else None,
             )

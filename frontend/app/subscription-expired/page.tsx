@@ -1,5 +1,6 @@
 'use client';
 
+import { clearDocumentSessionCache } from '@/lib/document-session-cache';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, RefreshCw, Mail, Phone, Clock } from 'lucide-react';
@@ -156,6 +157,7 @@ export default function SubscriptionExpiredPage() {
         <div className="text-center mt-6">
           <button
             onClick={() => {
+              clearDocumentSessionCache();
               localStorage.removeItem('auth_token');
               localStorage.removeItem('user_details');
               router.push('/login');

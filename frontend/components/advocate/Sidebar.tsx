@@ -1,5 +1,6 @@
 'use client';
 
+import { clearDocumentSessionCache } from '@/lib/document-session-cache';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -110,6 +111,7 @@ export default function AdvocateSidebar() {
     } catch (e) {
       console.error('Logout failed on backend:', e);
     } finally {
+      clearDocumentSessionCache();
       localStorage.removeItem('auth_token');
       localStorage.removeItem('user_details');
       router.push('/login');

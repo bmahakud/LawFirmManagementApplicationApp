@@ -7,12 +7,14 @@ import {
 } from 'lucide-react';
 import { API, API_BASE_URL } from '@/lib/api';
 import { customFetch } from '@/lib/fetch';
+import { loadSessionDocument, createDocumentObjectUrl, revokeDocumentObjectUrl } from '@/lib/document-session-cache';
 import { useState, useEffect, useRef } from 'react';
 import CustomPDFViewer, { type CompiledMasterDocument } from './CustomPDFViewer';
 
 interface DocumentViewerProps {
   url?: string | null;
   title: string;
+  cacheRevision?: string | number | null;
   onClose?: () => void;
   caseId?: string;
   caseTitle?: string;
@@ -24,6 +26,7 @@ interface DocumentViewerProps {
 export default function DocumentViewer({
   url,
   title,
+  cacheRevision,
   onClose,
   caseId,
   caseTitle,
@@ -88,7 +91,6 @@ export default function DocumentViewer({
     }
 
     let isMounted = true;
-    const controller = new AbortController();
 
     const fetchPdfBlob = async () => {
       try {
@@ -97,99 +99,80 @@ export default function DocumentViewer({
         setLoadProgress(0);
         setLoadedBytes(0);
         setTotalBytes(null);
-        let response;
-        if (safeUrl.startsWith('/api/') || safeUrl.startsWith('api/')) {
-          response = await customFetch(safeUrl, { signal: controller.signal });
-        } else {
-          const isSameOrigin = (() => {
-            try {
-              return new URL(fullUrl, window.location.origin).origin === window.location.origin;
-            } catch {
-              return false;
-            }
-          })();
-          response = await fetch(fullUrl, {
-            method: 'GET',
-            credentials: isSameOrigin ? 'include' : 'omit',
-            signal: controller.signal,
-          });
-        }
-        
-        if (response.status === 403 || response.status === 401) {
-          if (isMounted) {
-            setLoadError(true);
-            setIsLoading(false);
+        const blob = await loadSessionDocument(fullUrl, cacheRevision, caseId, async (signal, progress) => {
+          let response;
+          if (safeUrl.startsWith('/api/') || safeUrl.startsWith('api/')) {
+            response = await customFetch(safeUrl, { signal });
+          } else {
+            const isSameOrigin = (() => {
+              try {
+                return new URL(fullUrl, window.location.origin).origin === window.location.origin;
+              } catch {
+                return false;
+              }
+            })();
+            response = await fetch(fullUrl, {
+              method: 'GET',
+              credentials: isSameOrigin ? 'include' : 'omit',
+              signal,
+            });
           }
-          return;
-        }
         
-        const contentType = response.headers.get('content-type');
-        if (contentType?.includes('text/html')) {
-          const text = await response.text();
-          if (text.includes('permission') || text.includes('Permission') || text.includes('not have permission') || text.includes('Alert:')) {
-            if (isMounted) {
-              setLoadError(true);
-              setIsLoading(false);
-            }
-            return;
-          }
-        }
+          if (!response.ok) throw new Error('The document could not be loaded.');
+          const contentType = response.headers.get('content-type');
+          if (contentType?.includes('text/html')) throw new Error('The document could not be loaded.');
 
-        const contentLengthHeader = response.headers.get('content-length');
-        const parsedTotal = contentLengthHeader ? parseInt(contentLengthHeader, 10) : NaN;
-        const total = Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : null;
-        if (isMounted) {
-          setTotalBytes(total);
-          if (!total) setLoadProgress(null);
-        }
+          const contentLengthHeader = response.headers.get('content-length');
+          const parsedTotal = contentLengthHeader ? parseInt(contentLengthHeader, 10) : NaN;
+          const total = Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : null;
+          progress({ loaded: 0, total });
 
-        let blob: Blob;
-        if (response.body) {
-          const reader = response.body.getReader();
-          const chunks: BlobPart[] = [];
-          let received = 0;
-          let lastUpdate = 0;
+          let blob: Blob;
+          if (response.body) {
+            const reader = response.body.getReader();
+            const chunks: BlobPart[] = [];
+            let received = 0;
+            let lastUpdate = 0;
 
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (value) {
-              chunks.push(value);
-              received += value.byteLength;
-              const now = performance.now();
-              if (isMounted && (now - lastUpdate > 60 || (total && received >= total))) {
-                lastUpdate = now;
-                setLoadedBytes(received);
-                if (total) {
-                  setLoadProgress(Math.min(100, Math.round((received / total) * 100)));
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value) {
+                chunks.push(value);
+                received += value.byteLength;
+                const now = performance.now();
+                if (now - lastUpdate > 60 || (total && received >= total)) {
+                  lastUpdate = now;
+                  progress({ loaded: received, total });
                 }
               }
             }
+            blob = new Blob(chunks, { type: contentType || 'application/pdf' });
+          } else {
+            blob = await response.blob();
           }
-          if (isMounted) {
-            setLoadedBytes(received);
-            if (total) setLoadProgress(100);
-          }
-          blob = new Blob(chunks, { type: contentType || 'application/pdf' });
-        } else {
-          blob = await response.blob();
-          if (isMounted) {
-            setLoadedBytes(blob.size);
-            setLoadProgress(100);
-          }
-        }
+          progress({ loaded: blob.size, total: blob.size });
+          return blob;
+        }, ({ loaded, total }) => {
+          if (!isMounted) return;
+          setLoadedBytes(loaded); setTotalBytes(total);
+          setLoadProgress(total ? Math.min(100, Math.round(loaded / total * 100)) : null);
+        });
 
         if (isMounted) {
-          const u = URL.createObjectURL(blob);
+          const u = createDocumentObjectUrl(blob);
           if (prevBlobUrlRef.current && prevBlobUrlRef.current !== u) {
-            URL.revokeObjectURL(prevBlobUrlRef.current);
+            revokeDocumentObjectUrl(prevBlobUrlRef.current);
           }
           prevBlobUrlRef.current = u;
           setBlobUrl(u);
           setIsLoading(false);
         }
       } catch (err: any) {
-        if (err?.name === 'AbortError') return;
+        if (err?.name === 'AbortError') {
+          if (isMounted) { setLoadError(true); setIsLoading(false); }
+          return;
+        }
         console.error('Error fetching PDF document:', err);
         if (isMounted) {
           setLoadError(true);
@@ -202,14 +185,13 @@ export default function DocumentViewer({
     
     return () => {
       isMounted = false;
-      controller.abort();
     };
-  }, [fullUrl, safeUrl, isPDF]);
+  }, [fullUrl, safeUrl, isPDF, cacheRevision, caseId]);
 
   useEffect(() => {
     return () => {
       if (prevBlobUrlRef.current) {
-        URL.revokeObjectURL(prevBlobUrlRef.current);
+        revokeDocumentObjectUrl(prevBlobUrlRef.current);
       }
     };
   }, []);
@@ -218,6 +200,13 @@ export default function DocumentViewer({
     try {
       setIsDownloading(true);
       const filename = title || 'document';
+      if (blobUrl) {
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = /\.pdf$/i.test(filename) ? filename : `${filename}.pdf`;
+        document.body.appendChild(link); link.click(); link.remove();
+        return;
+      }
       const proxyUrl = API.DOCUMENTS.PROXY_DOWNLOAD(fullUrl, filename);
       window.location.href = proxyUrl;
     } catch (err) {

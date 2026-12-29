@@ -1,5 +1,6 @@
 'use client';
 
+import { clearDocumentSessionCache } from '@/lib/document-session-cache';
 import { useState, useEffect, useRef } from 'react';
 import { LogOut, Settings, Menu } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
@@ -138,6 +139,7 @@ export default function Topbar() {
                   try {
                     await customFetch(API.AUTH.LOGOUT, { method: 'POST' });
                   } catch (error) { } finally {
+                    clearDocumentSessionCache();
                     localStorage.removeItem('auth_token');
                     localStorage.removeItem('user_details');
                     router.push('/login');

@@ -1,9 +1,11 @@
-import { API_BASE_URL } from './api';
+import { clearDocumentSessionCache } from './document-session-cache';
+import { API, API_BASE_URL } from './api';
 
 export const customFetch = async (endPoint: string, config: RequestInit = {}, headerKey?: string) => {
   if (typeof endPoint !== 'string') {
     throw new Error(`API Error: Endpoint must be a string, but received ${typeof endPoint}. This usually means an object from the API reference was passed instead of a specific endpoint string.`);
   }
+  if (endPoint === API.AUTH.LOGOUT) clearDocumentSessionCache();
   const url = `${API_BASE_URL}${endPoint.startsWith("/") ? endPoint : `/${endPoint}`}`;
 
   const headers = new Headers(config.headers || {});
@@ -38,6 +40,8 @@ export const customFetch = async (endPoint: string, config: RequestInit = {}, he
       throw new Error("Not Found");
     }
     
+    if (response.status === 401 || (response.status === 403 && (endPoint.startsWith(API.DOCUMENTS.LIST) || endPoint.startsWith(API.CASES.LIST)))) clearDocumentSessionCache();
+
     // Handle 403 Forbidden - could be subscription issue
     if (response.status === 403) {
       try {

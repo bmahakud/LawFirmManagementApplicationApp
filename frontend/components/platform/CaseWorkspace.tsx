@@ -18,6 +18,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import { customFetch } from '@/lib/fetch';
 import { API } from '@/lib/api';
+import { requiredCaseMetadata, manualCaseNumbers } from '@/lib/case-metadata';
 import { courtDate, upcomingCourtDate } from '@/lib/ecourts-import';
 import { useTopbarTitle } from './TopbarContext';
 import DocumentManager from './DocumentManager';
@@ -604,6 +605,7 @@ export function CaseWorkspace({
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [savingDetails, setSavingDetails] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
+  const [detailsAttempted, setDetailsAttempted] = useState(false);
   const [detailsForm, setDetailsForm] = useState({
     court_name: '',
     court_no: '',
@@ -630,11 +632,16 @@ export function CaseWorkspace({
     description: '',
   });
 
+  const detailsRequiredErrors = detailsAttempted ? requiredCaseMetadata(detailsForm)
+    : { court_name: '', case_type: '', filing_date: '' };
+  const hasDetailsRequiredErrors = Object.values(detailsRequiredErrors).some(Boolean);
+
   const isLeadConverted = Boolean(caseData?.is_lead_converted || caseData?.originating_lead_id);
-  const isMissingRequiredDetails = isLeadConverted && (!caseData?.court_name || !caseData?.filing_date);
+  const isMissingRequiredDetails = isLeadConverted && Object.values(requiredCaseMetadata(caseData || {})).some(Boolean);
 
   useEffect(() => {
     if (!caseData) return;
+    setDetailsAttempted(false);
     const initialStage = caseData.filing_stage || (caseData.is_registered ? 'registered' : caseData.unregistered_no ? 'checking' : 'filing');
     setDetailsForm({
       court_name: caseData.court_name || '',
@@ -649,7 +656,7 @@ export function CaseWorkspace({
       case_no: caseData.case_no || '',
       case_year: caseData.case_year || (caseData.court_imported ? '' : caseData.filing_date ? caseData.filing_date.substring(0, 4) : new Date().getFullYear().toString()),
       filing_stage: initialStage as any,
-      is_registered: caseData.is_registered ?? true,
+      is_registered: initialStage === 'registered',
       registration_number: caseData.registration_number || '',
       cnr_number: caseData.cnr_number || '',
       case_type: caseData.case_type || '',
@@ -663,7 +670,7 @@ export function CaseWorkspace({
     });
 
     const isConverted = Boolean(caseData.is_lead_converted || caseData.originating_lead_id);
-    const isMissingCore = !caseData.court_name || !caseData.filing_date;
+    const isMissingCore = Object.values(requiredCaseMetadata(caseData)).some(Boolean);
     const hasSkipped = typeof window !== 'undefined' && sessionStorage.getItem(`skippedCaseSetup_${caseData.id}`) === 'true';
 
     if ((caseData.access === 'manage' || caseData.access === 'edit') && isConverted && isMissingCore && !hasSkipped) {
@@ -672,6 +679,8 @@ export function CaseWorkspace({
   }, [caseData, role]);
 
   const handleSkip = () => {
+    setDetailsAttempted(false);
+    setDetailsError(null);
     if (typeof window !== 'undefined' && caseData) {
       sessionStorage.setItem(`skippedCaseSetup_${caseData.id}`, 'true');
     }
@@ -680,21 +689,24 @@ export function CaseWorkspace({
 
   const handleSaveDetails = async (e: React.FormEvent) => {
     e.preventDefault();
+    setDetailsAttempted(true);
+    const missing = !detailsForm.court_name.trim() ? 'court_name'
+      : !detailsForm.case_type.trim() ? 'case_type' : !detailsForm.filing_date ? 'filing_date' : null;
+    if (missing) {
+      setDetailsError(null);
+      requestAnimationFrame(() => {
+        const field = document.getElementById(`case-required-${missing}`);
+        (field?.querySelector<HTMLElement>('[role="button"]') || field)?.focus();
+        field?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      return;
+    }
     setSavingDetails(true);
     setDetailsError(null);
 
     try {
       const payload: any = { ...detailsForm };
-      payload.advocate_ref_no = detailsForm.advocate_ref_no || detailsForm.case_number;
-      payload.case_number = detailsForm.advocate_ref_no || detailsForm.case_number;
-      payload.is_registered = detailsForm.filing_stage === 'registered';
-      if (detailsForm.filing_stage === 'registered') {
-        payload.registration_number = detailsForm.registered_case_no || '';
-      } else if (detailsForm.filing_stage === 'checking') {
-        payload.registration_number = detailsForm.unregistered_no || '';
-      } else {
-        payload.registration_number = '';
-      }
+      Object.assign(payload, manualCaseNumbers(detailsForm));
 
       Object.keys(payload).forEach((k) => {
         if (payload[k] === '') payload[k] = null;
@@ -1359,14 +1371,14 @@ export function CaseWorkspace({
         }} />}
       {showDetailsModal && caseData && !caseData.court_imported && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full my-8 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150">
+          <div role="dialog" aria-modal="true" aria-labelledby="case-details-title" className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-[1120px] w-full my-4 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
             <div className="p-6 border-b border-slate-100 bg-linear-to-r from-purple-50/70 via-white to-amber-50/40 flex items-start justify-between">
               <div className="flex items-start gap-3.5">
 
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-base font-bold text-slate-900">Please Fill Up Required Case Details</h3>
+                    <h3 id="case-details-title" className="text-lg font-bold text-slate-900">Please Fill Up Required Case Details</h3>
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-100 text-advocate-brand">
                       Finalized Case File
                     </span>
@@ -1374,6 +1386,7 @@ export function CaseWorkspace({
                   <p className="text-xs text-slate-500 mt-1 leading-relaxed">
                     This case was finalized from a CRM lead. Enter the required court, registration, and filing particulars to make this a fully active matter record.
                   </p>
+                  <p className="mt-2 text-sm text-slate-600"><span className="font-semibold text-red-600">*</span> Required fields. Other details can be added later.</p>
                 </div>
               </div>
               <button
@@ -1387,17 +1400,17 @@ export function CaseWorkspace({
             </div>
 
             {/* Error Banner */}
-            {detailsError && (
-              <div className="mx-6 mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+            {(detailsError || hasDetailsRequiredErrors) && (
+              <div role="alert" className="mx-6 mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
-                <span>{detailsError}</span>
+                <span>{hasDetailsRequiredErrors ? "Please fill in the required fields highlighted below before saving." : detailsError}</span>
               </div>
             )}
 
             {/* Modal Scrollable Form Body */}
-            <form id="case-details-form" onSubmit={handleSaveDetails} className="p-6 overflow-y-auto space-y-6 flex-1">
+            <form id="case-details-form" noValidate onSubmit={handleSaveDetails} className="grid grid-cols-1 items-start gap-5 p-4 sm:p-6 lg:grid-cols-2 overflow-y-auto flex-1 min-h-0">
               {/* Section 1: Court Information */}
-              <div className="space-y-3.5">
+              <div className="min-w-0 space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5">
                 <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                   <Building2 className="w-4 h-4 text-advocate-brand" />
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
@@ -1406,17 +1419,21 @@ export function CaseWorkspace({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Court Name *
+                  <label htmlFor="case-required-court_name" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Court Name <span className="text-red-600" aria-hidden="true">*</span>
                   </label>
                   <input
+                    id="case-required-court_name"
+                    aria-invalid={Boolean(detailsRequiredErrors.court_name)}
+                    aria-describedby={detailsRequiredErrors.court_name ? "case-required-court_name-error" : undefined}
                     type="text"
                     required={!caseData.court_imported}
                     value={detailsForm.court_name}
                     onChange={(e) => setDetailsForm({ ...detailsForm, court_name: e.target.value })}
                     placeholder="e.g. High Court of Orissa, Cuttack or District & Sessions Court"
-                    className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
+                    className="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                   />
+                    {detailsRequiredErrors.court_name && <p id="case-required-court_name-error" className="mt-1.5 text-sm text-red-600">{detailsRequiredErrors.court_name}</p>}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -1429,7 +1446,7 @@ export function CaseWorkspace({
                       value={detailsForm.court_no}
                       onChange={(e) => setDetailsForm({ ...detailsForm, court_no: e.target.value })}
                       placeholder="e.g. Court Room 4 / Bench 2"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                     />
                   </div>
                   <div>
@@ -1441,7 +1458,7 @@ export function CaseWorkspace({
                       value={detailsForm.judge_name}
                       onChange={(e) => setDetailsForm({ ...detailsForm, judge_name: e.target.value })}
                       placeholder="e.g. Hon'ble Justice S.K. Sahoo"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                     />
                   </div>
                 </div>
@@ -1456,7 +1473,7 @@ export function CaseWorkspace({
                       value={detailsForm.district}
                       onChange={(e) => setDetailsForm({ ...detailsForm, district: e.target.value })}
                       placeholder="e.g. Cuttack, Khordha"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                     />
                   </div>
                   <div>
@@ -1466,7 +1483,7 @@ export function CaseWorkspace({
                     <select
                       value={detailsForm.state}
                       onChange={(e) => setDetailsForm({ ...detailsForm, state: e.target.value })}
-                      className="w-full h-11 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 bg-white cursor-pointer"
+                      className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 bg-white cursor-pointer"
                     >
                       <option value="">Select State / UT</option>
                       {STATE_OPTIONS.map((st) => (
@@ -1478,7 +1495,7 @@ export function CaseWorkspace({
               </div>
 
               {/* Section 2: Case & Filing Identity */}
-              <div className="space-y-3.5 pt-2">
+              <div className="min-w-0 space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5 lg:col-start-2 lg:row-start-1 lg:row-span-2">
                 <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                   <Hash className="w-4 h-4 text-advocate-brand" />
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
@@ -1486,9 +1503,10 @@ export function CaseWorkspace({
                   </h4>
                 </div>
 
-                <div>
+                <div id="case-required-case_type" tabIndex={-1}>
                   <CaseTypeSelect
-                    label="Case Type *"
+                    label="Case Type"
+                    error={detailsRequiredErrors.case_type}
                     required={!caseData.court_imported}
                     value={detailsForm.case_type}
                     onChange={(val) => setDetailsForm({ ...detailsForm, case_type: val })}
@@ -1562,7 +1580,7 @@ export function CaseWorkspace({
                         setDetailsForm({ ...detailsForm, advocate_ref_no: val, case_number: caseData.court_imported ? detailsForm.case_number : val });
                       }}
                       placeholder="e.g. ADV/2026/832"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                     />
                   </div>
                   <div>
@@ -1574,19 +1592,19 @@ export function CaseWorkspace({
                       value={detailsForm.case_year}
                       onChange={(e) => setDetailsForm({ ...detailsForm, case_year: e.target.value })}
                       placeholder="e.g. 2026"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex min-h-10 flex-wrap items-center justify-between gap-1.5 mb-1.5">
                       <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
                         Unregistered No. (Diary No.)
                       </label>
                       <span className="text-[10px] text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                        Primsee ary: D_case type_Case no_Case Year
+                        Format: D_case type_case no_year
                       </span>
                     </div>
                     <input
@@ -1594,11 +1612,11 @@ export function CaseWorkspace({
                       value={detailsForm.unregistered_no}
                       onChange={(e) => setDetailsForm({ ...detailsForm, unregistered_no: e.target.value })}
                       placeholder={detailsForm.case_type ? `e.g. D_${detailsForm.case_type}_${detailsForm.advocate_ref_no || detailsForm.case_number || '2023'}_${detailsForm.case_year || '2026'}` : "e.g. D_CMP_2023_2026"}
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                     />
                   </div>
                   <div>
-                    <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex min-h-10 flex-wrap items-center justify-between gap-1.5 mb-1.5">
                       <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
                         Registered Case No.
                       </label>
@@ -1611,7 +1629,7 @@ export function CaseWorkspace({
                       value={detailsForm.registered_case_no}
                       onChange={(e) => setDetailsForm({ ...detailsForm, registered_case_no: e.target.value })}
                       placeholder="Provided by court (e.g. WP(C) No. 832 of 2026)"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                     />
                   </div>
                 </div>
@@ -1626,21 +1644,25 @@ export function CaseWorkspace({
                       maxLength={16}
                       value={detailsForm.cnr_number}
                       onChange={(e) => setDetailsForm({ ...detailsForm, cnr_number: e.target.value.toUpperCase() })}
-                      placeholder="16-digit CNR"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 uppercase outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
+                      placeholder="16-character CNR"
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 uppercase outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      Filing Date *
+                    <label htmlFor="case-required-filing_date" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                      Filing Date <span className="text-red-600" aria-hidden="true">*</span>
                     </label>
                     <input
+                      id="case-required-filing_date"
+                      aria-invalid={Boolean(detailsRequiredErrors.filing_date)}
+                      aria-describedby={detailsRequiredErrors.filing_date ? "case-required-filing_date-error" : undefined}
                       type="date"
                       required={!caseData.court_imported}
                       value={detailsForm.filing_date}
                       onChange={(e) => setDetailsForm({ ...detailsForm, filing_date: e.target.value })}
-                      className="w-full h-11 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 bg-white"
+                      className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 bg-white"
                     />
+                      {detailsRequiredErrors.filing_date && <p id="case-required-filing_date-error" className="mt-1.5 text-sm text-red-600">{detailsRequiredErrors.filing_date}</p>}
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
@@ -1650,14 +1672,14 @@ export function CaseWorkspace({
                       type="date"
                       value={detailsForm.next_hearing_date}
                       onChange={(e) => setDetailsForm({ ...detailsForm, next_hearing_date: e.target.value })}
-                      className="w-full h-11 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 bg-white"
+                      className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 bg-white"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Section 3: Parties & Representation */}
-              <div className="space-y-3.5 pt-2">
+              <div className="min-w-0 space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5 lg:col-start-1">
                 <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                   <Users className="w-4 h-4 text-advocate-brand" />
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
@@ -1675,7 +1697,7 @@ export function CaseWorkspace({
                       value={detailsForm.petitioner_name}
                       onChange={(e) => setDetailsForm({ ...detailsForm, petitioner_name: e.target.value })}
                       placeholder="e.g. Client name"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                     />
                   </div>
                   <div>
@@ -1687,7 +1709,7 @@ export function CaseWorkspace({
                       value={detailsForm.respondent_name}
                       onChange={(e) => setDetailsForm({ ...detailsForm, respondent_name: e.target.value })}
                       placeholder="e.g. Opposite party name"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                     />
                   </div>
                 </div>
@@ -1702,7 +1724,7 @@ export function CaseWorkspace({
                       value={detailsForm.opposing_counsel}
                       onChange={(e) => setDetailsForm({ ...detailsForm, opposing_counsel: e.target.value })}
                       placeholder="e.g. Adv. R.K. Mohanty"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10"
                     />
                   </div>
                   <div>
@@ -1712,7 +1734,7 @@ export function CaseWorkspace({
                     <select
                       value={detailsForm.representing}
                       onChange={(e) => setDetailsForm({ ...detailsForm, representing: e.target.value })}
-                      className="w-full h-11 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 bg-white cursor-pointer"
+                      className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 bg-white cursor-pointer"
                     >
                       {caseData.court_imported && <option value="">Assign later</option>}
                       <option value="petitioner">Petitioner / Complainant</option>
@@ -1723,7 +1745,7 @@ export function CaseWorkspace({
               </div>
 
               {/* Section 4: Matter Description */}
-              <div className="space-y-3.5 pt-2">
+              <div className="min-w-0 space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5 lg:col-span-2">
                 <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                   <FileText className="w-4 h-4 text-advocate-brand" />
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
@@ -1736,7 +1758,7 @@ export function CaseWorkspace({
                     value={detailsForm.description}
                     onChange={(e) => setDetailsForm({ ...detailsForm, description: e.target.value })}
                     placeholder="Brief background of the dispute, prayer, relief sought, or matter notes..."
-                    className="w-full p-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 outline-none focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 resize-none"
+                    className="w-full p-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-900 outline-none aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50 focus:border-advocate-brand focus:ring-2 focus:ring-advocate-brand/10 resize-none"
                   />
                 </div>
               </div>
