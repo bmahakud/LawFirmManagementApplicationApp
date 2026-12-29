@@ -40,3 +40,15 @@ python backend/manage.py migrate --check
 Finish the regular static collection, frontend build and service restarts. The eight old migrations remain applied; only 0031 is newly applied if it has not already been applied. On subsequent deployments the equivalent server migrations are tracked, so this specific untracked migration collision no longer recurs. Future model changes must include reviewed migrations in the same commit.
 
 Deployment helper tests: 5 passed, covering equivalent-file backups, different-file rejection, tracked edits, repeat updates, and restoration after an update fails. Both deployment shell scripts and the workflow's SSH shell passed syntax checks. Repository-wide `makemigrations --check --dry-run` reports no changes. The document migration state test passes. CI and production SSH deployment were not executed locally.
+
+## Generated/local files previously tracked
+
+The frontend `.env.local` and generated `next-env.d.ts` were tracked despite existing ignore rules. They are now removed from Git tracking; local copies remain on disk. This prevents future environment-file deletion and generated-type-file changes from blocking updates.
+
+On a production checkout that still tracks them, preserve the two known modifications once before running the reconciliation helper:
+
+```sh
+git stash push -m "pre-deploy local environment deletion and generated types" -- frontend/.env.local frontend/next-env.d.ts
+```
+
+Do not use `-u`: the server-only migration files and private untracked files must remain available for reconciliation. Do not pop this stash after updating: it preserves obsolete generated-file changes and the intended environment-file deletion, both resolved by the incoming untracking commit. Next.js regenerates `next-env.d.ts` when building. Keep production-specific frontend settings in the server's ignored production environment file.
